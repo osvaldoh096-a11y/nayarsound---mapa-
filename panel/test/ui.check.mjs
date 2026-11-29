@@ -332,14 +332,14 @@ try {
           await pagina.waitForSelector('#detalle[open] .det-pago-int');
           await pagina.locator('#detalle .det-pago-int input[data-pago-int]').fill('50');
           const comp = await pagina.locator('#detalle .det-pago-int [data-renov] pre').innerText();
-          revisar(/PAGO DE INTERESES/.test(comp) && /Pagado:\* 50 USDT \(\$900 MXN\)/.test(comp) && /Interés del mes cubierto/.test(comp),
+          revisar(/PAGO DE INTERESES/.test(comp) && /Pagado:\* 50 USDT$/m.test(comp) && !/MXN/.test(comp) && /Interés del mes cubierto/.test(comp),
             `Préstamos: en el pago a un inversor se escribe la cantidad y sale el resumen (${comp.replace(/\n/g, ' | ')})`);
           await pagina.locator('#detalle .det-pago-int input[data-pago-int]').fill('30');
           revisar(/Interés pendiente:\* 20 USDT/.test(await pagina.locator('#detalle .det-pago-int [data-renov] pre').innerText()), 'Préstamos: si paga de menos, dice cuánto queda pendiente');
           // 350 USDT: 50 al interés y 300 a capital → nuevo capital 1,700 USDT; interés 2.5% = 42.5 USDT.
           await pagina.locator('#detalle .det-pago-int input[data-pago-int]').fill('350');
           const cap = await pagina.locator('#detalle .det-pago-int [data-renov] pre').innerText();
-          revisar(/Abono a capital:\* 300 USDT/.test(cap) && /Nuevo capital:\* 1,700 USDT \(\$30,600 MXN\)/.test(cap) && /Nuevo interés mensual \(2\.5%\):\* 42\.5 USDT/.test(cap),
+          revisar(/Abono a capital:\* 300 USDT/.test(cap) && /Nuevo capital:\* 1,700 USDT$/m.test(cap) && !/MXN/.test(cap) && /Nuevo interés mensual \(2\.5%\):\* 42\.5 USDT/.test(cap),
             `Préstamos: si paga de más, abona primero a interés y luego a capital (${cap.replace(/\n/g, ' | ')})`);
           await pagina.locator('#detalle [data-cerrar]').first().click();
         }
