@@ -326,6 +326,18 @@ try {
       revisar(!/lista de DJs/.test(await pagina.locator('#detalle').innerText()), 'Préstamos: sin aviso de teléfono de DJs en un cobro');
       await pagina.locator('#detalle [data-cerrar]').first().click();
       if (!rutaSnapshot) {
+        {
+          // Pago a inversor desde su pendiente: cantidad pagada → comprobante para copiar.
+          await pagina.locator('[data-pendiente^="PAGAR|INVERSOR DEMO DOS"]').first().click();
+          await pagina.waitForSelector('#detalle[open] .det-pago-int');
+          await pagina.locator('#detalle .det-pago-int input[data-pago-int]').fill('50');
+          const comp = await pagina.locator('#detalle .det-pago-int [data-renov] pre').innerText();
+          revisar(/PAGO DE INTERESES/.test(comp) && /Pagado:\* 50 USDT \(\$900 MXN\)/.test(comp) && /Interés del mes cubierto/.test(comp),
+            `Préstamos: en el pago a un inversor se escribe la cantidad y sale el resumen (${comp.replace(/\n/g, ' | ')})`);
+          await pagina.locator('#detalle .det-pago-int input[data-pago-int]').fill('30');
+          revisar(/Pendiente:\* 20 USDT/.test(await pagina.locator('#detalle .det-pago-int [data-renov] pre').innerText()), 'Préstamos: si paga de menos, dice cuánto queda pendiente');
+          await pagina.locator('#detalle [data-cerrar]').first().click();
+        }
         await pagina.locator('[data-accion="ver-sin-interes"]').click();
         await pagina.waitForSelector('#detalle[open] .int-lista');
         const txtInt = await pagina.locator('#detalle').innerText();

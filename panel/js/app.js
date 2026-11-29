@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202611270242';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202611270242';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202611270242';
-import { leerTodo, datosDisponibles } from './carga.js?v=202611270242';
-import { construirModelo, entregarCon } from './modelo.js?v=202611270242';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202611290052';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202611290052';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202611290052';
+import { leerTodo, datosDisponibles } from './carga.js?v=202611290052';
+import { construirModelo, entregarCon } from './modelo.js?v=202611290052';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202611270242';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202611270242';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202611270242';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202611270242';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202611270242';
-import { fuentesDemo } from './demo.js?v=202611270242';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202611270242';
-import { agendaDinero } from './agenda.js?v=202611270242';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202611270242';
-import { leerCashflow } from './dashprestamos.js?v=202611270242';
-import { icono } from './iconos.js?v=202611270242';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202611270242';
+} from './fechas.js?v=202611290052';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202611290052';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202611290052';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202611290052';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202611290052';
+import { fuentesDemo } from './demo.js?v=202611290052';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202611290052';
+import { agendaDinero } from './agenda.js?v=202611290052';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202611290052';
+import { leerCashflow } from './dashprestamos.js?v=202611290052';
+import { icono } from './iconos.js?v=202611290052';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202611290052';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -2133,15 +2133,14 @@ async function confirmarPagoInteres(boton) {
         cell: { userEnteredFormat: { numberFormat: { type: 'DATE', pattern: 'd mmm' } } }, fields: 'userEnteredFormat.numberFormat' } }]).catch(() => {});
     }
     E.avisoTemporal = `Pago de ${dinero(monto)} ${inversor ? 'a' : 'de'} ${boton.dataset.nombre} (op. ${op}) anotado en tu hoja.`;
-    const credito = inversor ? null : (E.modelo?.prestamos?.sinInteres ?? []).find((c) => Number(c.op) === op);
-    const resumen = credito ? resumenRenovacion(credito, monto) : null;
+    const resumen = resumenDePago(op, monto, entrada?.dataset.pendienteInt);
     if ($('#detalle').open) $('#detalle').close();
     await actualizar({ interactivo: true });
     if (resumen) {
       E.ultimaRenovacion = resumen;
       abrirDialogo(`<header class="det-cab"><span class="chip u-sin-fecha"><i class="punto" aria-hidden="true"></i>Anotado</span><h2>Pago de ${esc(boton.dataset.nombre)}</h2></header>
         <p class="nota">Se anotó ${esc(dinero(monto))} (op. ${op}) en tu hoja. Este es el resumen para mandarle:</p>
-        <div class="int-renov"><div class="int-renov-cab"><span>Renovación de préstamo</span><button class="boton boton-chico boton-primario" data-accion="copiar-renov" data-ultimo="1">Copiar</button></div><pre class="linea-hoja">${esc(ocultarImportes(resumen))}</pre></div>`);
+        <div class="int-renov"><div class="int-renov-cab"><span>${inversor ? 'Pago de intereses' : 'Renovación de préstamo'}</span><button class="boton boton-chico boton-primario" data-accion="copiar-renov" data-ultimo="1">Copiar</button></div><pre class="linea-hoja">${esc(ocultarImportes(resumen))}</pre></div>`);
     }
   } catch (error) {
     alert(error.message);
@@ -2169,14 +2168,45 @@ function resumenRenovacion(x, abono) {
   return `${cab}🔁 *Nuevo préstamo:* ${miles(saldo)}\n📈 *Interés (${pct}):* ${miles(saldo * x.tasa)}\n📆 *Nuevo periodo:* ${f(mesMas(x.inicioIdx, 1))} a ${f(mesMas(x.inicioIdx, 2))}\n💳 *A pagar:* ${miles(saldo * (1 + x.tasa))}`;
 }
 
+/** Comprobante de pago de interés a un inversor, según lo pagado. */
+function resumenPagoInversor(p, pagado) {
+  const c = p?.credito;
+  if (!(pagado > 0) || !c) return null;
+  const usdt = c.divisa === 'USDT';
+  const n = (v, dec = 0) => Number(v).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: 2 });
+  const m = (v) => (usdt ? `${n(v)} USDT ($${n(v * TIPO_CAMBIO_USDT)} MXN)` : `$${n(v)}`);
+  const debe = typeof c.pagoMes === 'number' ? c.pagoMes : (typeof c.capital === 'number' && typeof c.intMes === 'number' ? c.capital * c.intMes : null);
+  const lineas = ['📌 *PAGO DE INTERESES*', '', `👤 *Inversor:* ${String(p.titulo).trim()}`];
+  if (p.fechaIdx !== null && p.fechaIdx !== undefined) lineas.push(`📅 *Fecha de pago:* ${capitalizar(fechaLarga(p.fechaIdx))}`);
+  if (typeof c.capital === 'number') lineas.push(`💰 *Capital:* ${usdt ? `${n(c.capital)} USDT` : `$${n(c.capital)}`}`);
+  if (debe !== null) lineas.push(`📈 *Interés del mes${typeof c.intMes === 'number' ? ` (${Math.round(c.intMes * 10000) / 100}%)` : ''}:* ${m(debe)}`);
+  lineas.push(`💵 *Pagado:* ${m(pagado)}`);
+  if (debe !== null) {
+    const resta = Math.round((debe - pagado) * 100) / 100;
+    lineas.push('', resta > 0.004 ? `⏳ *Pendiente:* ${m(resta)}` : resta < -0.004 ? `✅ *Interés cubierto* (+${m(-resta)} de más)` : '✅ *Interés del mes cubierto.*');
+  }
+  return lineas.join('\n');
+}
+
+/** Resumen según de dónde viene la cantidad: un pendiente de Préstamos o la lista «No ha pagado interés». */
+function resumenDePago(op, abono, pendienteId) {
+  if (pendienteId) {
+    const p = E.pendientes.get(pendienteId);
+    if (!p) return null;
+    if (p.accion === 'PAGAR') return resumenPagoInversor(p, abono);
+    const c = p.credito;
+    return c ? resumenRenovacion({ nombre: p.titulo, capital: c.capital, tasa: c.intMes, inicioIdx: c.inicioIdx }, abono) : null;
+  }
+  return resumenRenovacion((E.modelo?.prestamos?.sinInteres ?? []).find((c) => String(c.op) === String(op)), abono);
+}
+
 /** Actualiza la vista previa del resumen de renovación al escribir la cantidad. */
 function pintarRenovacion(entrada) {
   const op = entrada.dataset.pagoInt;
   const caja = document.querySelector(`[data-renov="${CSS.escape(op)}"]`);
   if (!caja) return;
-  const x = (E.modelo?.prestamos?.sinInteres ?? []).find((c) => String(c.op) === String(op));
   const abono = Number(String(entrada.value ?? '').replace(/[$,\s]/g, ''));
-  const texto = resumenRenovacion(x, abono);
+  const texto = resumenDePago(op, abono, entrada.dataset.pendienteInt);
   caja.hidden = !texto;
   if (texto) caja.querySelector('pre').textContent = ocultarImportes(texto);
 }
@@ -2186,9 +2216,8 @@ async function copiarRenovacion(boton) {
   let texto = null;
   if (boton.dataset.ultimo) texto = E.ultimaRenovacion;
   else {
-    const x = (E.modelo?.prestamos?.sinInteres ?? []).find((c) => String(c.op) === boton.dataset.op);
     const entrada = document.querySelector(`input[data-pago-int="${CSS.escape(boton.dataset.op)}"]`);
-    texto = resumenRenovacion(x, Number(String(entrada?.value ?? '').replace(/[$,\s]/g, '')));
+    texto = resumenDePago(boton.dataset.op, Number(String(entrada?.value ?? '').replace(/[$,\s]/g, '')), entrada?.dataset.pendienteInt);
   }
   if (!texto) return;
   try { await navigator.clipboard.writeText(texto); boton.textContent = 'Copiado ✓'; } catch { boton.textContent = 'No se pudo copiar'; }
@@ -2246,6 +2275,14 @@ function abrirPendiente(p) {
   if (typeof p.monto === 'number') filas.push(['Importe', `<b>${esc(dinero(p.monto, p.decimales ?? 2))}</b> MXN${p.usdt ? ` (${esc(monto(p.usdt, 'USDT'))} × ${TIPO_CAMBIO_USDT})` : ''}`]);
   if (p.eventos) filas.push(['Eventos', String(p.eventos)]);
   if (p.op) filas.push(['Operación', `op. ${esc(p.op)}`]);
+  // Préstamos: anotar la cantidad pagada aquí mismo y sacar el resumen.
+  const pagoPrestamo = (p.tipo === 'cobrar' || p.tipo === 'pagar') && p.op && p.credito
+    ? `<section class="int-tarjeta det-pago-int">
+        <div class="pago-int"><label>Cantidad ${p.accion === 'PAGAR' ? 'pagada' : 'que te pagó'} <span class="campo-dinero campo-pago-int">${p.credito.divisa === 'USDT' ? 'USDT' : '$'}<input inputmode="decimal" data-pago-int="${esc(p.op)}" data-pendiente-int="${esc(p.id)}" placeholder="${esc(String(p.credito.divisa === 'USDT' ? (p.usdt ?? '') : Math.round(p.monto ?? 0)))}" aria-label="Cantidad pagada"></span></label>
+          <button class="boton boton-chico boton-exito" data-accion="confirmar-pago-int" data-tipo="${p.accion === 'PAGAR' ? 'pagar' : 'cobrar'}" data-op="${esc(p.op)}" data-nombre="${esc(p.titulo)}">Confirmar pago</button></div>
+        <div class="int-renov" data-renov="${esc(p.op)}" hidden><div class="int-renov-cab"><span>Resumen para ${p.accion === 'PAGAR' ? 'el inversor' : 'el cliente'}</span><button class="boton boton-chico boton-primario" data-accion="copiar-renov" data-op="${esc(p.op)}">Copiar</button></div><pre class="linea-hoja"></pre></div>
+        <p class="nota">Al confirmar se anota hoy en el registro de pagos de ${p.accion === 'PAGAR' ? 'REGISTRO DE INVERSORES' : 'REGISTRO PRESTAMOS'}.${p.credito.divisa === 'USDT' ? ' Escribe la cantidad en USDT.' : ''}</p>
+      </section>` : '';
   if (p.horas?.length) filas.push(['Hora', esc(p.horas.join(' · '))]);
   if (p.banderas?.length) filas.push(['Requiere', p.banderas.map((b) => `<span class="chip u-aviso">${esc(b.texto)}</span>`).join(' ')]);
   let registros = '';
@@ -2300,6 +2337,7 @@ function abrirPendiente(p) {
   abrirDialogo(`
     <header class="det-cab">${chipUrgencia(p, hoyIdx)}<h2>${esc(p.negocio)}</h2></header>
     <dl class="det-datos">${filas.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>
+    ${pagoPrestamo}
     ${pagar}
     ${mensaje}
     ${registros}

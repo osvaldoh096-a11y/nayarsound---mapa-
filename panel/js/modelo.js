@@ -7,17 +7,17 @@
 
 import {
   normalizar, idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, inferirFecha, etiquetaMes, leerEtiquetaMes, horaDesdeFraccion, fechaLarga,
-} from './fechas.js?v=202611270242';
-import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202611270242';
+} from './fechas.js?v=202611290052';
+import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202611290052';
 import {
   textoBajoEncabezado, tablaPorEncabezados, buscarFilaEncabezado, inicioRango, urlHoja,
   numeroCelda, letraColumna,
-} from './sheets.js?v=202611270242';
-import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202611270242';
-import { leerDashboardPrestamos } from './dashprestamos.js?v=202611270242';
-import { modeloST } from './st.js?v=202611270242';
-import { modeloOperacion } from './nsops.js?v=202611270242';
-import { dinero } from './formato.js?v=202611270242';
+} from './sheets.js?v=202611290052';
+import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202611290052';
+import { leerDashboardPrestamos } from './dashprestamos.js?v=202611290052';
+import { modeloST } from './st.js?v=202611290052';
+import { modeloOperacion } from './nsops.js?v=202611290052';
+import { dinero } from './formato.js?v=202611290052';
 
 export const URGENCIAS = ['vencido', 'hoy', 'proximo', 'sin-fecha', 'aviso'];
 const RANGO_URGENCIA = Object.fromEntries(URGENCIAS.map((u, i) => [u, i]));
@@ -880,7 +880,7 @@ export function modeloPrestamos({ prestamos }, hoyIdx) {
           && typeof r.pagoMes === 'number' && Math.round(r.pagoMes) === mov.monto), usadas.registro);
         if (fila) {
           Object.assign(item, { fila: fila.fila, op: fila.op, url: urlFila(prestamos, 'REGISTRO PRESTAMOS', fila.fila),
-            credito: { capital: fila.capital, intMes: fila.intMes, divisa: String(fila.divisa ?? '').trim().toUpperCase() } });
+            credito: { capital: fila.capital, intMes: fila.intMes, divisa: String(fila.divisa ?? '').trim().toUpperCase(), inicioIdx: fechaInicioPasada(fila.fechaInicio, hoyIdx) } });
           if (normalizar(fila.divisa) === 'USDT') {
             // La hoja escribe el pago en USDT con signo $; se convierte con la tasa del archivo.
             Object.assign(item, { moneda: 'USDT', usdt: mov.monto, montoMXN: mov.monto * TIPO_CAMBIO_USDT });
@@ -896,7 +896,8 @@ export function modeloPrestamos({ prestamos }, hoyIdx) {
           && (mov.usdt !== null
             ? normalizar(r.divisa) === 'USDT' && Math.round(r.pagoMes) === mov.usdt
             : normalizar(r.divisa) === 'MXN' && Math.round(r.pagoMes) === mov.monto)), usadas.inversores);
-        if (fila) Object.assign(item, { fila: fila.fila, op: fila.op, url: urlFila(prestamos, 'REGISTRO DE INVERSORES', fila.fila) });
+        if (fila) Object.assign(item, { fila: fila.fila, op: fila.op, url: urlFila(prestamos, 'REGISTRO DE INVERSORES', fila.fila),
+          credito: { capital: fila.capital, intMes: fila.intMes, pagoMes: fila.pagoMes, divisa: String(fila.divisa ?? '').trim().toUpperCase() } });
         if (mov.usdt !== null) item.moneda = 'USDT';
       }
       if (!item.fila && (registro || inversores)) {
@@ -911,6 +912,7 @@ export function modeloPrestamos({ prestamos }, hoyIdx) {
         usdt: item.usdt, decimales: 0, op: item.op,
         registros: item.url ? [{ fila: item.fila, url: item.url }] : null, origen, linea: mov.linea,
         mensaje: mov.accion === 'COBRAR' ? mensajeCobro(mov.nombre, dia.idx, hoyIdx, item) : null,
+        credito: item.credito ?? null,
       });
     }
   }
