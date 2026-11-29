@@ -112,8 +112,8 @@ test('modelo con datos de ejemplo: pendientes únicos y separados de los eventos
   assert.equal(m.eventos.hoy, 6);
   assert.equal(m.pendientes.filter((p) => p.tipo === 'agenda' && p.fechaIdx === HOY).length, 5);
   assert.equal(m.conteo.vencido, 0);
-  assert.equal(m.conteo['sin-fecha'], 2); // deudas sin fecha límite
-  assert.equal(m.nayarsound.deuda.total, 5400);
+  assert.equal(m.conteo['sin-fecha'], 3); // deudas sin fecha límite (DJ SOL: realizado y sin fila en PAGOS DJ)
+  assert.equal(m.nayarsound.deuda.total, 7600);
   assert.equal(m.nayarsound.deuda.cruce.coincide, true);
   // USDT convertido con la tasa del archivo (18) y totales separados
   assert.equal(m.prestamos.totales.pagarMXN, 3000 + 900);

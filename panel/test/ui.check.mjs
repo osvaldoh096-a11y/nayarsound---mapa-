@@ -190,7 +190,11 @@ try {
       await pagina.locator('button.clase[data-filtro="sin-fecha"]').click();
       await pagina.waitForSelector('.grupo-ciudad');
       const deudores = await pagina.locator('.fila-pend .fp-titulo').allInnerTexts();
-      revisar(/DJ GAMA/.test(deudores[0]) && /DJ ALFA/.test(deudores[1]) && await pagina.locator('.fp-falta').count() === 1,
+      // DJ SOL no tiene evento hoy (va primero); DJ GAMA y DJ ALFA esperan a que termine su evento:
+      // entre ellos, primero a quien le falta el pago al DJ (GAMA).
+      const pos = (n) => deudores.findIndex((t) => t.includes(n));
+      // (DJ SOL tampoco tiene fila en PAGOS DJ, así que también le falta el pago al DJ: 2 avisos.)
+      revisar(pos('DJ SOL') === 0 && pos('DJ GAMA') < pos('DJ ALFA') && await pagina.locator('.fp-falta').count() === 2,
         `Cobros: primero falta pago al DJ, después los que más días deben (${deudores.map((t) => t.split('\n')[0]).join(', ')})`);
       await pagina.locator('button.clase[data-filtro="sin-fecha"]').click();
       // Detalle del día: por ciudad y por hora de inicio (sin DJ dentro de su ciudad).

@@ -7,17 +7,17 @@
 
 import {
   normalizar, idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, inferirFecha, etiquetaMes, leerEtiquetaMes, horaDesdeFraccion, fechaLarga,
-} from './fechas.js?v=202611290516';
-import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202611290516';
+} from './fechas.js?v=202611290523';
+import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202611290523';
 import {
   textoBajoEncabezado, tablaPorEncabezados, buscarFilaEncabezado, inicioRango, urlHoja,
   numeroCelda, letraColumna,
-} from './sheets.js?v=202611290516';
-import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202611290516';
-import { leerDashboardPrestamos } from './dashprestamos.js?v=202611290516';
-import { modeloST } from './st.js?v=202611290516';
-import { modeloOperacion } from './nsops.js?v=202611290516';
-import { dinero } from './formato.js?v=202611290516';
+} from './sheets.js?v=202611290523';
+import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202611290523';
+import { leerDashboardPrestamos } from './dashprestamos.js?v=202611290523';
+import { modeloST } from './st.js?v=202611290523';
+import { modeloOperacion } from './nsops.js?v=202611290523';
+import { dinero } from './formato.js?v=202611290523';
 
 export const URGENCIAS = ['vencido', 'hoy', 'proximo', 'sin-fecha', 'aviso'];
 const RANGO_URGENCIA = Object.fromEntries(URGENCIAS.map((u, i) => [u, i]));
@@ -550,8 +550,23 @@ export function modeloNayarsound({ nayarsound, agenda }, hoyIdx, minuto = null) 
   // Si PAGOS DJ no se pudo leer, se usa el RECORDATORIO DE DEUDA del DASHBOARD como antes.
   const desdePagos = salida.pagosDj.disponible && ventas?.columnas?.llave;
   const sinPagar = desdePagos ? new Set(salida.pagosDj.registros.filter((x) => x.pagado === '' || x.pagado === 'NO').map((x) => x.llave)) : null;
+  // También cuentan los eventos que ya terminaron (por su hora en AMAL AGENDA o porque ya
+  // pasó su día) aunque aún no estén marcados REALIZADO ni tengan fila en PAGOS DJ:
+  // ya se le puede cobrar al DJ. Lo que no se sabe (sin pago al DJ) queda como aviso en el mensaje.
+  const pagadasDj = desdePagos ? new Set(salida.pagosDj.registros.filter((x) => x.pagado === 'SI').map((x) => x.llave)) : null;
+  const agendaPorOp = new Map((datosAgenda.eventos ?? []).map((e) => [String(e.op), e]));
+  const terminadoVenta = (r) => {
+    if (normalizar(r.realizado) === 'SI') return true;
+    if (r.idx === null || r.idx === undefined || r.idx > hoyIdx) return false;
+    const e = agendaPorOp.get(String(r.op));
+    return e ? eventoTerminado(e, hoyIdx, minuto) : r.idx < hoyIdx;
+  };
+  const conDj = (r) => !vacio(r.dj) && normalizar(r.dj) !== 'BUSCAR';
   const deudoresLista = desdePagos
-    ? ventas.registros.filter((r) => r.llave && sinPagar.has(r.llave) && normalizar(r.realizado) === 'SI')
+    ? ventas.registros.filter((r) => r.llave && conDj(r) && !pagadasDj.has(r.llave)
+        && ((sinPagar.has(r.llave) && normalizar(r.realizado) === 'SI') || terminadoVenta(r)))
+      .map((r) => (normalizar(r.realizado) === 'SI' || typeof r.entregar === 'number' ? r
+        : { ...r, entregar: typeof r.pagoDj === 'number' ? entregarCon({ ...r, realizado: 'SI' }, r.pagoDj) : null, porConfirmar: true }))
     : (ventas?.registros.filter((r) => normalizar(r.pagado) === 'DEUDOR') ?? null);
   if (desdePagos) {
     Object.assign(origenDeuda, { archivo: nayarsound.meta?.titulo ?? ARCHIVOS.nayarsound.nombre, pestana: 'PAGOS DJ', a1: 'C', url: salida.pagosDj.url });

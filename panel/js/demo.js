@@ -2,7 +2,7 @@
 // Nombres y cifras inventados. Imitan la forma de tus hojas, no su contenido.
 // La página muestra una banda «DATOS DE EJEMPLO» cuando se usan.
 
-import { hoyCDMX, ymdDesdeIdx, idxDesdeYMD, MESES, etiquetaMes } from './fechas.js?v=202611290516';
+import { hoyCDMX, ymdDesdeIdx, idxDesdeYMD, MESES, etiquetaMes } from './fechas.js?v=202611290523';
 
 const DIAS = ['DOMINGO', 'LUNES', 'MARTES', 'MIÉRCOLES', 'JUEVES', 'VIERNES', 'SÁBADO'];
 const serial = (idx) => idx + 25569;
@@ -67,7 +67,7 @@ export function fuentesDemo(hoy = hoyCDMX()) {
   // ---------------- AGENDA Y VENTAS (deudas) y DASHBOARD de NayarSound
   const deudas = [['DJ ALFA', h - 3, 2100], ['DJ ALFA', h - 6, 1800], ['DJ GAMA', h - 2, 1500]];
   const ventas = [
-    ['', '', '', '', '', '', '', '', '', '', '', '❌ HAY 1 ERRORES', '', '', '', '', '', '', '❌ FALTAN 3 DE PAGAR'],
+    ['', '', '', '', '', '', '', '', '', '', '', '❌ HAY 1 ERRORES', '', '', '', '', '', '', '❌ FALTAN 4 DE PAGAR'],
     ['OP', 'SONIDO DE', 'CIUDAD', 'DJ', 'FECHA', 'TIPO EVENTO', 'TOT.HORAS', 'CLIENTE', 'TOTAL EVENTO', 'ANTICIPO',
       'GAS A COBRAR', 'DJ ', 'GANANCIA', 'GANANCIA 2', 'ENTREGAR A OSVALDO', 'REALIZADO', 'DIA', 'MES', 'PAGADO', 'PAGO'],
     // Sonido de OSVALDO: entregar = total − anticipo − DJ + gas (fórmula de la hoja).
@@ -85,7 +85,7 @@ export function fuentesDemo(hoy = hoyCDMX()) {
     for (let i = 0; i < n; i++) {
       const idx = h + d;
       const total = 2500 + ((d + i * 3) % 3 === 0 ? 1000 : 500);
-      const hecho = idx < h - 1;
+      const hecho = idx < h;
       const pagoDj = 1200;
       ventas.push([opDemo++, 'OSVALDO', ciudadesDemo[(i + Math.abs(d)) % 4], djsDemo[(i + Math.abs(d)) % 5], serial(idx), tiposDemo[(i + d + 400) % 4], 5, 'CLIENTE DEMO',
         total, 100, 0, hecho ? pagoDj : '', hecho ? total - pagoDj : '', hecho ? total - pagoDj : '', hecho ? total - pagoDj - 100 : '', hecho ? 'SI' : 'NO', '', '', hecho ? 'PAGADO' : '', hecho ? 'SI' : '']);
