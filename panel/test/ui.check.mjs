@@ -400,9 +400,11 @@ try {
       const flujo = await pagina.locator('.pf-tabla-flujo').innerText();
       revisar(/-\$3,500/.test(flujo) && /\$9,000/.test(flujo) && /\$12,000/.test(flujo), 'Panel financiero: flujo de efectivo este mes y próximo');
       revisar(/Resultado 2026/.test(await pagina.locator('[data-pf="resultado"]').innerText()) && /\$2,500\.00/.test(await pagina.locator('[data-pf="resultado"] > summary').innerText()), 'Panel financiero: resultado del año');
+      for (let i = 0; i < 30 && !(await pagina.evaluate(() => (JSON.parse(localStorage.getItem('panel.preferencias.v1') ?? '{}').pfAbiertos ?? []).includes('flujo'))); i++) await pagina.waitForTimeout(100);
       await pagina.reload();
       await pagina.waitForSelector('[data-pf="flujo"]');
-      revisar(await pagina.locator('[data-pf="flujo"][open]').count() === 1 && await pagina.locator('[data-pf="capital"]').count() === 0, 'Panel financiero: recuerda las secciones abiertas');
+      for (let i = 0; i < 30 && !(await pagina.locator('[data-pf="flujo"][open]').count()); i++) await pagina.waitForTimeout(100);
+      { const abiertos = await pagina.locator('details[data-pf][open]').evaluateAll((els) => els.map((e) => e.dataset.pf)); const hayCap = await pagina.locator('[data-pf="capital"]').count(); revisar(abiertos.includes('flujo') && hayCap === 0, `Panel financiero: recuerda las secciones abiertas (abiertas: ${abiertos.join(', ')}; capital: ${hayCap}; ruta: ${await pagina.evaluate(() => location.hash)})`); }
       await pagina.locator('.pf-tab', { hasText: 'Institucionales' }).click();
       // Préstamo SINDICATO: abierto por defecto, con su avance y el registro de abonos.
       const sec = pagina.locator('[data-pf="sindicato"]');
