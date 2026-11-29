@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202611290137';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202611290137';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202611290137';
-import { leerTodo, datosDisponibles } from './carga.js?v=202611290137';
-import { construirModelo, entregarCon } from './modelo.js?v=202611290137';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202611290516';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202611290516';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202611290516';
+import { leerTodo, datosDisponibles } from './carga.js?v=202611290516';
+import { construirModelo, entregarCon } from './modelo.js?v=202611290516';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202611290137';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202611290137';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202611290137';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202611290137';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202611290137';
-import { fuentesDemo } from './demo.js?v=202611290137';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202611290137';
-import { agendaDinero } from './agenda.js?v=202611290137';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202611290137';
-import { leerCashflow } from './dashprestamos.js?v=202611290137';
-import { icono } from './iconos.js?v=202611290137';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202611290137';
+} from './fechas.js?v=202611290516';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202611290516';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202611290516';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202611290516';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202611290516';
+import { fuentesDemo } from './demo.js?v=202611290516';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202611290516';
+import { agendaDinero } from './agenda.js?v=202611290516';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202611290516';
+import { leerCashflow } from './dashprestamos.js?v=202611290516';
+import { icono } from './iconos.js?v=202611290516';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202611290516';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -1376,11 +1376,11 @@ function tarjetaAgenda(agenda, hoyIdx) {
         <div class="djs">${c.djs.map((dj) => {
     const p = pendientesDia(dia.idx).find((x) => !x.sinDj && x.titulo === dj.nombre && x.ciudad === c.ciudad);
     const accion = dj.banderas?.length;
-    const hecho = !p && dj.realizados > 0;
+    const hecho = (!p || p.terminado) && dj.realizados > 0;
     return `<button class="dj ${accion && !hecho ? 'requiere' : ''} ${hecho ? 'realizado' : ''}" ${p ? `data-pendiente="${esc(p.id)}"` : ''}>
             <b>${esc(dj.nombre)}</b>${dj.eventos > 1 ? `<span class="dj-n">×${dj.eventos}</span>` : ''}
             ${dj.horas?.length ? `<span class="dj-hora">${esc(dj.horas.join(' · '))}</span>` : ''}
-            ${hecho ? '<span class="dj-hecho">Realizado</span>' : accion ? `<span class="dj-accion">${esc(dj.banderas.map((b) => b.texto).join(' · '))}</span>` : ''}
+            ${hecho ? '<span class="dj-hecho">Realizado</span>' : p?.enCurso ? '<span class="dj-hecho en-curso">En curso</span>' : accion ? `<span class="dj-accion">${esc(dj.banderas.map((b) => b.texto).join(' · '))}</span>` : ''}
           </button>`;
   }).join('')}</div>
       </div>`).join('');
@@ -2321,7 +2321,7 @@ function abrirPendiente(p) {
     registros = `<section><h3>Registro</h3><ul class="det-lista">${p.registros.map((r) => `<li>${r.rango ?? r.hora ? `${esc(r.rango ?? r.hora)} · ` : ''}${r.tipo ? `${esc(r.tipo)} · ` : ''}${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">fila ${r.fila} ↗</a>` : `fila ${r.fila}`}${r.banderas?.length ? ` · ${esc(r.banderas.map((b) => b.texto).join(', '))}` : ''}</li>`).join('')}</ul></section>`;
   }
   if ((p.tipo === 'deuda' || p.tipo === 'agenda') && p.hoy?.length) {
-    registros += `<section class="det-hoy"><h3>Evento de hoy · cobro anticipado</h3>
+    registros += `<section class="det-hoy"><h3>${p.terminado ? 'Evento de hoy · ya terminó' : p.enCurso ? 'Evento de hoy · en curso' : 'Evento de hoy · cobro anticipado'}</h3>
       <p class="nota">Anota desde ya el pago al DJ para sacar el resumen completo. Se guarda en la pestaña PAGOS DJ con la llave del evento; entra a la deuda cuando se registre como realizado.</p>
       <ul class="det-lista">${p.hoy.map((r) => {
         const horas = typeof r.horas === 'number' ? r.horas : Number(String(r.horas ?? '').replace(',', '.'));
@@ -2369,7 +2369,7 @@ function abrirDia(idx) {
     if (!porCiudad.has(ciudad)) porCiudad.set(ciudad, { nombre: ciudad, filas: [] });
     const regs = (p.registros ?? []).filter((r) => r);
     if (regs.length) {
-      for (const r of regs) porCiudad.get(ciudad).filas.push({ p, inicio: r.inicioMin ?? Infinity, hora: r.rango ?? r.hora ?? '', banderas: r.banderas ?? [] });
+      for (const r of regs) porCiudad.get(ciudad).filas.push({ p, inicio: r.inicioMin ?? Infinity, hora: r.rango ?? r.hora ?? '', banderas: r.terminado ? [] : (r.banderas ?? []), estado: r.terminado ? 'termino' : r.enCurso ? 'en-curso' : '' });
     } else {
       porCiudad.get(ciudad).filas.push({ p, inicio: Infinity, hora: (p.horas ?? []).join(' · '), banderas: p.banderas ?? [] });
     }
@@ -2379,7 +2379,7 @@ function abrirDia(idx) {
   const bloques = grupos.map((g) => `
     <section><h3 class="det-ciudad">${chipCiudad(g.nombre)}<span>${g.filas.length} ${g.filas.length === 1 ? 'evento' : 'eventos'}</span></h3>
     <ul class="det-lista det-horario">${g.filas.map((f) => `<li><span class="det-hora">${esc(f.hora || 'Sin hora')}</span>
-      <button class="boton-texto" data-pendiente="${esc(f.p.id)}">${f.p.sinDj ? 'Sin DJ asignado' : esc(f.p.titulo)}</button>${f.banderas.length ? ` <span class="mal">${esc(f.banderas.map((b) => b.texto).join(', '))}</span>` : ''}</li>`).join('')}</ul></section>`).join('');
+      <button class="boton-texto" data-pendiente="${esc(f.p.id)}">${f.p.sinDj ? 'Sin DJ asignado' : esc(f.p.titulo)}</button>${f.estado === 'termino' ? ' <span class="chip-estado termino">Terminó</span>' : f.estado === 'en-curso' ? ' <span class="chip-estado en-curso">En curso</span>' : ''}${f.banderas.length ? ` <span class="mal">${esc(f.banderas.map((b) => b.texto).join(', '))}</span>` : ''}</li>`).join('')}</ul></section>`).join('');
   abrirDialogo(`
     <header class="det-cab">${chipUrgencia({ urgencia: idx <= hoyIdx ? 'hoy' : 'proximo', fechaIdx: idx }, hoyIdx)}<h2>${esc(capitalizar(fechaLarga(idx)))}</h2></header>
     <p><b>${dia.eventos ?? '—'}</b> ${dia.eventos === 1 ? 'evento' : 'eventos'} · <b>${pendientes.length}</b> ${pendientes.length === 1 ? 'pendiente' : 'pendientes'}${dia.realizados ? ` · <b>${dia.realizados}</b> ya ${dia.realizados === 1 ? 'realizado' : 'realizados'}` : ''}</p>

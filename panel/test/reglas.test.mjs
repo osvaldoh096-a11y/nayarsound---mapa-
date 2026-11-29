@@ -133,15 +133,18 @@ test('modelo con datos de ejemplo: pendientes únicos y separados de los eventos
   assert.ok(buscar.eventos[0].idx < buscar.eventos[1].idx);
 });
 
-test('los eventos que ya terminaron (inicio + TOT.HORAS) dejan de ser pendientes', () => {
+test('hoy siguen los eventos que ya terminaron o están en curso (para anotar su pago)', () => {
   const hoy = { y: 2026, m: 11, d: 7, idx: HOY, minuto: 22 * 60 + 30 }; // 10:30 p.m.
   const m = construirModelo(fuentesDemo(hoy), hoy);
   const deHoy = m.pendientes.filter((p) => p.tipo === 'agenda' && p.fechaIdx === HOY);
-  // Terminados: DJ BETA de 6 a 10 p.m. y el evento sin DJ de 5 a 10 p.m.
+  // DJ BETA de 6 a 10 p.m. ya terminó y su evento de 10 p.m. está en curso: se quedan los dos.
   assert.deepEqual(deHoy.map((p) => p.titulo).sort(), ['DJ ALFA', 'DJ BETA', 'DJ DELTA', 'DJ GAMA']);
   const beta = deHoy.find((p) => p.titulo === 'DJ BETA');
-  assert.equal(beta.eventos, 1);
-  assert.deepEqual(beta.horas, ['10:00 p.m. a 1:00 a.m.']);
+  assert.equal(beta.eventos, 2);
+  assert.equal(beta.registros.filter((r) => r.terminado).length, 1);
+  assert.equal(beta.registros.filter((r) => r.enCurso).length, 1);
+  assert.equal(beta.enCurso, true);
+  // Se siguen contando como realizados (el sin DJ de 5 a 10 p.m. sí sale de pendientes: no hay a quién anotarle).
   assert.equal(m.nayarsound.agenda.dias.find((d) => d.idx === HOY).realizados, 2);
   // Sin TOT.HORAS no se sabe cuándo termina: sigue pendiente (DJ GAMA).
   // Sin hora actual (pruebas antiguas) no se quita nada por horario.

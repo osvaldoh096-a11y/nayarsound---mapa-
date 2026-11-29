@@ -7,17 +7,17 @@
 
 import {
   normalizar, idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, inferirFecha, etiquetaMes, leerEtiquetaMes, horaDesdeFraccion, fechaLarga,
-} from './fechas.js?v=202611290137';
-import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202611290137';
+} from './fechas.js?v=202611290516';
+import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202611290516';
 import {
   textoBajoEncabezado, tablaPorEncabezados, buscarFilaEncabezado, inicioRango, urlHoja,
   numeroCelda, letraColumna,
-} from './sheets.js?v=202611290137';
-import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202611290137';
-import { leerDashboardPrestamos } from './dashprestamos.js?v=202611290137';
-import { modeloST } from './st.js?v=202611290137';
-import { modeloOperacion } from './nsops.js?v=202611290137';
-import { dinero } from './formato.js?v=202611290137';
+} from './sheets.js?v=202611290516';
+import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202611290516';
+import { leerDashboardPrestamos } from './dashprestamos.js?v=202611290516';
+import { modeloST } from './st.js?v=202611290516';
+import { modeloOperacion } from './nsops.js?v=202611290516';
+import { dinero } from './formato.js?v=202611290516';
 
 export const URGENCIAS = ['vencido', 'hoy', 'proximo', 'sin-fecha', 'aviso'];
 const RANGO_URGENCIA = Object.fromEntries(URGENCIAS.map((u, i) => [u, i]));
@@ -472,7 +472,10 @@ export function modeloNayarsound({ nayarsound, agenda }, hoyIdx, minuto = null) 
               && (normalizar(e.ciudad) === normalizar(grupo.ciudad) || (vacio(e.ciudad) && normalizar(grupo.ciudad) === 'SIN CIUDAD')))
               .map((e) => ({ ...e, url: urlFila(agenda, 'AGENDA', e.fila) }))
             : null;
-          for (const e of dj.registros ?? []) e.terminado = eventoTerminado(e, hoyIdx, minuto);
+          for (const e of dj.registros ?? []) {
+            e.terminado = eventoTerminado(e, hoyIdx, minuto);
+            e.enCurso = !e.terminado && e.idx === hoyIdx && typeof minuto === 'number' && e.inicioMin !== null && e.inicioMin <= minuto;
+          }
           dj.horas = dj.registros ? dj.registros.map((e) => e.rango).filter(Boolean) : [];
           dj.banderas = dj.registros ? [...new Map(dj.registros.flatMap((e) => e.banderas).map((b) => [b.id, b])).values()] : [];
           if (dj.registros && dj.registros.length !== dj.eventos) {
@@ -482,15 +485,19 @@ export function modeloNayarsound({ nayarsound, agenda }, hoyIdx, minuto = null) 
           const activos = dj.registros && dj.registros.length === dj.eventos ? dj.registros.filter((e) => !e.terminado) : null;
           dj.realizados = activos ? dj.registros.length - activos.length : 0;
           dia.realizados = (dia.realizados ?? 0) + dj.realizados;
-          if (activos && !activos.length) continue;
+          // Hoy se quedan también los que ya terminaron o están en curso: ahí se anota su pago al DJ.
+          const deHoy = dia.idx === hoyIdx;
+          if (activos && !activos.length && !deHoy) continue;
+          const lista = deHoy ? dj.registros : activos;
           pendientes.push({
             id: `agenda|${dia.idx}|${normalizar(grupo.ciudad)}|${normalizar(dj.nombre)}`,
             negocio: 'NayarSound', tipo: 'agenda', grupo: `agenda|${dia.idx}`,
             titulo: dj.nombre, subtitulo: grupo.ciudad, ciudad: grupo.ciudad, marca: grupo.marca,
-            fechaIdx: dia.idx, urgencia: urgenciaPorFecha(dia.idx, hoyIdx), eventos: activos ? activos.length : dj.eventos,
-            horas: activos ? activos.map((e) => e.rango).filter(Boolean) : dj.horas,
+            fechaIdx: dia.idx, urgencia: urgenciaPorFecha(dia.idx, hoyIdx), eventos: lista ? lista.length : dj.eventos,
+            horas: lista ? lista.map((e) => e.rango).filter(Boolean) : dj.horas,
             banderas: activos ? [...new Map(activos.flatMap((e) => e.banderas).map((b) => [b.id, b])).values()] : dj.banderas,
-            registros: activos ?? dj.registros, origen: origenAgenda,
+            registros: lista ?? dj.registros, origen: origenAgenda,
+            terminado: !!(activos && !activos.length), enCurso: !!lista?.some((e) => e.enCurso),
             linea: grupo.linea,
           });
         }
@@ -609,8 +616,11 @@ export function modeloNayarsound({ nayarsound, agenda }, hoyIdx, minuto = null) 
     const deudoresHoy = deudoresLista ?? [];
     for (const p of pendientes) {
       if (p.tipo !== 'agenda' || p.sinDj || p.fechaIdx !== hoyIdx) continue;
+      const pagadas = salida.pagosDj?.disponible ? new Set(salida.pagosDj.registros.filter((x) => x.pagado === 'SI').map((x) => x.llave)) : null;
+      const enDeuda = new Set(deudoresHoy.map((r) => r.fila));
       const hoyRows = (ventas?.registros ?? [])
-        .filter((r) => r.idx === hoyIdx && normalizar(r.dj) === normalizar(p.titulo) && !['DEUDOR', 'PAGADO'].includes(normalizar(r.pagado)))
+        .filter((r) => r.idx === hoyIdx && normalizar(r.dj) === normalizar(p.titulo) && !enDeuda.has(r.fila)
+          && (pagadas ? !(r.llave && pagadas.has(r.llave)) : !['DEUDOR', 'PAGADO'].includes(normalizar(r.pagado))))
         .map((r) => {
           const estimado = { ...r, realizado: 'SI', anticipado: true, url: urlFila(nayarsound, 'AGENDA Y VENTAS', r.fila) };
           estimado.entregar = typeof r.pagoDj === 'number' ? entregarCon(estimado, r.pagoDj) : null;
