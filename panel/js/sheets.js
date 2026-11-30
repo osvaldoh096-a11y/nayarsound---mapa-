@@ -2,7 +2,7 @@
 // rangos A1, enlaces a celdas, celdas vacías o con error y búsqueda por
 // encabezado.
 
-import { normalizar } from './fechas.js?v=202611300153';
+import { normalizar } from './fechas.js?v=202611300229';
 
 // ---------- utilidades sobre la cuadrícula leída ----------
 
