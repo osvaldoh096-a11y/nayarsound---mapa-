@@ -3,10 +3,11 @@
 // también desde Sheets. Antes de cambiar o borrar una fila se comprueba que
 // sigue siendo la misma tarea.
 
-import { TAREAS } from './fuentes.js?v=202611290523';
-import { leerRangos, agregarFila, escribirRango, borrarRango } from './api.js?v=202611290523';
-import { esc, plural } from './formato.js?v=202611290523';
-import { icono } from './iconos.js?v=202611290523';
+import { TAREAS } from './fuentes.js?v=202611300153';
+import { leerRangos, agregarFila, escribirRango, borrarRango } from './api.js?v=202611300153';
+import { esc, plural } from './formato.js?v=202611300153';
+import { hoyCDMX, idxDesdeYMD, idxDesdeSerial } from './fechas.js?v=202611300153';
+import { icono } from './iconos.js?v=202611300153';
 
 const H = `'${TAREAS.pestana}'`;
 const RANGO = `${H}!A2:E`;
@@ -30,6 +31,7 @@ export function leerFilas(valores) {
     texto: String(f?.[0] ?? '').trim(),
     hecha: esHecha(f?.[1]),
     creada: String(f?.[2] ?? ''),
+    creadaValor: f?.[2],
     completada: String(f?.[3] ?? ''),
     orden: typeof f?.[4] === 'number' ? f[4] : (Number.isFinite(Number(f?.[4])) && String(f?.[4] ?? '').trim() !== '' ? Number(f[4]) : null),
   })).filter((t) => t.texto).sort(porOrden);
@@ -226,6 +228,24 @@ function claveTarea(t) {
   return claves.get(t);
 }
 
+/** Día en que se anotó (CREADA): texto «2026-11-20 23:19» o fecha de Sheets. */
+export function diaCreada(v) {
+  if (typeof v === 'number' && Number.isFinite(v)) return idxDesdeSerial(v);
+  const m = String(v ?? '').trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})/) ?? String(v ?? '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (!m) return null;
+  return m[1].length === 4 ? idxDesdeYMD(Number(m[1]), Number(m[2]), Number(m[3])) : idxDesdeYMD(Number(m[3]), Number(m[2]), Number(m[1]));
+}
+
+/** «Pendiente hace N días»: verde al día, ámbar desde 3 días y rojo desde 7. */
+function antiguedad(t) {
+  if (t.hecha) return '';
+  const idx = diaCreada(t.creadaValor ?? t.creada);
+  if (idx === null) return '';
+  const n = Math.max(0, hoyCDMX().idx - idx);
+  const texto = n === 0 ? 'Anotada hoy' : n === 1 ? 'Pendiente desde ayer' : `Pendiente hace ${n} días`;
+  return `<span class="tarea-dias ${n >= 7 ? 'mal' : n >= 3 ? 'medio' : ''}">${texto}</span>`;
+}
+
 function itemTarea(t) {
   const k = claveTarea(t);
   const movible = !t.hecha && (t.fila || T.demo);
@@ -233,7 +253,7 @@ function itemTarea(t) {
     ${t.hecha ? '' : `<span class="tarea-asa" ${movible ? 'data-asa' : ''} aria-hidden="true" title="Arrastra para ordenar">⋮⋮</span>`}
     <label class="tarea-marca">
       <input type="checkbox" data-tarea="${k}" ${t.hecha ? 'checked' : ''} ${!t.fila && !T.demo ? 'disabled' : ''}>
-      <span class="tarea-texto">${esc(t.texto)}</span>
+      <span class="tarea-texto">${esc(t.texto)}${antiguedad(t)}</span>
     </label>
     <button class="tarea-borrar" data-accion="borrar-tarea" data-tarea-borrar="${k}" aria-label="Borrar «${esc(t.texto)}»" title="Borrar" ${!t.fila && !T.demo ? 'disabled' : ''}>×</button>
   </li>`;

@@ -1127,3 +1127,6 @@ html { overflow-anchor: none; }
 .chip-estado.termino { background: var(--verde-fondo); color: var(--verde-tinta); }
 .chip-estado.en-curso { background: var(--azul-fondo); color: var(--azul); }
 .dj-hecho.en-curso { color: var(--azul); }
+.tarea-dias { display: block; font-size: 12px; color: var(--tenue); margin-top: 2px; }
+.tarea-dias.medio { color: var(--ambar-tinta); }
+.tarea-dias.mal { color: var(--rojo-tinta); font-weight: 600; }

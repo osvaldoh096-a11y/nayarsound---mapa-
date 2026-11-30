@@ -214,7 +214,11 @@ try {
       revisar(await pagina.locator('.ns-col').count() === 14 && await pagina.locator('.ns-col.actual').count() === 1, 'NayarSound: eventos por mes (12 atrás, 2 adelante) con el mes actual resaltado');
       revisar(await pagina.locator('.ns-comp').count() === 0 && !/DJs con más eventos/.test(await pagina.locator('#vista').innerText()), 'NayarSound: sin «Mes anterior · este mes · próximo» ni «DJs con más eventos»');
       revisar(await pagina.locator('.ns-dia').count() === 0, 'NayarSound: sin «Próximos 7 días»');
+      // Primero se lleva la barra a la vista (ese desplazamiento cierra las etiquetas) y luego se toca.
+      await pagina.locator('.ns-col').nth(5).scrollIntoViewIfNeeded();
+      await pagina.waitForTimeout(250);
       await pagina.locator('.ns-col').nth(5).focus();
+      for (let i = 0; i < 10 && !(await pagina.locator('.tip').isVisible()); i++) await pagina.waitForTimeout(50);
       revisar(await pagina.locator('.tip').isVisible(), 'Gráfica: al tocar una barra aparece su información');
       await pagina.mouse.wheel(0, 400);
       await pagina.waitForTimeout(200);
@@ -663,6 +667,7 @@ try {
     revisar(await pagina.locator('.hb-nav span').innerText() !== textoAntes && await pagina.locator('.hb-dia:disabled').count() === 0, 'Hábitos: «Anterior» muestra la semana pasada');
     await pagina.locator('[data-accion="habitos-semana"][data-mover="-1"]').click();
     revisar(/Llamar al banco/.test(await caja.innerText()), 'Lee las tareas de la hoja TAREAS');
+    revisar(/Pendiente hace 6 días/.test(await caja.locator('.tarea', { hasText: 'Llamar al banco' }).innerText()), 'Tareas: dice hace cuántos días está pendiente (creada 1 nov, hoy 7 nov)');
     await caja.locator('input[name="tarea"]').fill('=HYPERLINK("x")  Comprar   cables');
     await caja.locator('input[name="tarea"]').press('Enter');
     for (let i = 0; i < 30 && !lecturas.tareas.some((f) => /cables/.test(f[0])); i++) await pagina.waitForTimeout(100);
