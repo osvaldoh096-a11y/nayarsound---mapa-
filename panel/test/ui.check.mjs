@@ -374,7 +374,8 @@ try {
         await pagina.locator('#detalle [data-accion="confirmar-pago-int"][data-op="2"]').click();
         for (let i = 0; i < 40 && !lecturas.slice(antesPago).some((l) => l.metodo === 'PUT'); i++) await pagina.waitForTimeout(100);
         const pagoInt = lecturas.slice(antesPago).filter((l) => l.metodo === 'PUT');
-        revisar(pagoInt.length === 1 && /^'REGISTRO PRESTAMOS'!U\d+:W\d+$/.test(pagoInt[0].celda) && /^\d{4}-\d{2}-\d{2}$/.test(pagoInt[0].valor),
+        // Fecha = vencimiento del mes que paga (inicio 1-ene, hoy 7-nov → 1-nov), no el día en que se anota.
+        revisar(pagoInt.length === 1 && /^'REGISTRO PRESTAMOS'!U\d+:W\d+$/.test(pagoInt[0].celda) && pagoInt[0].valor === '2026-11-01',
           `Confirmar pago: anota fecha, OP y cantidad en REGISTRO PRESTAMOS (${pagoInt.map((e) => e.celda).join(', ')})`);
         for (let i = 0; i < 50 && !/Renovación de préstamo/.test(await pagina.locator('#detalle[open]').innerText().catch(() => '')); i++) await pagina.waitForTimeout(100);
         revisar(/Nuevo préstamo:\* \$19,500/.test(await pagina.locator('#detalle[open]').innerText().catch(() => '')), 'Préstamos: al confirmar el pago queda el resumen de renovación para copiar');
