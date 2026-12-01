@@ -2,8 +2,8 @@
 // estado: si uno falla, los demás se actualizan y el que falló conserva sus
 // datos anteriores, marcados como no actualizados.
 
-import { ARCHIVOS, ORDEN_ARCHIVOS } from './fuentes.js?v=202612010029';
-import { leerRangos } from './api.js?v=202612010029';
+import { ARCHIVOS, ORDEN_ARCHIVOS } from './fuentes.js?v=202612010131';
+import { leerRangos } from './api.js?v=202612010131';
 
 export async function leerArchivo(token, clave, archivo, lector = leerRangos) {
   const def = ARCHIVOS[clave];

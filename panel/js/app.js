@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612010029';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612010029';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612010029';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612010029';
-import { construirModelo, entregarCon } from './modelo.js?v=202612010029';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612010131';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612010131';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612010131';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612010131';
+import { construirModelo, entregarCon } from './modelo.js?v=202612010131';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612010029';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612010029';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612010029';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612010029';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612010029';
-import { fuentesDemo } from './demo.js?v=202612010029';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612010029';
-import { agendaDinero } from './agenda.js?v=202612010029';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612010029';
-import { leerCashflow } from './dashprestamos.js?v=202612010029';
-import { icono } from './iconos.js?v=202612010029';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612010029';
+} from './fechas.js?v=202612010131';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612010131';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612010131';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612010131';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612010131';
+import { fuentesDemo } from './demo.js?v=202612010131';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612010131';
+import { agendaDinero } from './agenda.js?v=202612010131';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612010131';
+import { leerCashflow } from './dashprestamos.js?v=202612010131';
+import { icono } from './iconos.js?v=202612010131';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612010131';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -1772,10 +1772,13 @@ function prInversores(m, pr, d) {
   }[x.pago.estado] ?? '<span class="pf-estado neutro">Sin dato</span>');
   const capitalTxt = (x) => (x.divisa === 'USDT' && x.cantidad !== null ? `${esc(x.cantidad.toLocaleString('es-MX'))} USDT (${din(x.capitalMXN, 0)} MXN)` : din(x.capitalMXN, 0));
   const fechaAnio = (idx) => (idx === null || idx === undefined ? '—' : `${esc(diaMes(idx))} ${ymdDesdeIdx(idx).y}`);
-  const secciones = inv.map((x) => {
+  // De mayor a menor tasa (% de interés mensual); a igual tasa, primero el de más interés en pesos.
+  const interesMXN = (x) => (x.pagoMes ?? 0) * (x.divisa === 'USDT' ? TIPO_CAMBIO_USDT : 1);
+  const interesTxt = (x) => (typeof x.tasa === 'number' ? `<b>${esc(String(Math.round(x.tasa * 10000) / 100))}%</b> · ` : '');
+  const secciones = [...inv].sort((a, z) => (z.tasa ?? 0) - (a.tasa ?? 0) || interesMXN(z) - interesMXN(a)).map((x) => {
     const color = x.alertaLiquidar || x.pago.estado === 'atrasado' ? 'rojo' : x.pago.estado === 'pendiente' ? 'ambar' : 'verde';
     const pagado = (x.historial ?? []).reduce((t, p) => t + (p.monto ?? 0), 0);
-    const resumen = `op. ${esc(String(x.op))} · capital <b>${capitalTxt(x)}</b> · ${estadoCorto(x)}${x.alertaLiquidar ? ' · <b class="texto-rojo">⚠ liquidar pronto</b>' : ''}`;
+    const resumen = `op. ${esc(String(x.op))} · ${interesTxt(x)}capital <b>${capitalTxt(x)}</b> · ${estadoCorto(x)}${x.alertaLiquidar ? ' · <b class="texto-rojo">⚠ liquidar pronto</b>' : ''}`;
     const historial = (x.historial ?? []).length
       ? `<div class="sd-abonos">${[...x.historial].reverse().map((p) => `<div class="sd-abono"><span>${p.idx !== null ? fechaAnio(p.idx) : '—'}</span><b>${importe(p.monto, p.divisa === 'USDT' ? 'USDT' : 'MXN')}</b><span></span></div>`).join('')}</div>`
       : '<p class="vacio">Aún no hay pagos registrados.</p>';

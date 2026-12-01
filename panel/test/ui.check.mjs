@@ -498,6 +498,11 @@ try {
       revisar(secInv.length === 4 && secInv.every((x) => /^inv-\d+$/.test(x)), `Inversores: un desplegable por inversión (${secInv.join(', ')})`);
       const filasInv = await pagina.locator('details.pf-invsec > summary').allInnerTexts();
       revisar(filasInv.length === 4 && filasInv.every((t) => /Pagado|Pendiente|Atrasado|Sin pago este mes|Sin interés/.test(t)), 'Inversores: cada inversión muestra el estado del pago del mes');
+      {
+        // De mayor a menor tasa: TRES 4%, UNO 3%, DOS 2.5%, CUATRO 0%.
+        const orden = filasInv.map((t) => (t.match(/INVERSOR DEMO (\w+)/) ?? [])[1]).join(',');
+        revisar(orden === 'TRES,UNO,DOS,CUATRO' && /4%/.test(filasInv[0]), `Inversores: ordenados de mayor a menor % de interés (${orden})`);
+      }
       const alerta = await pagina.locator('details.pf-invsec.con-alerta').allInnerTexts();
       await pagina.locator('details.pf-invsec.con-alerta > summary').first().click();
       const abierta = await pagina.locator('details.pf-invsec.con-alerta').first().innerText();
