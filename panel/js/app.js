@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202611300229';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202611300229';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202611300229';
-import { leerTodo, datosDisponibles } from './carga.js?v=202611300229';
-import { construirModelo, entregarCon } from './modelo.js?v=202611300229';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612010027';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612010027';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612010027';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612010027';
+import { construirModelo, entregarCon } from './modelo.js?v=202612010027';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202611300229';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202611300229';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202611300229';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202611300229';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202611300229';
-import { fuentesDemo } from './demo.js?v=202611300229';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202611300229';
-import { agendaDinero } from './agenda.js?v=202611300229';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202611300229';
-import { leerCashflow } from './dashprestamos.js?v=202611300229';
-import { icono } from './iconos.js?v=202611300229';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202611300229';
+} from './fechas.js?v=202612010027';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612010027';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612010027';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612010027';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612010027';
+import { fuentesDemo } from './demo.js?v=202612010027';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612010027';
+import { agendaDinero } from './agenda.js?v=202612010027';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612010027';
+import { leerCashflow } from './dashprestamos.js?v=202612010027';
+import { icono } from './iconos.js?v=202612010027';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612010027';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -2163,9 +2163,15 @@ function resumenRenovacion(x, abono) {
   const pct = `${Math.round(x.tasa * 100)}%`;
   const total = x.capital * (1 + x.tasa);
   const saldo = total - abono;
-  const cab = `📌 *RENOVACIÓN DE PRÉSTAMO*\n\n👤 *Cliente:* ${x.nombre}\n📆 *Periodo anterior:* ${f(x.inicioIdx)} a ${f(mesMas(x.inicioIdx, 1))}\n💰 *Total a pagar:* ${miles(total)}\n💵 *Abonado:* ${miles(abono)}\n\n`;
+  // Mes que se está pagando: el vencimiento (mismo día de FECHA INICIO) más cercano a hoy.
+  // Así, en préstamos que llevan meses pagando solo interés, el periodo es el del último mes
+  // y no el primero (p. ej. inicio 30-jul, pago el 1-dic → periodo 30-oct a 30-nov).
+  const hoyIdx = E.modelo?.hoy?.idx ?? hoyCDMX().idx;
+  let k = 1;
+  while (mesMas(x.inicioIdx, k + 1) <= hoyIdx || Math.abs(mesMas(x.inicioIdx, k + 1) - hoyIdx) < Math.abs(mesMas(x.inicioIdx, k) - hoyIdx)) k += 1;
+  const cab = `📌 *RENOVACIÓN DE PRÉSTAMO*\n\n👤 *Cliente:* ${x.nombre}\n📆 *Periodo anterior:* ${f(mesMas(x.inicioIdx, k - 1))} a ${f(mesMas(x.inicioIdx, k))}\n💰 *Total a pagar:* ${miles(total)}\n💵 *Abonado:* ${miles(abono)}\n\n`;
   if (saldo <= 0.5) return `${cab}✅ *Préstamo liquidado.*${saldo < -0.5 ? `\n💸 Pagó ${miles(-saldo)} de más.` : ''}`;
-  return `${cab}🔁 *Nuevo préstamo:* ${miles(saldo)}\n📈 *Interés (${pct}):* ${miles(saldo * x.tasa)}\n📆 *Nuevo periodo:* ${f(mesMas(x.inicioIdx, 1))} a ${f(mesMas(x.inicioIdx, 2))}\n💳 *A pagar:* ${miles(saldo * (1 + x.tasa))}`;
+  return `${cab}🔁 *Nuevo préstamo:* ${miles(saldo)}\n📈 *Interés (${pct}):* ${miles(saldo * x.tasa)}\n📆 *Nuevo periodo:* ${f(mesMas(x.inicioIdx, k))} a ${f(mesMas(x.inicioIdx, k + 1))}\n💳 *A pagar:* ${miles(saldo * (1 + x.tasa))}`;
 }
 
 /** Comprobante de pago de interés a un inversor, según lo pagado. */

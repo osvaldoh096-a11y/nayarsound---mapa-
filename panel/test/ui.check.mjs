@@ -362,7 +362,9 @@ try {
         {
           // Resumen de renovación con la fórmula de la hoja: 20,000 al 5% → total 21,000 − 1,500 = 19,500; interés 975; a pagar 20,475.
           const renov = await pagina.locator('#detalle [data-renov="2"] pre').innerText();
-          revisar(/RENOVACIÓN DE PRÉSTAMO/.test(renov) && /Total a pagar:\* \$21,000/.test(renov) && /Nuevo préstamo:\* \$19,500/.test(renov) && /Interés \(5%\):\* \$975/.test(renov) && /A pagar:\* \$20,475/.test(renov),
+          revisar(/RENOVACIÓN DE PRÉSTAMO/.test(renov) && /Total a pagar:\* \$21,000/.test(renov) && /Nuevo préstamo:\* \$19,500/.test(renov) && /Interés \(5%\):\* \$975/.test(renov) && /A pagar:\* \$20,475/.test(renov)
+            // Inicio 1-ene y hoy 7-nov: se está pagando el último mes (1-oct a 1-nov), no el primero.
+            && /Periodo anterior:\* 01-oct a 01-nov/.test(renov) && /Nuevo periodo:\* 01-nov a 01-dic/.test(renov),
             `Préstamos: al escribir lo abonado sale el resumen de renovación (${renov.replace(/\n/g, ' | ')})`);
           const ancho = await pagina.evaluate(() => { const d = document.querySelector('#detalle'); return d.scrollWidth - d.clientWidth; });
           revisar(ancho <= 1, `Préstamos: la ventana de interés no se corta a lo ancho (${ancho}px)`);
