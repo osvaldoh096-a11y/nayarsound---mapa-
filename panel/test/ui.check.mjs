@@ -351,27 +351,31 @@ try {
             `Préstamos: si paga de más, abona primero a interés y luego a capital (${cap.replace(/\n/g, ' | ')})`);
           await pagina.locator('#detalle [data-cerrar]').first().click();
         }
-        await pagina.locator('[data-accion="ver-sin-interes"]').click();
-        await pagina.waitForSelector('#detalle[open] .int-lista');
-        const txtInt = await pagina.locator('#detalle').innerText();
-        revisar(/CLIENTE DEMO DOS/.test(txtInt) && /op\. 2/.test(txtInt) && /\$1,500/.test(txtInt), 'Préstamos: «No ha pagado interés» al tocarlo muestra cada crédito con su OP');
+        // «No ha pagado interés» ya viene abierto en Inicio: cada crédito con su casilla y su resumen.
+        const caja = pagina.locator('.int-inicio');
+        await caja.waitFor();
+        const txtInt = await caja.innerText();
+        revisar(/CLIENTE DEMO DOS/.test(txtInt) && /op\. 2/.test(txtInt) && /\$1,500/.test(txtInt) && await caja.locator('input[data-pago-int]').count() >= 1,
+          'Préstamos: «No ha pagado interés» se ve en Inicio con cada crédito, su OP y su casilla de pago');
+        revisar(/RENOVACIÓN DE PRÉSTAMO/.test(await caja.locator('[data-renov="2"] pre').innerText()) && await caja.locator('input[data-pago-int="2"]').inputValue() === '1000',
+          'Préstamos: el resumen ya se ve, con el pago del mes como cantidad sugerida');
         revisar(/6 días de atraso/.test(txtInt), 'Préstamos: muestra los días de atraso (día 7 − día 1 = 6)');
         // Confirmar pago: se anota en el registro de intereses (U:W) de REGISTRO PRESTAMOS.
-        if (capturas) await pagina.locator('#detalle').screenshot({ path: `${capturas}/pago-interes.png` });
-        await pagina.locator('#detalle input[data-pago-int="2"]').fill('1500');
+        if (capturas) await caja.screenshot({ path: `${capturas}/pago-interes.png` });
+        await caja.locator('input[data-pago-int="2"]').fill('1500');
         {
           // Resumen de renovación con la fórmula de la hoja: 20,000 al 5% → total 21,000 − 1,500 = 19,500; interés 975; a pagar 20,475.
-          const renov = await pagina.locator('#detalle [data-renov="2"] pre').innerText();
+          const renov = await caja.locator('[data-renov="2"] pre').innerText();
           revisar(/RENOVACIÓN DE PRÉSTAMO/.test(renov) && /Total a pagar:\* \$21,000/.test(renov) && /Nuevo préstamo:\* \$19,500/.test(renov) && /Interés \(5%\):\* \$975/.test(renov) && /A pagar:\* \$20,475/.test(renov)
             // Inicio 1-ene y hoy 7-nov: se está pagando el último mes (1-oct a 1-nov), no el primero.
             && /Periodo anterior:\* 01-oct a 01-nov/.test(renov) && /Nuevo periodo:\* 01-nov a 01-dic/.test(renov),
             `Préstamos: al escribir lo abonado sale el resumen de renovación (${renov.replace(/\n/g, ' | ')})`);
-          const ancho = await pagina.evaluate(() => { const d = document.querySelector('#detalle'); return d.scrollWidth - d.clientWidth; });
-          revisar(ancho <= 1, `Préstamos: la ventana de interés no se corta a lo ancho (${ancho}px)`);
+          const ancho = await pagina.evaluate(() => { const d = document.querySelector('.int-inicio'); return d.scrollWidth - d.clientWidth; });
+          revisar(ancho <= 1, `Préstamos: las tarjetas de interés no se cortan a lo ancho (${ancho}px)`);
         }
         const antesPago = lecturas.length;
         pagina.once('dialog', (dlg) => dlg.accept());
-        await pagina.locator('#detalle [data-accion="confirmar-pago-int"][data-op="2"]').click();
+        await caja.locator('[data-accion="confirmar-pago-int"][data-op="2"]').click();
         for (let i = 0; i < 40 && !lecturas.slice(antesPago).some((l) => l.metodo === 'PUT'); i++) await pagina.waitForTimeout(100);
         const pagoInt = lecturas.slice(antesPago).filter((l) => l.metodo === 'PUT');
         // Fecha = vencimiento del mes que paga (inicio 1-ene, hoy 7-nov → 1-nov), no el día en que se anota.

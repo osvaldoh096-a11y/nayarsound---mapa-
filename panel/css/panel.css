@@ -1130,3 +1130,7 @@ html { overflow-anchor: none; }
 .tarea-dias { display: block; font-size: 12px; color: var(--tenue); margin-top: 2px; }
 .tarea-dias.medio { color: var(--ambar-tinta); }
 .tarea-dias.mal { color: var(--rojo-tinta); font-weight: 600; }
+.int-inicio { padding: 12px 4px 6px; }
+.int-inicio-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; font-size: 16px; }
+.int-inicio-cab .icono { color: var(--ambar-tinta); width: 20px; height: 20px; }
+.int-inicio-cab .monto-cobrar { margin-left: auto; font-size: 18px; }

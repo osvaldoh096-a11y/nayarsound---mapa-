@@ -7,17 +7,17 @@
 
 import {
   normalizar, idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, inferirFecha, etiquetaMes, leerEtiquetaMes, horaDesdeFraccion, fechaLarga,
-} from './fechas.js?v=202612010131';
-import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612010131';
+} from './fechas.js?v=202612021543';
+import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612021543';
 import {
   textoBajoEncabezado, tablaPorEncabezados, buscarFilaEncabezado, inicioRango, urlHoja,
   numeroCelda, letraColumna,
-} from './sheets.js?v=202612010131';
-import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612010131';
-import { leerDashboardPrestamos } from './dashprestamos.js?v=202612010131';
-import { modeloST } from './st.js?v=202612010131';
-import { modeloOperacion } from './nsops.js?v=202612010131';
-import { dinero } from './formato.js?v=202612010131';
+} from './sheets.js?v=202612021543';
+import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612021543';
+import { leerDashboardPrestamos } from './dashprestamos.js?v=202612021543';
+import { modeloST } from './st.js?v=202612021543';
+import { modeloOperacion } from './nsops.js?v=202612021543';
+import { dinero } from './formato.js?v=202612021543';
 
 export const URGENCIAS = ['vencido', 'hoy', 'proximo', 'sin-fecha', 'aviso'];
 const RANGO_URGENCIA = Object.fromEntries(URGENCIAS.map((u, i) => [u, i]));
@@ -835,24 +835,42 @@ function fechaInicioPasada(v, hoyIdx) {
   return idxDesdeYMD(y - 1, m, d);
 }
 
+/** Mismo día, k meses después (si el mes es más corto, su último día). */
+function mesMasIdx(idx, k) {
+  const { y, m, d } = ymdDesdeIdx(idx); const mm = m - 1 + k; const yy = y + Math.floor(mm / 12); const mes = ((mm % 12) + 12) % 12 + 1;
+  const ult = ymdDesdeIdx(idxDesdeYMD(mes === 12 ? yy + 1 : yy, mes === 12 ? 1 : mes + 1, 1) - 1).d;
+  return idxDesdeYMD(yy, mes, Math.min(d, ult));
+}
+
+/**
+ * Quién no ha pagado su interés: ACTIVO (sin J J H F) y, quitando lo que se ha
+ * generado desde su último vencimiento (el mismo día de FECHA INICIO, ya pasado),
+ * todavía debe al menos medio mes. Así también salen los que deben el mes
+ * anterior aunque este mes aún no llegue su día (p. ej. inicio día 24, hoy día 2).
+ * Atraso: días desde ese último vencimiento.
+ */
 export function creditosSinInteres(registro, hoyIdx) {
-  const dia = ymdDesdeIdx(hoyIdx).d;
-  return (registro ?? [])
-    .filter((r) => normalizar(r.estado) === 'ACTIVO' && normalizar(r.nombre).replace(/\s+/g, '') !== 'JJHF')
-    // Solo importa el día del mes: fecha de Sheets o texto «27 jul» / «27-jul».
-    .map((r) => ({ ...r, diaInicio: typeof r.fechaInicio === 'number' ? ymdDesdeIdx(idxDesdeSerial(r.fechaInicio)).d
-      : Number(String(r.fechaInicio ?? '').trim().match(/^(\d{1,2})\b/)?.[1]) || null }))
-    .map((r) => ({ ...r, intRestante: typeof r.intRestante === 'number' ? r.intRestante : r.interesRestante }))
-    .filter((r) => typeof r.intRestante === 'number' && typeof r.pagoMes === 'number' && r.pagoMes > 0 && r.intRestante > r.pagoMes + 0.005
-      && r.diaInicio !== null && dia > r.diaInicio)
-    .map((r) => ({ nombre: String(r.nombre).trim(), op: r.op, fila: r.fila, interes: r.intRestante, pago: r.pagoMes, diaInicio: r.diaInicio,
+  const salida = [];
+  for (const r of registro ?? []) {
+    if (normalizar(r.estado) !== 'ACTIVO' || normalizar(r.nombre).replace(/\s+/g, '') === 'JJHF') continue;
+    const intRestante = typeof r.intRestante === 'number' ? r.intRestante : r.interesRestante;
+    if (typeof intRestante !== 'number' || typeof r.pagoMes !== 'number' || !(r.pagoMes > 0)) continue;
+    const inicioIdx = fechaInicioPasada(r.fechaInicio, hoyIdx);
+    if (inicioIdx === null || inicioIdx === undefined) continue;
+    // Último vencimiento antes de hoy (el día de inicio no cuenta: aún no termina ningún mes).
+    let k = 0;
+    while (mesMasIdx(inicioIdx, k + 1) < hoyIdx) k += 1;
+    if (k < 1) continue;
+    const vence = mesMasIdx(inicioIdx, k);
+    const generadoDesde = (r.pagoMes / 30) * (hoyIdx - vence);
+    if (intRestante - generadoDesde < r.pagoMes * 0.5) continue;
+    salida.push({ nombre: String(r.nombre).trim(), op: r.op, fila: r.fila, interes: intRestante, pago: r.pagoMes, diaInicio: ymdDesdeIdx(inicioIdx).d,
       divisa: normalizar(r.divisa) === 'USDT' ? 'USDT' : 'MXN',
       // Para el resumen de renovación (misma fórmula que REGISTRO PRESTAMOS!F2).
       capital: typeof r.capital === 'number' ? r.capital : null, tasa: typeof r.intMes === 'number' ? r.intMes : null,
-      inicioIdx: fechaInicioPasada(r.fechaInicio, hoyIdx),
-      // Días de atraso: desde el día de pago de este mes (el día de FECHA INICIO).
-      atraso: dia - r.diaInicio }))
-    .sort((a, b) => (b.interes - b.pago) - (a.interes - a.pago));
+      inicioIdx, venceIdx: vence, atraso: hoyIdx - vence });
+  }
+  return salida.sort((a, b) => (b.interes - b.pago) - (a.interes - a.pago));
 }
 
 export function modeloPrestamos({ prestamos }, hoyIdx) {

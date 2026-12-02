@@ -321,19 +321,32 @@ test('Deuda: avisa si el DJ está en evento o tiene evento hoy (esperar para cob
   assert.equal(eventoDelDj('AARON', ev, 100, 960), null);
 });
 
-test('Préstamos: «no ha pagado interés» por crédito: INT RESTANTE > PAGO MES y ya pasó su día de inicio, sin J J H F', () => {
+test('Préstamos: «no ha pagado interés» por crédito: debe al menos medio mes ya vencido (sin contar lo generado desde su último vencimiento), sin J J H F', () => {
   const hoy = idxDesdeYMD(2026, 11, 18);
   const s = (y, m, d) => idxDesdeYMD(y, m, d) + 25569;
   const reg = [
     { op: 193, fila: 201, nombre: 'MIGUEL ZARATE', estado: 'ACTIVO', fechaInicio: s(2026, 10, 13), intRestante: 1200, pagoMes: 1000 },
     { op: 197, fila: 205, nombre: 'MIGUEL ZARATE', estado: 'ACTIVO', fechaInicio: s(2026, 10, 24), intRestante: 891, pagoMes: 1069.3 },
-    { op: 150, fila: 158, nombre: 'ANA', estado: 'ACTIVO', fechaInicio: s(2026, 9, 25), intRestante: 900, pagoMes: 500 }, // su día (25) no ha llegado
-    { op: 151, fila: 159, nombre: 'PEPE', estado: 'ACTIVO', fechaInicio: s(2026, 9, 18), intRestante: 900, pagoMes: 500 }, // hoy es su día: aún no
+    // Su día (25) no ha llegado este mes, pero debe el vencimiento del 25-oct (900 − 400 generado desde entonces = 500).
+    { op: 150, fila: 158, nombre: 'ANA', estado: 'ACTIVO', fechaInicio: s(2026, 9, 25), intRestante: 900, pagoMes: 500 },
+    // Hoy es su día, pero debe el vencimiento del 18-oct (900 − 517 = 383 ≥ medio mes).
+    { op: 151, fila: 159, nombre: 'PEPE', estado: 'ACTIVO', fechaInicio: s(2026, 9, 18), intRestante: 900, pagoMes: 500 },
+    // Al corriente: solo trae lo generado desde su último vencimiento (13-nov, 5 días ≈ 83).
+    { op: 154, fila: 162, nombre: 'RITA', estado: 'ACTIVO', fechaInicio: s(2026, 9, 13), intRestante: 90, pagoMes: 500 },
     { op: 152, fila: 160, nombre: 'LUIS', estado: 'LIQUIDADO', fechaInicio: s(2026, 9, 1), intRestante: 900, pagoMes: 500 },
     { op: 153, fila: 161, nombre: 'SEBAS', estado: 'ACTIVO', fechaInicio: '7 jul', intRestante: 900, pagoMes: 500 }, // fecha como texto
     { op: 10, fila: 18, nombre: ' J J H F ', estado: 'ACTIVO', fechaInicio: s(2025, 1, 2), intRestante: 250000, pagoMes: 61000 },
   ];
-  assert.deepEqual(creditosSinInteres(reg, hoy).map((x) => x.op), [153, 193]);
+  const r = creditosSinInteres(reg, hoy);
+  assert.deepEqual(r.map((x) => x.op).sort((a, b) => a - b), [150, 151, 153, 193]);
+  // Atraso desde el último vencimiento: Miguel (13-nov) lleva 5 días; Ana (25-oct) 24.
+  assert.equal(r.find((x) => x.op === 193).atraso, 5);
+  assert.equal(r.find((x) => x.op === 150).atraso, 24);
+  // Inicio día 24 y hoy día 2 de diciembre: debe el del 24-nov y sí aparece (antes no salía hasta el 25).
+  const dic2 = idxDesdeYMD(2026, 12, 2);
+  const miguel = creditosSinInteres([{ op: 197, nombre: 'MIGUEL ZARATE', estado: 'ACTIVO', fechaInicio: s(2026, 10, 24), intRestante: 1354, pagoMes: 1069.3 }], dic2);
+  assert.equal(miguel.length, 1);
+  assert.equal(miguel[0].atraso, 8);
 });
 
 test('Préstamos: mensaje de cobro para el cliente con monto, fecha y datos del crédito', () => {
