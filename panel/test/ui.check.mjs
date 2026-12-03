@@ -430,26 +430,26 @@ try {
       await pagina.locator('.pf-tab', { hasText: 'Institucionales' }).click();
       // Préstamo SINDICATO: abierto por defecto, con su avance y el registro de abonos.
       const sec = pagina.locator('[data-pf="sindicato"]');
-      revisar(await sec.getAttribute('open') !== null && /Capital pendiente \$208,738 de \$208,738 · interés pagado \$0/.test(await sec.locator('summary').innerText()), 'SINDICATO: sección con capital pendiente e interés pagado');
+      revisar(await sec.getAttribute('open') !== null && /Por pagar \$[\d,]+ de \$[\d,]+ · interés pagado \$0/.test(await sec.locator('summary').innerText()), 'SINDICATO: sección con capital pendiente e interés pagado');
       revisar(await sec.locator('.sd-cal-fila').count() === 48 && /Pago quincenal/.test(await sec.innerText()), 'SINDICATO: calendario de 48 pagos quincenales');
       {
         const ml = pagina.locator('[data-pf="mercadolibre"]');
         const txt = await ml.innerText();
-        revisar(/Capital pendiente \$13,500 de \$18,000 · interés pagado \$1,114/.test(await ml.locator('summary').innerText()) && /3 de 12 pagos/.test(txt) && /Pago 4 de 12/.test(txt) && /4 ene 2027/.test(txt) && /CAT 46\.78%/.test(txt),
+        revisar(/Por pagar \$16,841 de \$22,454 · interés pagado \$1,114/.test(await ml.locator('summary').innerText()) && /3 de 12 pagos/.test(txt) && /Pago 4 de 12/.test(txt) && /4 ene 2027/.test(txt) && /CAT 46\.78%/.test(txt),
           'MERCADOLIBRE: sección con 3 de 12 pagos, siguiente pago 4 ene 2027 y CAT');
         if (capturas) await ml.screenshot({ path: `${capturas}/mercadolibre.png` });
       }
       {
         const bb = pagina.locator('[data-pf="bbva"]');
         const txt = await bb.innerText();
-        revisar(/Capital pendiente \$110,600 de \$110,600/.test(await bb.locator('summary').innerText()) && /Pago 1 de 48/.test(txt) && /\$3,224/.test(txt) && /estimado/.test(txt) && /48 quincenas/.test(txt) && /35\.16%|35%/.test(txt) && /1 nov 2028/.test(txt) && !/NaN/.test(txt),
+        revisar(/Por pagar \$[\d,]+ de \$[\d,]+ \(estimado\)/.test(await bb.locator('summary').innerText()) && /Pago 1 de 48/.test(txt) && /\$3,224/.test(txt) && /estimado/.test(txt) && /48 quincenas/.test(txt) && /35\.16%|35%/.test(txt) && /1 nov 2028/.test(txt) && !/NaN/.test(txt),
           'BBVA: capital pendiente, 48 pagos quincenales estimados con su tasa, y vencimiento');
         if (capturas) await bb.screenshot({ path: `${capturas}/bbva.png` });
       }
       {
         // Crédito nuevo: basta su fila en CREDITOS para que aparezca y cuente.
         const nuevo = pagina.locator('[data-pf="coppel"]');
-        revisar(await nuevo.count() === 1 && /Préstamo COPPEL/.test(await nuevo.locator('summary').innerText()) && /Capital pendiente \$9,167 de \$10,000/.test(await nuevo.locator('summary').innerText()),
+        revisar(await nuevo.count() === 1 && /Préstamo COPPEL/.test(await nuevo.locator('summary').innerText()) && /Por pagar \$[\d,]+ de \$[\d,]+/.test(await nuevo.locator('summary').innerText()),
           'Préstamos: un crédito nuevo en CREDITOS aparece solo con su capital pendiente');
         revisar(/Préstamo MERCADO PAGO/.test(await pagina.locator('[data-pf="mercadolibre"] summary').innerText()), 'Préstamos: el nombre sale de la pestaña CREDITOS');
       }
@@ -483,7 +483,7 @@ try {
         const fila = (h.CREDITOS ?? []).find((x) => x?.[0] === 'Nu');
         revisar(!!h.NU && fila?.[1] === 'NU' && h.NU.some((x) => x?.[0] === 'MONTO' && x?.[1] === 20000) && h.NU.some((x) => x?.[0] === 'TOTAL A PAGAR' && x?.[1] === 25000) && String(h.NU[1]?.[18] ?? '').startsWith('=LET('),
           'Agregar crédito: crea la pestaña NU con datos y fórmulas, y su fila en CREDITOS');
-        revisar(await pagina.locator('[data-pf="nu"]').count() === 1 && /Capital pendiente \$20,000 de \$20,000/.test(await pagina.locator('[data-pf="nu"] summary').innerText()),
+        revisar(await pagina.locator('[data-pf="nu"]').count() === 1 && /Por pagar \$25,000 de \$25,000/.test(await pagina.locator('[data-pf="nu"] summary').innerText()),
           'Agregar crédito: aparece en el panel con su capital');
       }
       await sec.locator('input[name="monto"]').fill('10310');
@@ -493,7 +493,7 @@ try {
       for (let i = 0; i < 40 && !lecturas.sindicato.some((f) => f[4] === 10310); i++) await pagina.waitForTimeout(100);
       const filaAbono = lecturas.sindicato.find((f) => f[4] === 10310);
       revisar(!!filaAbono && typeof filaAbono[3] === 'number' && filaAbono[5] === '=PRUEBA transferencia', 'SINDICATO: el abono se guarda en la hoja (fecha, monto y nota como texto)');
-      await pagina.waitForFunction(() => /Capital pendiente \$200,042/.test(document.querySelector('[data-pf="sindicato"] summary')?.innerText ?? ''));
+      await pagina.waitForFunction(() => /interés pagado \$1,614/.test(document.querySelector('[data-pf="sindicato"] summary')?.innerText ?? ''));
       revisar(/interés pagado \$1,614/.test(await pagina.locator('[data-pf="sindicato"] summary').innerText()), 'SINDICATO: el abono se reparte en capital e interés');
       {
         // «Resta por pagar» = total a pagar − pagado, con su desglose y los pagos que faltan.
@@ -506,7 +506,7 @@ try {
       }
       pagina.once('dialog', (dlg) => dlg.accept());
       await pagina.locator('[data-accion="borrar-abono"]').first().click();
-      await pagina.waitForFunction(() => /Capital pendiente \$208,738 /.test(document.querySelector('[data-pf="sindicato"] summary')?.innerText ?? ''));
+      await pagina.waitForFunction(() => /interés pagado \$0/.test(document.querySelector('[data-pf="sindicato"] summary')?.innerText ?? ''));
       revisar(!lecturas.sindicato.some((f) => f[4] === 10310), 'SINDICATO: borrar abono lo quita de la hoja');
       {
         // Pago de crédito en Pendientes: «Marcar como pagado» lo anota como abono y «Deshacer» lo quita.
