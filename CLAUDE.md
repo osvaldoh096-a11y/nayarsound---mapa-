@@ -10,7 +10,7 @@
 
 ## Protocolo permanente (obligatorio en cada cambio)
 
-1. **Consulta el segundo cerebro** (Google Sheets) antes de actualizar el dashboard: como mínimo CONTEXTO, FUNCIONALIDADES, REGLAS y CONEXIONES; además las pestañas que toque el cambio.
+1. **Consulta el segundo cerebro** (Google Sheets) antes de actualizar el dashboard: como mínimo CONTEXTO, FUNCIONALIDADES, REGLAS, CONEXIONES y PENDIENTES; además las pestañas que toque el cambio.
 2. **Identifica las funcionalidades afectadas** por su ID (y sus reglas, conexiones y pruebas).
 3. **No elimines ni desactives** funcionalidades sin autorización explícita del usuario. No reintroduzcas las marcadas ELIMINADA.
 4. **Verifica después de modificar**: pruebas en verde y los renglones del CHECKLIST de los IDs afectados.
