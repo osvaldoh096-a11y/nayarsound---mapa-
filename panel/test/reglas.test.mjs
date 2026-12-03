@@ -158,6 +158,20 @@ test('hoy siguen los eventos que ya terminaron o están en curso (para anotar su
   assert.equal(minutosDeHora('sin hora'), null);
 });
 
+test('AMAL AGENDA: si renombran REALIZADO o GAS A COBRAR, el horario se sigue leyendo y se avisa', () => {
+  const hoy = { y: 2026, m: 11, d: 7, idx: HOY };
+  const fuentes = fuentesDemo(hoy);
+  const filas = fuentes.agenda.rangos.agenda;
+  const enc = filas.find((f) => (f ?? []).includes('INICIO DEL EVENTO'));
+  enc[enc.indexOf('REALIZADO')] = 'LONGITUD';
+  if (enc.includes('GAS A COBRAR')) enc[enc.indexOf('GAS A COBRAR')] = 'LATITUD';
+  const m = construirModelo(fuentes, hoy);
+  const registros = m.pendientes.filter((p) => p.tipo === 'agenda').flatMap((p) => p.registros ?? []);
+  assert.ok(registros.length > 0);
+  assert.ok(registros.some((r) => r.hora), 'los eventos conservan su hora');
+  assert.ok(m.nayarsound.avisos.some((a) => /faltan las columnas: .*REALIZADO/.test(a.texto)));
+});
+
 test('teléfonos de DJs desde AMAL AGENDA › DATA', () => {
   const hoy = { y: 2026, m: 11, d: 7, idx: HOY };
   const m = construirModelo(fuentesDemo(hoy), hoy);
