@@ -3,10 +3,10 @@
 // (encabezado = nombre del hábito) y «SI» el día que lo cumpliste. Para
 // agregar otro hábito basta con escribir su nombre en la fila 1.
 
-import { TAREAS } from './fuentes.js?v=202612030400';
-import { leerRangos, agregarFila, escribirRango } from './api.js?v=202612030400';
-import { idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, normalizar } from './fechas.js?v=202612030400';
-import { esc } from './formato.js?v=202612030400';
+import { TAREAS } from './fuentes.js?v=202612032229';
+import { leerRangos, agregarFila, escribirRango } from './api.js?v=202612032229';
+import { idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, normalizar } from './fechas.js?v=202612032229';
+import { esc } from './formato.js?v=202612032229';
 
 const H = "'HABITOS'";
 export const URL_HABITOS = `https://docs.google.com/spreadsheets/d/${TAREAS.id}/edit#gid=779`;

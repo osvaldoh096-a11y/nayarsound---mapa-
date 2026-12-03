@@ -320,6 +320,13 @@ try {
     const esperadosDj = primerDia.ciudades.reduce((s, c) => s + c.djs.length, 0) + (primerDia.eventosSinDj ?? 0);
     revisar(djs === esperadosDj, `DJs del primer día en pantalla: ${djs} (esperado ${esperadosDj})`);
     {
+      // Agenda: fechas en orden y, en cada ciudad, DJs de la hora más temprana a la más tarde.
+      const ordenAg = await pagina.$$eval('.dia', (ds) => {
+        const min = (t) => { const m = String(t).trim().toLowerCase().match(/^(\d{1,2}):(\d{2})\s*([ap])?/); if (!m) return Infinity; let h = +m[1]; if (m[3] === 'p' && h < 12) h += 12; if (m[3] === 'a' && h === 12) h = 0; return h * 60 + +m[2]; };
+        return ds.map((d) => ({ fecha: d.querySelector('h3')?.textContent, grupos: [...d.querySelectorAll('.djs')].map((g) => [...g.querySelectorAll('.dj')].map((b) => { const hs = (b.querySelector('.dj-hora')?.textContent ?? '').split(' · ').map((h) => min(h.split(' a ')[0])); return Math.min(...hs); })) }));
+      });
+      const gruposOk = ordenAg.every((d) => d.grupos.every((g) => g.every((t, i) => i === 0 || g[i - 1] <= t)));
+      revisar(ordenAg.length > 0 && gruposOk, `Agenda: DJs de cada ciudad de menor a mayor hora de inicio (${ordenAg.map((d) => d.grupos.map((g) => g.join('<')).join(' | ')).join(' ; ')})`);
       // DJ «BUSCAR» en la agenda: tarjeta roja de alerta «Necesitas DJ».
       const r = await pagina.$$eval('.dia .dj', (bs) => bs.filter((b) => b.querySelector('b')?.textContent.trim().toUpperCase() === 'BUSCAR')
         .map((b) => ({ roja: b.classList.contains('dj-buscar'), texto: b.innerText, hecho: b.classList.contains('realizado') })));
