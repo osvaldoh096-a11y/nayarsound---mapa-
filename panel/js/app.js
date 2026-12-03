@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612032229';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612032229';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612032229';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612032229';
-import { construirModelo, entregarCon, minutosDeHora } from './modelo.js?v=202612032229';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612032357';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612032357';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612032357';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612032357';
+import { construirModelo, entregarCon, minutosDeHora } from './modelo.js?v=202612032357';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612032229';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612032229';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612032229';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612032229';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612032229';
-import { fuentesDemo } from './demo.js?v=202612032229';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612032229';
-import { agendaDinero } from './agenda.js?v=202612032229';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612032229';
-import { leerCashflow } from './dashprestamos.js?v=202612032229';
-import { icono } from './iconos.js?v=202612032229';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612032229';
+} from './fechas.js?v=202612032357';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612032357';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612032357';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612032357';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612032357';
+import { fuentesDemo } from './demo.js?v=202612032357';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612032357';
+import { agendaDinero } from './agenda.js?v=202612032357';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612032357';
+import { leerCashflow } from './dashprestamos.js?v=202612032357';
+import { icono } from './iconos.js?v=202612032357';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612032357';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -1155,10 +1155,12 @@ function alertasPorNegocio(m) {
   const filasPr = pr.map((p) => ({ urg: p.urgencia, fecha: p.fechaIdx, html: filaPendiente(p, hoyIdx) }));
   if (!E.filtro || E.filtro === 'aviso') {
     if (sinInteres.length) {
-      filasPr.push({ urg: 'aviso', fecha: null, html: `<section class="int-inicio">
-        <h4 class="int-inicio-cab">${icono('aviso')}No ha pagado interés <span class="chip u-aviso"><i class="punto" aria-hidden="true"></i>${plural(sinInteres.length, 'persona', 'personas')}</span>
-          <b class="monto-cobrar">${esc(dinero(sinInteres.reduce((t, x) => t + aMXN(x), 0), 0))}</b></h4>
-        <ul class="int-lista">${tarjetasInteres(sinInteres, 'cobrar')}</ul></section>` });
+      // Plegable (cerrado por defecto); se recuerda abierto/cerrado.
+      const abierto = (E.pref.pfAbiertos ?? []).includes('inicio-sin-interes');
+      filasPr.push({ urg: 'aviso', fecha: null, html: `<details class="int-inicio" data-pf="inicio-sin-interes" ${abierto ? 'open' : ''}>
+        <summary class="int-inicio-cab">${icono('aviso')}No ha pagado interés <span class="chip u-aviso"><i class="punto" aria-hidden="true"></i>${plural(sinInteres.length, 'persona', 'personas')}</span>
+          <b class="monto-cobrar">${esc(dinero(sinInteres.reduce((t, x) => t + aMXN(x), 0), 0))}</b><span class="int-flecha" aria-hidden="true"></span></summary>
+        <ul class="int-lista">${tarjetasInteres(sinInteres, 'cobrar')}</ul></details>` });
     }
     const yoDebo = m.prestamos.sinInteresInversores ?? [];
     if (yoDebo.length) filasPr.push({ urg: 'aviso', fecha: null, html: filaInteres(yoDebo, 'pagar') });

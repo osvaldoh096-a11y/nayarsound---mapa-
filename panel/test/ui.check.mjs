@@ -370,9 +370,13 @@ try {
             `Préstamos: si paga de más, abona primero a interés y luego a capital (${cap.replace(/\n/g, ' | ')})`);
           await pagina.locator('#detalle [data-cerrar]').first().click();
         }
-        // «No ha pagado interés» ya viene abierto en Inicio: cada crédito con su casilla y su resumen.
+        // «No ha pagado interés» en Inicio: plegable, cerrado por defecto; al abrirlo, cada crédito con su casilla y su resumen.
         const caja = pagina.locator('.int-inicio');
         await caja.waitFor();
+        revisar(await caja.evaluate((d) => d.tagName === 'DETAILS' && !d.open) && /No ha pagado interés/.test(await caja.locator('summary').innerText())
+          && !(await caja.locator('.int-lista').isVisible()), 'Préstamos: «No ha pagado interés» es plegable y empieza cerrado (con personas y total a la vista)');
+        await caja.locator('summary').click();
+        await caja.locator('.int-lista').waitFor({ state: 'visible' });
         const txtInt = await caja.innerText();
         revisar(/CLIENTE DEMO DOS/.test(txtInt) && /op\. 2/.test(txtInt) && /\$1,500/.test(txtInt) && await caja.locator('input[data-pago-int]').count() >= 1,
           'Préstamos: «No ha pagado interés» se ve en Inicio con cada crédito, su OP y su casilla de pago');
