@@ -83,6 +83,7 @@ Flujo interno: `carga.js` lee todos los rangos de `fuentes.js` → `modelo.js` (
 /index.html                  Mapa NayarSound (MAPA/PUNTOS/CUADRANTES, DJS con contraseña, TIPOS, DEMANDA, DJ CERCANO, OPTIMIZAR, CONVERTIR UBICACIÓN)
 /tienda/                     Tienda PLACEX (build estático, no se edita aquí)
 /SEGUNDO_CEREBRO.md          Este documento
+/CLAUDE.md                   Claude Code lo carga solo en cada sesión: obliga a leer este documento y resume el protocolo
 /panel/
   index.html                 Esqueleto, CSP, logo, nav, carga de app.js
   manifest.webmanifest       App instalable (íconos 180 y 512)
