@@ -1124,6 +1124,7 @@ dialog section h3 { font-size: 12.5px; color: var(--tenue); font-weight: 600; ma
 .gasto-cifras { display: grid; justify-items: end; line-height: 1.2; }
 .gasto-cifras small { color: var(--tenue); font-size: 12px; }
 .det-pago-int { margin: 4px 0 14px; }
+.pf-ir-fila { display: inline-flex; margin: 0 0 8px; text-decoration: none; }
 .det-pago-credito { margin: 4px 0 14px; display: grid; gap: 10px; }
 .det-pagado { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* Sin «scroll anchoring»: si una tarjeta cambia de alto al cargar (p. ej. publicidad), no se dispara un desplazamiento que cierre las etiquetas de las gráficas. */

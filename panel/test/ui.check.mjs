@@ -550,6 +550,13 @@ try {
       await pagina.locator('details.pf-invsec.con-alerta > summary').first().click();
       const abierta = await pagina.locator('details.pf-invsec.con-alerta').first().innerText();
       revisar(alerta.length === 1 && /INVERSOR DEMO UNO/.test(alerta[0]) && /faltan 10 días/.test(abierta) && /Tasa/.test(abierta) && /Pagos registrados/i.test(abierta), 'Inversores: al abrir se ven sus datos y la alerta de liquidación');
+      {
+        const ir = pagina.locator('details.pf-invsec.con-alerta').first().locator('a.pf-ir-fila');
+        const href = (await ir.count()) ? await ir.getAttribute('href') : '';
+        const fila = (await ir.count()) ? (await ir.innerText()).match(/fila (\d+)/)?.[1] : null;
+        revisar(!!fila && href.includes('#gid=') && href.includes(`range=A${fila}%3AAA${fila}`) && await ir.getAttribute('target') === '_blank',
+          `Inversores: botón directo a su fila en Sheets (${href.slice(-30)})`);
+      }
       revisar(/USDT/.test(filasInv.join(' ')) && /MXN/.test(filasInv.join(' ')), 'Inversores: importe con moneda (MXN o USDT)');
       if (capturas) await pagina.screenshot({ path: `${capturas}/inversores.png`, fullPage: true });
       // ST

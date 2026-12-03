@@ -2,8 +2,8 @@
 // VENTAS (todos los eventos, realizados y agendados) y los números del
 // DASHBOARD de la hoja (operación mensual, resultado histórico).
 
-import { normalizar, ymdDesdeIdx, idxDesdeYMD } from './fechas.js?v=202612030331';
-import { importeCelda } from './dashprestamos.js?v=202612030331';
+import { normalizar, ymdDesdeIdx, idxDesdeYMD } from './fechas.js?v=202612030335';
+import { importeCelda } from './dashprestamos.js?v=202612030335';
 
 const texto = (v) => String(v ?? '').trim();
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : importeCelda(v));

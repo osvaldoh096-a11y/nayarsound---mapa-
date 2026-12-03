@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612030331';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612030331';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612030331';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612030331';
-import { construirModelo, entregarCon } from './modelo.js?v=202612030331';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612030335';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612030335';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612030335';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612030335';
+import { construirModelo, entregarCon } from './modelo.js?v=202612030335';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612030331';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612030331';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612030331';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612030331';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612030331';
-import { fuentesDemo } from './demo.js?v=202612030331';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612030331';
-import { agendaDinero } from './agenda.js?v=202612030331';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612030331';
-import { leerCashflow } from './dashprestamos.js?v=202612030331';
-import { icono } from './iconos.js?v=202612030331';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612030331';
+} from './fechas.js?v=202612030335';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612030335';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612030335';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612030335';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612030335';
+import { fuentesDemo } from './demo.js?v=202612030335';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612030335';
+import { agendaDinero } from './agenda.js?v=202612030335';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612030335';
+import { leerCashflow } from './dashprestamos.js?v=202612030335';
+import { icono } from './iconos.js?v=202612030335';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612030335';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -1749,6 +1749,9 @@ function seccionPrestamosActivos(d) {
 
 function prInversores(m, pr, d) {
   const inv = pr.inversiones;
+  // Enlace directo a la fila de la inversión en REGISTRO DE INVERSORES (A:AA de esa fila).
+  const filaUrl = (x) => pr.inversionesUrl && /#gid=/.test(pr.inversionesUrl) && Number.isInteger(x.fila)
+    ? `${pr.inversionesUrl}&range=${encodeURIComponent(`A${x.fila}:AA${x.fila}`)}` : null;
   // Sin acceso al registro: la tabla del DASHBOARD como antes.
   if (!inv) {
     const ia = d.inversoresActivos ?? [];
@@ -1799,6 +1802,7 @@ function prInversores(m, pr, d) {
         <h3 class="df-sub">Pago de ${esc(MESES[m.hoy.m - 1].toLowerCase())}</h3>
         <div class="pf-inv-pago">${chipPago(x)}</div>
         <h3 class="df-sub">Datos de la inversión</h3>
+        ${filaUrl(x) ? `<a class="boton boton-chico pf-ir-fila" href="${esc(filaUrl(x))}" target="_blank" rel="noopener noreferrer">Abrir fila ${esc(String(x.fila))} en Sheets ↗</a>` : ''}
         <div class="pf-datos">
           <div class="pf-dato"><span>Capital</span><b>${capitalTxt(x)}</b></div>
           <div class="pf-dato"><span>Tasa</span><b>${x.tasa !== null ? `${esc(pctTxt(x.tasa, x.tasa * 100 % 1 ? 2 : 0))} mensual` : '—'}</b></div>
