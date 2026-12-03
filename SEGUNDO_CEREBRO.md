@@ -1,5 +1,10 @@
 # SEGUNDO CEREBRO — Dashboard personal de Osvaldo
 
+> ⚠️ **COPIA DE RESPALDO (congelada al 3-dic-2026).** La fuente de verdad es el Google Sheets
+> **«SEGUNDO CEREBRO - DASHBOARD PERSONAL»** (`1mc7_T64ZbbQMzqSRdBmVMnc8KeweA77WKhUr2-jg1Dg`,
+> https://docs.google.com/spreadsheets/d/1mc7_T64ZbbQMzqSRdBmVMnc8KeweA77WKhUr2-jg1Dg/edit).
+> Este archivo ya no se actualiza; si difiere del Sheets, manda el Sheets. Ver `CLAUDE.md`.
+
 > Documento maestro del proyecto. Léelo **completo** antes de tocar cualquier archivo.
 > Contrastado contra el código real en el commit `1382f5b` (rama `claude/dreamy-faraday-hbf5cy`, 3-dic-2026).
 > Todo lo marcado ✅ está en el código y tiene prueba automática; ⚠️ = discrepancia o riesgo; 🕓 = solo se habló, **no está implementado**.
