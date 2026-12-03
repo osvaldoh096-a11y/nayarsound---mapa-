@@ -492,6 +492,29 @@ try {
       await pagina.locator('[data-accion="borrar-abono"]').first().click();
       await pagina.waitForFunction(() => /Capital pendiente \$208,738 /.test(document.querySelector('[data-pf="sindicato"] summary')?.innerText ?? ''));
       revisar(!lecturas.sindicato.some((f) => f[4] === 10310), 'SINDICATO: borrar abono lo quita de la hoja');
+      {
+        // Pago de crédito en Pendientes: «Marcar como pagado» lo anota como abono y «Deshacer» lo quita.
+        await pagina.goto(`${url}/panel/#/inicio`);
+        await pagina.waitForSelector('.bloque-alertas');
+        const fila = pagina.locator('.bloque-alertas [data-pendiente]', { hasText: 'Pago de crédito' }).first();
+        await fila.click();
+        const caja = pagina.locator('#detalle [data-pago-credito]');
+        await caja.waitFor({ timeout: 5000 });
+        const pest = (await pagina.locator('#detalle').innerText()).match(/pestaña (\w+)/)?.[1];
+        const abonosDe = () => (lecturas.hojasTodo[pest] ?? []).filter((f) => typeof f?.[4] === 'number').length;
+        const antes = abonosDe();
+        pagina.once('dialog', (dlg) => dlg.accept());
+        await caja.locator('[data-accion="pagar-credito"]').click();
+        await pagina.waitForSelector('#detalle [data-accion="despagar-credito"]', { timeout: 5000 }).catch(() => {});
+        revisar(abonosDe() === antes + 1 && /Pagado/.test(await caja.innerText()) && await pagina.locator('#detalle').evaluate((d) => d.open),
+          `Pago de crédito: «Marcar como pagado» anota el abono en ${pest} y la ventana lo muestra pagado`);
+        pagina.once('dialog', (dlg) => dlg.accept());
+        await pagina.locator('#detalle [data-accion="despagar-credito"]').click();
+        await pagina.waitForSelector('#detalle [data-accion="pagar-credito"]', { timeout: 5000 }).catch(() => {});
+        revisar(abonosDe() === antes, 'Pago de crédito: «Deshacer» borra ese abono de la hoja');
+        await pagina.locator('#detalle [data-cerrar]').click();
+        await pagina.goto(`${url}/panel/#/prestamos`); await pagina.waitForSelector(".pf-tab");
+      }
       await pagina.locator('.pf-tab', { hasText: 'Resumen' }).click();
       if (await pagina.locator('[data-pf="activos"]').getAttribute('open') === null) await pagina.locator('[data-pf="activos"] > summary').click();
       await pagina.locator('[data-pf="activos"] .pf-ver').click();

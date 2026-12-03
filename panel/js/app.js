@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612030253';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612030253';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612030253';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612030253';
-import { construirModelo, entregarCon } from './modelo.js?v=202612030253';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612030300';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612030300';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612030300';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612030300';
+import { construirModelo, entregarCon } from './modelo.js?v=202612030300';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612030253';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612030253';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612030253';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612030253';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612030253';
-import { fuentesDemo } from './demo.js?v=202612030253';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612030253';
-import { agendaDinero } from './agenda.js?v=202612030253';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612030253';
-import { leerCashflow } from './dashprestamos.js?v=202612030253';
-import { icono } from './iconos.js?v=202612030253';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612030253';
+} from './fechas.js?v=202612030300';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612030300';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612030300';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612030300';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612030300';
+import { fuentesDemo } from './demo.js?v=202612030300';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612030300';
+import { agendaDinero } from './agenda.js?v=202612030300';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612030300';
+import { leerCashflow } from './dashprestamos.js?v=202612030300';
+import { icono } from './iconos.js?v=202612030300';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612030300';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -245,6 +245,8 @@ function alHacerClic(evento) {
     }
     return;
   }
+  if (accion === 'pagar-credito') { marcarPagoCredito(el, true); return; }
+  if (accion === 'despagar-credito') { marcarPagoCredito(el, false); return; }
   if (accion === 'nuevo-credito') { abrirNuevoCredito(); return; }
   if (accion === 'confirmar-pago-int') { confirmarPagoInteres(el); return; }
   if (accion === 'ver-sin-interes') { abrirSinInteres(el.dataset.tipo); return; }
@@ -666,6 +668,8 @@ function agregarPagosPendientes(m) {
       subtitulo: `${credito ? 'Pago de crédito' : 'Interés a inversor'} · ${it.detalle}`,
       fechaIdx: it.idx, urgencia, monto: it.montoMXN, moneda: 'MXN', usdt: it.divisa === 'USDT' ? it.monto : null, decimales: 0,
       registros: null, linea: '',
+      // Crédito institucional: se puede marcar como pagado desde su ventana (abono en su pestaña).
+      propio: credito ? (it.clave ?? P?.clave ?? null) : null, pagoN: it.n ?? null, nPagos: it.nPagos ?? null,
       origen: credito ? { archivo: 'TO DO · Dashboard personal', pestana: P?.pestana ?? it.nombre, url: P?.url ?? null }
         : { archivo: '💵REGISTRO DE PRESTAMOS', pestana: 'REGISTRO DE INVERSORES', url: m.prestamos.inversionesUrl ?? null },
     });
@@ -2331,6 +2335,70 @@ function bloqueOrigen(p) {
   </section>`;
 }
 
+/**
+ * Pago de un crédito institucional (BBVA, SINDICATO…) en su ventana: «Marcar como pagado»
+ * lo anota como abono en su pestaña de TO DO y se suma al avance del crédito; «Deshacer» lo borra.
+ */
+function seccionPagoCredito(p, abono = null) {
+  const P = PRESTAMOS_PROPIOS.find((x) => x.clave === p.propio);
+  if (!P) return '';
+  const cuota = p.pagoN && p.nPagos ? `pago ${p.pagoN} de ${p.nPagos}` : 'este pago';
+  if (abono) {
+    return `<section class="int-tarjeta det-pago-credito" data-pago-credito="${esc(p.id)}">
+      <p class="det-pagado"><span class="chip u-sin-fecha">✓ Pagado</span> Abono de <b>${esc(dinero(abono.monto, 0))}</b> anotado en ${esc(P.pestana)} (${esc(cuota)}); ya se suma al resumen del crédito.</p>
+      <button class="boton boton-chico" data-accion="despagar-credito" data-pendiente-credito="${esc(p.id)}" data-fila="${abono.fila}">Deshacer (no lo he pagado)</button>
+    </section>`;
+  }
+  return `<section class="int-tarjeta det-pago-credito" data-pago-credito="${esc(p.id)}">
+    <p class="det-pagado"><span class="chip u-hoy">Sin pagar</span> ${esc(capitalizar(cuota))} de ${esc(P.titulo.replace(/^Préstamo\s+/i, ''))}.</p>
+    <button class="boton boton-exito boton-ancho" data-accion="pagar-credito" data-pendiente-credito="${esc(p.id)}">${icono('pendientes')}Marcar como pagado</button>
+    <p class="nota">Se anota hoy como abono de ${esc(dinero(p.monto, 0))} en tu hoja «TO DO · Dashboard personal», pestaña ${esc(P.pestana)}, y se suma al resumen de ese crédito.</p>
+  </section>`;
+}
+
+async function marcarPagoCredito(el, pagar) {
+  const p = E.pendientes.get(el.dataset.pendienteCredito) ?? E.pagoCredito?.p;
+  const P = p && PRESTAMOS_PROPIOS.find((x) => x.clave === p.propio);
+  if (!P) return;
+  const caja = el.closest('[data-pago-credito]');
+  const cuota = p.pagoN && p.nPagos ? ` (pago ${p.pagoN} de ${p.nPagos})` : '';
+  if (pagar) {
+    if (!confirm(`¿Marcar como pagado ${dinero(p.monto, 0)} de ${P.titulo}${cuota}?\n\nSe anotará como abono de hoy en tu hoja «TO DO · Dashboard personal», pestaña ${P.pestana}.`)) return;
+  } else if (!confirm(`¿Deshacer? Se borrará el abono de ${dinero(p.monto, 0)} de la pestaña ${P.pestana}.`)) return;
+  el.disabled = true; el.textContent = 'Guardando…';
+  try {
+    if (pagar) {
+      const nota = `Pago ${p.pagoN ?? ''}${p.nPagos ? ` de ${p.nPagos}` : ''}`.trim();
+      const antes = new Set(P.S.abonos.map((a) => a.fila));
+      await P.agregarAbono({ monto: p.monto, nota }, tokenParaEscribir);
+      const nuevo = P.S.abonos.filter((a) => !antes.has(a.fila)).at(-1) ?? null;
+      E.pagoCredito = { p, abono: nuevo };
+      if (caja) caja.outerHTML = seccionPagoCredito(p, nuevo ?? { monto: p.monto, fila: '' });
+      E.avisoTemporal = `Pago de ${dinero(p.monto, 0)} a ${P.titulo} registrado.`;
+    } else {
+      await P.borrarAbono(Number(el.dataset.fila), tokenParaEscribir);
+      E.pagoCredito = null;
+      if (caja) caja.outerHTML = seccionPagoCredito(p);
+      E.avisoTemporal = `Se quitó el abono de ${P.titulo}.`;
+    }
+  } catch (error) {
+    alert(error.message);
+    el.disabled = false; el.textContent = pagar ? 'Marcar como pagado' : 'Deshacer (no lo he pagado)';
+    return;
+  }
+  // Se recalculan los pagos pendientes y se repinta el fondo (resumen del crédito); la ventana sigue abierta.
+  const m = E.modelo;
+  if (m?.pendientes) {
+    m.pendientes = m.pendientes.filter((x) => {
+      if (!String(x.id).startsWith('pago|')) return true;
+      if (m.conteo?.[x.urgencia]) m.conteo[x.urgencia] -= 1;
+      return false;
+    });
+    m._pagosAgregados = false;
+  }
+  pintar();
+}
+
 function abrirPendiente(p) {
   if (!p) return;
   const hoyIdx = E.modelo.hoy.idx;
@@ -2352,6 +2420,7 @@ function abrirPendiente(p) {
         <div class="int-renov" data-renov="${esc(p.op)}" hidden><div class="int-renov-cab"><span>Resumen para ${p.accion === 'PAGAR' ? 'el inversor' : 'el cliente'}</span><button class="boton boton-chico boton-primario" data-accion="copiar-renov" data-op="${esc(p.op)}">Copiar</button></div><pre class="linea-hoja"></pre></div>
         <p class="nota">Al confirmar se anota hoy en el registro de pagos de ${p.accion === 'PAGAR' ? 'REGISTRO DE INVERSORES' : 'REGISTRO PRESTAMOS'}.${p.credito.divisa === 'USDT' ? ' Escribe la cantidad en USDT.' : ''}</p>
       </section>` : '';
+  const pagoCredito = p.propio ? seccionPagoCredito(p) : '';
   if (p.horas?.length) filas.push(['Hora', esc(p.horas.join(' · '))]);
   if (p.banderas?.length) filas.push(['Requiere', p.banderas.map((b) => `<span class="chip u-aviso">${esc(b.texto)}</span>`).join(' ')]);
   let registros = '';
@@ -2407,6 +2476,7 @@ function abrirPendiente(p) {
     <header class="det-cab">${chipUrgencia(p, hoyIdx)}<h2>${esc(p.negocio)}</h2></header>
     <dl class="det-datos">${filas.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>
     ${pagoPrestamo}
+    ${pagoCredito}
     ${pagar}
     ${mensaje}
     ${registros}

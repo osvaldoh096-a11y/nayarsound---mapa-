@@ -5,8 +5,8 @@
 //   Pagas:  intereses a tus inversores (REGISTRO DE INVERSORES) y las cuotas
 //           de tus créditos (SINDICATO, BBVA, Mercado Pago…) según su calendario.
 
-import { ymdDesdeIdx, idxDesdeYMD } from './fechas.js?v=202612030253';
-import { TIPO_CAMBIO_USDT } from './fuentes.js?v=202612030253';
+import { ymdDesdeIdx, idxDesdeYMD } from './fechas.js?v=202612030300';
+import { TIPO_CAMBIO_USDT } from './fuentes.js?v=202612030300';
 
 /** Fechas de un pago mensual (mismo día cada mes) entre desde y hasta. */
 export function fechasMensuales(dia, desde, hasta, inicioIdx = null) {
@@ -60,7 +60,8 @@ export function agendaDinero({ clientes = [], inversiones = [], propios = [] }, 
       const vencido = p.vence === null || p.vence < hoyIdx;
       if (!vencido && p.vence > hasta) continue;
       items.push({ idx: vencido ? hoyIdx : p.vence, vencido, tipo: 'pagar', grupo: 'Crédito', nombre: P.titulo.replace(/^Préstamo\s+/i, ''),
-        detalle: `pago ${p.n} de ${r.nPagos}${p.cubierto > 0.5 ? ' · resto' : ''}${vencido ? ' · atrasado' : ''}`, monto: falta, divisa: 'MXN', montoMXN: falta });
+        detalle: `pago ${p.n} de ${r.nPagos}${p.cubierto > 0.5 ? ' · resto' : ''}${vencido ? ' · atrasado' : ''}`, monto: falta, divisa: 'MXN', montoMXN: falta,
+        clave: P.clave, n: p.n, nPagos: r.nPagos });
     }
   }
   items.sort((a, b) => a.idx - b.idx || (a.tipo === b.tipo ? 0 : a.tipo === 'pagar' ? -1 : 1) || b.montoMXN - a.montoMXN);
