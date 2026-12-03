@@ -438,3 +438,22 @@ test('Por cobrar: estima con el pago promedio de cada DJ y resta el anticipo', (
   assert.equal(dic.anticipo, 400);
   assert.equal(ene.estimado, 1600);
 });
+
+test('Créditos: el SALDO PENDIENTE del banco (capital) manda en el reparto capital / interés', async () => {
+  const { crearPrestamo } = await import('../js/sindicato.js');
+  const hoyIdx = idxDesdeYMD(2026, 12, 3);
+  const P = crearPrestamo({ clave: 'x', pestana: 'X', gid: null, titulo: 'Préstamo X', demo: () => ({
+    datos: { MONTO: 110600, 'SALDO PENDIENTE': 109048.98, 'FECHA SALDO': '2026-12-03', 'TOTAL A PAGAR': 165105.79, QUINCENAS: 48, 'TASA ANUAL': 0.3516 },
+    abonos: [{ fila: 2, idx: idxDesdeYMD(2026, 11, 20), monto: 1582.92 }, { fila: 3, idx: idxDesdeYMD(2026, 11, 30), monto: 3479.21 }],
+    vencimientos: [],
+  }) });
+  P.usarDemo(hoyIdx);
+  const r = P.resumen(hoyIdx);
+  assert.equal(r.segunBanco, true);
+  assert.ok(Math.abs(r.capitalPendiente - 109048.98) < 0.01);
+  assert.ok(Math.abs(r.capitalPagado - 1551.02) < 0.01);
+  assert.ok(Math.abs(r.interesPagado - 3511.11) < 0.01);
+  // Un saldo mayor al MONTO (incluye intereses) no se toma como capital.
+  P.S.datos['SALDO PENDIENTE'] = 112411.05;
+  assert.equal(P.resumen(hoyIdx).segunBanco, false);
+});

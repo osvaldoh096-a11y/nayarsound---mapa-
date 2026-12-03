@@ -7,17 +7,17 @@
 
 import {
   normalizar, idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, inferirFecha, etiquetaMes, leerEtiquetaMes, horaDesdeFraccion, fechaLarga,
-} from './fechas.js?v=202612030326';
-import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612030326';
+} from './fechas.js?v=202612030331';
+import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612030331';
 import {
   textoBajoEncabezado, tablaPorEncabezados, buscarFilaEncabezado, inicioRango, urlHoja,
   numeroCelda, letraColumna,
-} from './sheets.js?v=202612030326';
-import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612030326';
-import { leerDashboardPrestamos } from './dashprestamos.js?v=202612030326';
-import { modeloST } from './st.js?v=202612030326';
-import { modeloOperacion } from './nsops.js?v=202612030326';
-import { dinero } from './formato.js?v=202612030326';
+} from './sheets.js?v=202612030331';
+import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612030331';
+import { leerDashboardPrestamos } from './dashprestamos.js?v=202612030331';
+import { modeloST } from './st.js?v=202612030331';
+import { modeloOperacion } from './nsops.js?v=202612030331';
+import { dinero } from './formato.js?v=202612030331';
 
 export const URGENCIAS = ['vencido', 'hoy', 'proximo', 'sin-fecha', 'aviso'];
 const RANGO_URGENCIA = Object.fromEntries(URGENCIAS.map((u, i) => [u, i]));

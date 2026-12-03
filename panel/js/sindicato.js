@@ -5,9 +5,9 @@
 //   H:I  (opcional) calendario: N, VENCE. Sin calendario se usan quincenas
 //        desde INICIO PRIMERA QUINCENA (como el SINDICATO).
 
-import { TAREAS } from './fuentes.js?v=202612030326';
-import { leerRangos, agregarFila, borrarRango, escribirRango, actualizarHoja } from './api.js?v=202612030326';
-import { idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, normalizar } from './fechas.js?v=202612030326';
+import { TAREAS } from './fuentes.js?v=202612030331';
+import { leerRangos, agregarFila, borrarRango, escribirRango, actualizarHoja } from './api.js?v=202612030331';
+import { idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, normalizar } from './fechas.js?v=202612030331';
 
 const numero = (v) => (typeof v === 'number' ? v : Number(String(v ?? '').replace(/[$,\s%]/g, '')));
 /** Número o null (celda vacía o texto). */
@@ -104,14 +104,25 @@ export function crearPrestamo({ clave, pestana, gid, titulo, demo }) {
     const mensual = dato(d['PAGO MENSUAL']) ?? (dato(d['PAGO QUINCENAL']) !== null ? dato(d['PAGO QUINCENAL']) * 2 : null) ?? (total !== null && meses ? Math.round(total / meses * 100) / 100 : null);
     // Solo capital e interés: cada peso pagado se reparte en la proporción capital / total.
     const parteCapital = total && monto ? monto / total : null;
-    const capitalPagado = parteCapital !== null ? abonado * parteCapital : null;
+    let capitalPagado = parteCapital !== null ? abonado * parteCapital : null;
+    // Si anotas el SALDO PENDIENTE que da el banco (capital, no mayor al MONTO), manda ese:
+    // capital pagado = MONTO − saldo; los abonos posteriores a FECHA SALDO se reparten en proporción.
+    const saldoBanco = dato(d['SALDO PENDIENTE']);
+    const fechaSaldo = fechaDe(d['FECHA SALDO']);
+    let segunBanco = false;
+    if (saldoBanco !== null && monto && saldoBanco >= 0 && saldoBanco <= monto) {
+      const despues = fechaSaldo === null ? 0
+        : S.abonos.filter((a) => a.idx !== null && a.idx > fechaSaldo).reduce((t, a) => t + a.monto, 0);
+      capitalPagado = monto - saldoBanco + despues * (parteCapital ?? 0);
+      segunBanco = true;
+    }
     // Los pagos van como los pide cada institución: quincenales (SINDICATO, BBVA) o mensuales.
     const quincenal = !!nq || normalizar(d.FRECUENCIA) === 'QUINCENAL';
     const pagoPeriodo = quincenal
       ? (dato(d['PAGO QUINCENAL']) ?? (dato(d['PAGO MENSUAL']) !== null ? dato(d['PAGO MENSUAL']) / 2 : null) ?? (total !== null && nq ? Math.round(total / nq * 100) / 100 : null))
       : mensual;
     const r = {
-      monto, total, mensual, estimado, tasa, cat: dato(d.CAT), saldo: dato(d['SALDO PENDIENTE']),
+      monto, total, mensual, estimado, tasa, cat: dato(d.CAT), saldo: dato(d['SALDO PENDIENTE']), segunBanco, fechaSaldo,
       interes: total !== null && monto !== null ? total - monto : dato(d['INTERES TOTAL']),
       quincenas: nq, meses, quincenal, pagoPeriodo, prop: parteCapital, etiquetaPago: quincenal ? 'Pago quincenal' : 'Pago mensual',
       capitalMes: monto !== null && meses ? monto / meses : null,

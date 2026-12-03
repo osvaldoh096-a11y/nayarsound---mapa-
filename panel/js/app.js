@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612030326';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612030326';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612030326';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612030326';
-import { construirModelo, entregarCon } from './modelo.js?v=202612030326';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612030331';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612030331';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612030331';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612030331';
+import { construirModelo, entregarCon } from './modelo.js?v=202612030331';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612030326';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612030326';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612030326';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612030326';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612030326';
-import { fuentesDemo } from './demo.js?v=202612030326';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612030326';
-import { agendaDinero } from './agenda.js?v=202612030326';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612030326';
-import { leerCashflow } from './dashprestamos.js?v=202612030326';
-import { icono } from './iconos.js?v=202612030326';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612030326';
+} from './fechas.js?v=202612030331';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612030331';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612030331';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612030331';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612030331';
+import { fuentesDemo } from './demo.js?v=202612030331';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612030331';
+import { agendaDinero } from './agenda.js?v=202612030331';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612030331';
+import { leerCashflow } from './dashprestamos.js?v=202612030331';
+import { icono } from './iconos.js?v=202612030331';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612030331';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -1684,7 +1684,7 @@ function seccionPrestamoPropio(m, P) {
           <div class="pf-dato"><span>Interés total${r.estimado ? ' (estimado)' : ''}</span><b>${din(r.interes)}</b></div>
           <div class="pf-dato"><span>Total a pagar${r.estimado ? ' (estimado)' : ''}</span><b>${din(r.total)}</b></div>
           <div class="pf-dato"><span>${r.etiquetaPago}</span><b>${din(r.pagoPeriodo)}${r.prop !== null && r.pagoPeriodo !== null ? `<small class="sd-desglose">capital ${din(r.pagoPeriodo * r.prop, 0)} + interés ${din(r.pagoPeriodo * (1 - r.prop), 0)}${r.quincenal ? ` · al mes ${din(r.mensual, 0)}` : ''}</small>` : ''}</b></div>
-          <div class="pf-dato"><span>Pagado</span><b>${din(r.abonado)}${r.capitalPagado !== null ? `<small class="sd-desglose">capital ${din(r.capitalPagado, 0)} + interés ${din(r.interesPagado, 0)}</small>` : ''}</b></div>
+          <div class="pf-dato"><span>Pagado</span><b>${din(r.abonado)}${r.capitalPagado !== null ? `<small class="sd-desglose">capital ${din(r.capitalPagado, 0)} + interés ${din(r.interesPagado, 0)}${r.segunBanco ? ` · según saldo del banco${r.fechaSaldo !== null ? ` al ${esc(diaMes(r.fechaSaldo))}` : ''}` : ''}</small>` : ''}</b></div>
           ${r.restante !== null ? `<div class="pf-dato pf-resta"><span>Resta por pagar${r.estimado ? ' (estimado)' : ''}</span><b>${din(Math.max(0, r.restante))}${r.capitalPendiente !== null && r.interes !== null ? `<small class="sd-desglose">capital ${din(Math.max(0, r.capitalPendiente), 0)} + interés ${din(Math.max(0, r.interes - r.interesPagado), 0)}${r.pagos ? ` · faltan ${r.pagos.length - r.pagados} de ${r.pagos.length} pagos` : ''}</small>` : ''}</b></div>` : ''}
           <div class="pf-dato"><span>Tasa</span><b>${esc(pctTxt(r.tasa, Number.isInteger(Math.round((r.tasa ?? 0) * 10000) / 100) ? 0 : 2))} anual${Number.isFinite(r.cat) ? ` · CAT ${esc(pctTxt(r.cat, 2))}` : ''} · ${r.quincenal ? `${r.nPagos ?? r.quincenas ?? '—'} quincenas` : `${r.meses ?? r.pagos?.length ?? '—'} meses`}</b></div>
         </div>
