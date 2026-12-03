@@ -7,17 +7,17 @@
 
 import {
   normalizar, idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, inferirFecha, etiquetaMes, leerEtiquetaMes, horaDesdeFraccion, fechaLarga,
-} from './fechas.js?v=202612030300';
-import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612030300';
+} from './fechas.js?v=202612030303';
+import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612030303';
 import {
   textoBajoEncabezado, tablaPorEncabezados, buscarFilaEncabezado, inicioRango, urlHoja,
   numeroCelda, letraColumna,
-} from './sheets.js?v=202612030300';
-import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612030300';
-import { leerDashboardPrestamos } from './dashprestamos.js?v=202612030300';
-import { modeloST } from './st.js?v=202612030300';
-import { modeloOperacion } from './nsops.js?v=202612030300';
-import { dinero } from './formato.js?v=202612030300';
+} from './sheets.js?v=202612030303';
+import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612030303';
+import { leerDashboardPrestamos } from './dashprestamos.js?v=202612030303';
+import { modeloST } from './st.js?v=202612030303';
+import { modeloOperacion } from './nsops.js?v=202612030303';
+import { dinero } from './formato.js?v=202612030303';
 
 export const URGENCIAS = ['vencido', 'hoy', 'proximo', 'sin-fecha', 'aviso'];
 const RANGO_URGENCIA = Object.fromEntries(URGENCIAS.map((u, i) => [u, i]));
@@ -53,7 +53,6 @@ const REGLAS_EVENTO = [
   { id: 'buscar', texto: 'DJ por buscar', prueba: (e) => e.realizado === 'NO' && normalizar(e.dj) === 'BUSCAR' },
   { id: 'sin-dj', texto: 'Sin DJ', prueba: (e) => e.realizado === 'NO' && vacio(e.dj) },
   { id: 'sin-total', texto: 'Sin total del evento', prueba: (e) => vacio(e.total) },
-  { id: 'sin-gas', texto: 'Sin gas a cobrar', prueba: (e) => normalizar(e.ciudad) === 'GUADALAJARA' && vacio(e.gas) },
 ];
 
 function filasAgenda(fuente) {

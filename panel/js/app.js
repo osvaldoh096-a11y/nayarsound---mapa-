@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612030300';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612030300';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612030300';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612030300';
-import { construirModelo, entregarCon } from './modelo.js?v=202612030300';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612030303';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612030303';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612030303';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612030303';
+import { construirModelo, entregarCon } from './modelo.js?v=202612030303';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612030300';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612030300';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612030300';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612030300';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612030300';
-import { fuentesDemo } from './demo.js?v=202612030300';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612030300';
-import { agendaDinero } from './agenda.js?v=202612030300';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612030300';
-import { leerCashflow } from './dashprestamos.js?v=202612030300';
-import { icono } from './iconos.js?v=202612030300';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612030300';
+} from './fechas.js?v=202612030303';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612030303';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612030303';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612030303';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612030303';
+import { fuentesDemo } from './demo.js?v=202612030303';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612030303';
+import { agendaDinero } from './agenda.js?v=202612030303';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612030303';
+import { leerCashflow } from './dashprestamos.js?v=202612030303';
+import { icono } from './iconos.js?v=202612030303';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612030303';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },

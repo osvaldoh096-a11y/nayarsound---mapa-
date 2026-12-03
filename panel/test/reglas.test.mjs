@@ -170,6 +170,8 @@ test('AMAL AGENDA: si renombran REALIZADO o GAS A COBRAR, el horario se sigue le
   assert.ok(registros.length > 0);
   assert.ok(registros.some((r) => r.hora), 'los eventos conservan su hora');
   assert.ok(m.nayarsound.avisos.some((a) => /faltan las columnas: .*REALIZADO/.test(a.texto)));
+  // La alerta «Sin gas a cobrar» se quitó a petición (DEL-17): no aparece aunque falte el gas.
+  assert.ok(!registros.some((r) => (r.banderas ?? []).some((b) => b.id === 'sin-gas' || /gas a cobrar/i.test(b.texto))));
 });
 
 test('teléfonos de DJs desde AMAL AGENDA › DATA', () => {
