@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612030303';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612030303';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612030303';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612030303';
-import { construirModelo, entregarCon } from './modelo.js?v=202612030303';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612030307';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612030307';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612030307';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612030307';
+import { construirModelo, entregarCon } from './modelo.js?v=202612030307';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612030303';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612030303';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612030303';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612030303';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612030303';
-import { fuentesDemo } from './demo.js?v=202612030303';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612030303';
-import { agendaDinero } from './agenda.js?v=202612030303';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612030303';
-import { leerCashflow } from './dashprestamos.js?v=202612030303';
-import { icono } from './iconos.js?v=202612030303';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612030303';
+} from './fechas.js?v=202612030307';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612030307';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612030307';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612030307';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612030307';
+import { fuentesDemo } from './demo.js?v=202612030307';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612030307';
+import { agendaDinero } from './agenda.js?v=202612030307';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612030307';
+import { leerCashflow } from './dashprestamos.js?v=202612030307';
+import { icono } from './iconos.js?v=202612030307';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612030307';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -1386,10 +1386,12 @@ function tarjetaAgenda(agenda, hoyIdx) {
     const p = pendientesDia(dia.idx).find((x) => !x.sinDj && x.titulo === dj.nombre && x.ciudad === c.ciudad);
     const accion = dj.banderas?.length;
     const hecho = (!p || p.terminado) && dj.realizados > 0;
-    return `<button class="dj ${accion && !hecho ? 'requiere' : ''} ${hecho ? 'realizado' : ''}" ${p ? `data-pendiente="${esc(p.id)}"` : ''}>
+    // DJ «BUSCAR» = falta conseguir DJ: alerta roja (aunque REALIZADO no se pueda leer).
+    const buscar = !hecho && normalizar(dj.nombre) === 'BUSCAR';
+    return `<button class="dj ${buscar ? 'dj-buscar' : accion && !hecho ? 'requiere' : ''} ${hecho ? 'realizado' : ''}" ${p ? `data-pendiente="${esc(p.id)}"` : ''}>
             <b>${esc(dj.nombre)}</b>${dj.eventos > 1 ? `<span class="dj-n">×${dj.eventos}</span>` : ''}
             ${dj.horas?.length ? `<span class="dj-hora">${esc(dj.horas.join(' · '))}</span>` : ''}
-            ${hecho ? '<span class="dj-hecho">Realizado</span>' : p?.enCurso ? '<span class="dj-hecho en-curso">En curso</span>' : accion ? `<span class="dj-accion">${esc(dj.banderas.map((b) => b.texto).join(' · '))}</span>` : ''}
+            ${buscar ? '<span class="dj-alerta">🚨 Necesitas DJ</span>' : hecho ? '<span class="dj-hecho">Realizado</span>' : p?.enCurso ? '<span class="dj-hecho en-curso">En curso</span>' : accion ? `<span class="dj-accion">${esc(dj.banderas.map((b) => b.texto).join(' · '))}</span>` : ''}
           </button>`;
   }).join('')}</div>
       </div>`).join('');

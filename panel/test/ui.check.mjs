@@ -314,6 +314,13 @@ try {
     const primerDia = esperado.nayarsound.agenda.dias[0];
     const esperadosDj = primerDia.ciudades.reduce((s, c) => s + c.djs.length, 0) + (primerDia.eventosSinDj ?? 0);
     revisar(djs === esperadosDj, `DJs del primer día en pantalla: ${djs} (esperado ${esperadosDj})`);
+    {
+      // DJ «BUSCAR» en la agenda: tarjeta roja de alerta «Necesitas DJ».
+      const r = await pagina.$$eval('.dia .dj', (bs) => bs.filter((b) => b.querySelector('b')?.textContent.trim().toUpperCase() === 'BUSCAR')
+        .map((b) => ({ roja: b.classList.contains('dj-buscar'), texto: b.innerText, hecho: b.classList.contains('realizado') })));
+      const pendientesB = r.filter((x) => !x.hecho);
+      revisar(pendientesB.length > 0 && pendientesB.every((x) => x.roja && /Necesitas DJ/.test(x.texto)), `Agenda: DJ «BUSCAR» sale en rojo como alerta (${pendientesB.filter((x) => x.roja).length} de ${pendientesB.length})`);
+    }
 
     if (!rutaSnapshot) {
       await pagina.goto(`${url}/panel/#/inicio`);
