@@ -224,6 +224,11 @@ try {
       await pagina.waitForTimeout(200);
       revisar(!(await pagina.locator('.tip').isVisible()), 'Gráfica: la información se oculta al deslizar');
       revisar(await pagina.locator('.ns-fila-2 .graf-fila').count() > 0, 'NayarSound: desglose por ciudad y tipo');
+      // Barras «Por ciudad» con el color de cada ciudad (DIS-13..16).
+      const coloresCiudad = await pagina.$$eval('.ns-fila-2 .tarjeta:first-child .graf-fila', (fs) => fs.map((f) => [f.querySelector('.graf-nombre').textContent.trim(), getComputedStyle(f.querySelector('.graf-relleno')).backgroundColor]));
+      const colorEsperado = { Guadalajara: 'rgb(106, 13, 173)', Tepic: 'rgb(30, 94, 255)', 'León': 'rgb(255, 153, 0)', Monterrey: 'rgb(255, 0, 0)' };
+      const conocidas = coloresCiudad.filter(([n]) => colorEsperado[n]);
+      revisar(conocidas.length > 0 && conocidas.every(([n, c]) => colorEsperado[n] === c), `NayarSound: barras por ciudad con su color (${coloresCiudad.map(([n, c]) => `${n} ${c}`).join(', ')})`);
       revisar(await pagina.locator('[data-pf="ns-operacion"], [data-pf="ns-historico"]').count() === 0, 'NayarSound: sin «Operación mensual» ni «Resultado histórico»');
     }
     {

@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612030349';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612030349';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612030349';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612030349';
-import { construirModelo, entregarCon } from './modelo.js?v=202612030349';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612030400';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612030400';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612030400';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612030400';
+import { construirModelo, entregarCon } from './modelo.js?v=202612030400';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612030349';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612030349';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612030349';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612030349';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612030349';
-import { fuentesDemo } from './demo.js?v=202612030349';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612030349';
-import { agendaDinero } from './agenda.js?v=202612030349';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612030349';
-import { leerCashflow } from './dashprestamos.js?v=202612030349';
-import { icono } from './iconos.js?v=202612030349';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612030349';
+} from './fechas.js?v=202612030400';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612030400';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612030400';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612030400';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612030400';
+import { fuentesDemo } from './demo.js?v=202612030400';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612030400';
+import { agendaDinero } from './agenda.js?v=202612030400';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612030400';
+import { leerCashflow } from './dashprestamos.js?v=202612030400';
+import { icono } from './iconos.js?v=202612030400';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612030400';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -1279,9 +1279,9 @@ function operacionNs(op, m) {
     ${columnasMeses(op.serie, kActual)}
   </article>`;
   const fmtEventos = (v) => `${cuenta(v)} ${v === 1 ? 'evento' : 'eventos'}`;
-  const desglose = (titulo, lista, nota = '', { tal = false } = {}) => `<article class="tarjeta">
+  const desglose = (titulo, lista, nota = '', { tal = false, colores = null } = {}) => `<article class="tarjeta">
     <header class="pf-cab"><h2>${titulo}</h2><span class="pf-cab-der">${esc(nombreMesLargo(c))}</span></header>
-    ${barras(lista.slice(0, 8).map((x) => ({ nombre: tal ? x.nombre : nombreBonito(x.nombre), valor: x.eventos, detalle: dinero(x.generado, 0) })), { formato: fmtEventos, vacio: 'Sin eventos este mes.' })}
+    ${barras(lista.slice(0, 8).map((x) => ({ nombre: tal ? x.nombre : nombreBonito(x.nombre), valor: x.eventos, detalle: dinero(x.generado, 0), color: colores?.[normalizar(x.nombre)] })), { formato: fmtEventos, vacio: 'Sin eventos este mes.' })}
     ${nota}
   </article>`;
 
@@ -1289,7 +1289,7 @@ function operacionNs(op, m) {
     ${tarjetaEntregaSemanal(op.entregaSemanal)}
     ${tarjetaPorCobrar(m.nayarsound.proyeccion)}
     <section class="ns-fila-graf">${eventosMes}</section>
-    <section class="ns-fila-2">${desglose('Por ciudad', op.ciudades)}${desglose('Tipo de evento', op.tipos)}</section>`;
+    <section class="ns-fila-2">${desglose('Por ciudad', op.ciudades, '', { colores: COLOR_HEX_CIUDAD })}${desglose('Tipo de evento', op.tipos)}</section>`;
 }
 
 /**
