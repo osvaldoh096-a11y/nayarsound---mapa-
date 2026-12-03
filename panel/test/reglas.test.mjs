@@ -457,3 +457,15 @@ test('Créditos: el SALDO PENDIENTE del banco (capital) manda en el reparto capi
   P.S.datos['SALDO PENDIENTE'] = 112411.05;
   assert.equal(P.resumen(hoyIdx).segunBanco, false);
 });
+
+test('Crédito nuevo: INTERES DIARIO = interés total ÷ días del crédito (no ÷ 30)', async () => {
+  const { FORMULAS_CREDITO } = await import('../js/sindicato.js');
+  const f = FORMULAS_CREDITO.interesDiario;
+  assert.match(f, /^=LET\(/);
+  assert.match(f, /VLOOKUP\("INTERES TOTAL"/);
+  assert.match(f, /FECHA CONTRATACION/);
+  assert.match(f, /FECHA VENCIMIENTO/);
+  assert.match(f, /it\/dias\)$/);
+  assert.doesNotMatch(f, /\/30\b/);
+  assert.equal((f.match(/\(/g) || []).length, (f.match(/\)/g) || []).length);
+});

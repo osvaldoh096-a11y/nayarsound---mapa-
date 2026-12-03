@@ -5,9 +5,9 @@
 //   H:I  (opcional) calendario: N, VENCE. Sin calendario se usan quincenas
 //        desde INICIO PRIMERA QUINCENA (como el SINDICATO).
 
-import { TAREAS } from './fuentes.js?v=202612030335';
-import { leerRangos, agregarFila, borrarRango, escribirRango, actualizarHoja } from './api.js?v=202612030335';
-import { idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, normalizar } from './fechas.js?v=202612030335';
+import { TAREAS } from './fuentes.js?v=202612030349';
+import { leerRangos, agregarFila, borrarRango, escribirRango, actualizarHoja } from './api.js?v=202612030349';
+import { idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, normalizar } from './fechas.js?v=202612030349';
 
 const numero = (v) => (typeof v === 'number' ? v : Number(String(v ?? '').replace(/[$,\s%]/g, '')));
 /** Número o null (celda vacía o texto). */
@@ -302,6 +302,11 @@ export const FORMULAS_CREDITO = {
   capitalPendiente: '=VLOOKUP("MONTO",A2:B30,2,FALSE)-S2',
   pagoMensual: `=LET(${LET_TOTAL},meses,IFERROR(VLOOKUP("NUMERO DE PAGOS MENSUALES",A2:B30,2,FALSE),quin/2),pmes,IFERROR(VLOOKUP("PAGO MENSUAL",A2:B30,2,FALSE),""),IF(pmes<>"",pmes,total/meses))`,
   interesMensual: '=LET(capi,VLOOKUP("MONTO",A2:B30,2,FALSE),quin,IFERROR(VLOOKUP("QUINCENAS",A2:B30,2,FALSE),""),meses,IFERROR(VLOOKUP("NUMERO DE PAGOS MENSUALES",A2:B30,2,FALSE),quin/2),S4-capi/meses)',
+  // Interés total del crédito ÷ días totales del crédito (cada crédito dura
+  // distinto, no se divide entre 30). Inicio: FECHA CONTRATACION, INICIO PRIMERA
+  // QUINCENA o FECHA SOLICITUD; fin: FECHA VENCIMIENTO, FIN ULTIMA QUINCENA o el
+  // último VENCE del calendario (I). Sin fechas: los meses del plazo × 365/12.
+  interesDiario: `=LET(${LET_TOTAL},meses,IFERROR(VLOOKUP("NUMERO DE PAGOS MENSUALES",A2:B30,2,FALSE),quin/2),d,LAMBDA(x,IF(ISNUMBER(x),x,DATEVALUE(x))),it,IFERROR(VLOOKUP("INTERES TOTAL",A2:B30,2,FALSE),total-capi),ini,IFERROR(d(VLOOKUP("FECHA CONTRATACION",A2:B30,2,FALSE)),IFERROR(d(VLOOKUP("INICIO PRIMERA QUINCENA",A2:B30,2,FALSE)),IFERROR(d(VLOOKUP("FECHA SOLICITUD",A2:B30,2,FALSE)),""))),fin,IFERROR(d(VLOOKUP("FECHA VENCIMIENTO",A2:B30,2,FALSE)),IFERROR(d(VLOOKUP("FIN ULTIMA QUINCENA",A2:B30,2,FALSE)),IFERROR(MAX(MAP(FILTER(I2:I,I2:I<>""),LAMBDA(x,d(x)))),""))),dias,IF(AND(ISNUMBER(ini),ISNUMBER(fin),fin>ini),fin-ini,meses*365/12),it/dias)`,
 };
 
 const numeroDe = (v) => {
@@ -380,8 +385,8 @@ export async function crearCredito(form, obtenerToken) {
   await escribirRango(token, TAREAS.id, `${H}!A1:B${filas.length}`, filas, { entrada: 'USER_ENTERED' });
   await escribirRango(token, TAREAS.id, `${H}!D1:F1`, [['FECHA', 'ABONO', 'NOTA']]);
   await escribirRango(token, TAREAS.id, `${H}!L1:P2`, [['MES', 'ABONADO', 'A CAPITAL', 'A INTERÉS', 'CAPITAL PENDIENTE'], [FORMULAS_CREDITO.tablaMensual, '', '', '', '']], { entrada: 'USER_ENTERED' });
-  await escribirRango(token, TAREAS.id, `${H}!R1:S5`, [['RESUMEN DEL CRÉDITO', ''], ['CAPITAL PAGADO', FORMULAS_CREDITO.capitalPagado],
-    ['CAPITAL PENDIENTE', FORMULAS_CREDITO.capitalPendiente], ['PAGO MENSUAL', FORMULAS_CREDITO.pagoMensual], ['INTERES MENSUAL', FORMULAS_CREDITO.interesMensual]], { entrada: 'USER_ENTERED' });
+  await escribirRango(token, TAREAS.id, `${H}!R1:S6`, [['RESUMEN DEL CRÉDITO', ''], ['CAPITAL PAGADO', FORMULAS_CREDITO.capitalPagado],
+    ['CAPITAL PENDIENTE', FORMULAS_CREDITO.capitalPendiente], ['PAGO MENSUAL', FORMULAS_CREDITO.pagoMensual], ['INTERES MENSUAL', FORMULAS_CREDITO.interesMensual], ['INTERES DIARIO', FORMULAS_CREDITO.interesDiario]], { entrada: 'USER_ENTERED' });
   // Su fila en CREDITOS (la primera vacía): de ahí lo toman la HOJA DATA y el panel.
   let fila = 2;
   while (String(lista?.[fila - 1]?.[0] ?? '').trim()) fila += 1;
