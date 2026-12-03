@@ -495,6 +495,15 @@ try {
       revisar(!!filaAbono && typeof filaAbono[3] === 'number' && filaAbono[5] === '=PRUEBA transferencia', 'SINDICATO: el abono se guarda en la hoja (fecha, monto y nota como texto)');
       await pagina.waitForFunction(() => /Capital pendiente \$200,042/.test(document.querySelector('[data-pf="sindicato"] summary')?.innerText ?? ''));
       revisar(/interés pagado \$1,614/.test(await pagina.locator('[data-pf="sindicato"] summary').innerText()), 'SINDICATO: el abono se reparte en capital e interés');
+      {
+        // «Resta por pagar» = total a pagar − pagado, con su desglose y los pagos que faltan.
+        const valor = async (etq) => Number((await pagina.locator('[data-pf="sindicato"] .pf-dato', { hasText: etq }).first().locator('b').evaluate((b) => b.firstChild.textContent)).replace(/[^\d.]/g, ''));
+        const total = await valor('Total a pagar');
+        const pagado = await valor('Pagado');
+        const resta = await valor('Resta por pagar');
+        const texto = await pagina.locator('[data-pf="sindicato"] .pf-resta').innerText();
+        revisar(Math.abs(total - pagado - resta) < 0.02 && /capital .* \+ interés .*faltan \d+ de \d+ pagos/.test(texto), `Créditos: «Resta por pagar» = total − pagado (${resta})`);
+      }
       pagina.once('dialog', (dlg) => dlg.accept());
       await pagina.locator('[data-accion="borrar-abono"]').first().click();
       await pagina.waitForFunction(() => /Capital pendiente \$208,738 /.test(document.querySelector('[data-pf="sindicato"] summary')?.innerText ?? ''));
