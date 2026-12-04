@@ -469,3 +469,17 @@ test('Crédito nuevo: INTERES DIARIO = interés total ÷ días del crédito (no 
   assert.doesNotMatch(f, /\/30\b/);
   assert.equal((f.match(/\(/g) || []).length, (f.match(/\)/g) || []).length);
 });
+
+test('Liquidar préstamo: DIA FINAL deja el interés generado igual a lo pagado', async () => {
+  const { diaFinalLiquidacion } = await import('../js/modelo.js');
+  // Op. 199 DANIEL ROMERO: inicio 3-nov-2026, $70,000 al 8%, pagó $5,600 → 30 días → DIA FINAL 2-dic.
+  const ini = idxDesdeYMD(2026, 11, 3);
+  const r = diaFinalLiquidacion({ inicioIdx: ini, capital: 70000, tasa: 0.08, pagado: 5600, hoyIdx: idxDesdeYMD(2026, 12, 4) });
+  assert.equal(r.dias, 30);
+  assert.deepEqual(ymdDesdeIdx(r.idx), { y: 2026, m: 12, d: 2 });
+  assert.ok(Math.abs(r.interes - 5600) < 0.01);
+  // Sin pagos: hoy, con el interés pendiente que queda.
+  const s = diaFinalLiquidacion({ inicioIdx: ini, capital: 70000, tasa: 0.08, pagado: 0, hoyIdx: idxDesdeYMD(2026, 12, 4) });
+  assert.deepEqual(ymdDesdeIdx(s.idx), { y: 2026, m: 12, d: 4 });
+  assert.equal(s.dias, 32);
+});

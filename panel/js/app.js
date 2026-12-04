@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612032357';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612032357';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612032357';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612032357';
-import { construirModelo, entregarCon, minutosDeHora } from './modelo.js?v=202612032357';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612040315';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612040315';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612040315';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612040315';
+import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion } from './modelo.js?v=202612040315';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612032357';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612032357';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612032357';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612032357';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612032357';
-import { fuentesDemo } from './demo.js?v=202612032357';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612032357';
-import { agendaDinero } from './agenda.js?v=202612032357';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612032357';
-import { leerCashflow } from './dashprestamos.js?v=202612032357';
-import { icono } from './iconos.js?v=202612032357';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612032357';
+} from './fechas.js?v=202612040315';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612040315';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612040315';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612040315';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612040315';
+import { fuentesDemo } from './demo.js?v=202612040315';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612040315';
+import { agendaDinero } from './agenda.js?v=202612040315';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612040315';
+import { leerCashflow } from './dashprestamos.js?v=202612040315';
+import { icono } from './iconos.js?v=202612040315';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612040315';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -249,6 +249,8 @@ function alHacerClic(evento) {
   if (accion === 'despagar-credito') { marcarPagoCredito(el, false); return; }
   if (accion === 'nuevo-credito') { abrirNuevoCredito(); return; }
   if (accion === 'confirmar-pago-int') { confirmarPagoInteres(el); return; }
+  if (accion === 'liquidar-prestamo') { liquidarPrestamo(el, true); return; }
+  if (accion === 'desliquidar-prestamo') { liquidarPrestamo(el, false); return; }
   if (accion === 'ver-sin-interes') { abrirSinInteres(el.dataset.tipo); return; }
   if (accion === 'tab-pr') { E.tabPr = el.dataset.tab; guardarRecuerdo({ tabPr: E.tabPr }); pintar(); window.scrollTo(0, 0); return; }
   if (accion === 'borrar-tarea') {
@@ -2178,11 +2180,73 @@ async function confirmarPagoInteres(boton) {
       E.ultimaRenovacion = resumen;
       abrirDialogo(`<header class="det-cab"><span class="chip u-sin-fecha"><i class="punto" aria-hidden="true"></i>Anotado</span><h2>Pago de ${esc(boton.dataset.nombre)}</h2></header>
         <p class="nota">Se anotó ${esc(dinero(monto))} (op. ${op}) en tu hoja. Este es el resumen para mandarle:</p>
-        <div class="int-renov"><div class="int-renov-cab"><span>${inversor ? 'Pago de intereses' : 'Renovación de préstamo'}</span><button class="boton boton-chico boton-primario" data-accion="copiar-renov" data-ultimo="1">Copiar</button></div><pre class="linea-hoja">${esc(ocultarImportes(resumen))}</pre></div>`);
+        <div class="int-renov"><div class="int-renov-cab"><span>${inversor ? 'Pago de intereses' : 'Renovación de préstamo'}</span><button class="boton boton-chico boton-primario" data-accion="copiar-renov" data-ultimo="1">Copiar</button></div><pre class="linea-hoja">${esc(ocultarImportes(resumen))}</pre></div>
+        ${inversor ? '' : `<div class="det-liquidar"><button class="boton boton-chico" data-accion="liquidar-prestamo" data-op="${op}" data-nombre="${esc(boton.dataset.nombre)}">Marcar préstamo como liquidado</button></div>`}`);
     }
   } catch (error) {
     alert(error.message);
     boton.disabled = false; boton.textContent = 'Confirmar pago';
+  }
+}
+
+/**
+ * Marca un préstamo de cliente como LIQUIDADO, como lo haces a mano en tu hoja:
+ * ESTADO (K) = LIQUIDADO y DIA FINAL (J) fijo en el día en que el interés
+ * generado iguala lo que ya pagó (INT. TOTAL = F·H·(J − C + 1)/30), para que
+ * INT RESTANTE quede en 0. Sin pagos, DIA FINAL = hoy. Deshacer devuelve
+ * J = TODAY() y K = ACTIVO. Verifica OP, nombre y estado antes de escribir.
+ */
+async function liquidarPrestamo(boton, liquidar) {
+  const op = Number(boton.dataset.op);
+  const nombre = boton.dataset.nombre;
+  const fila = op + 8;
+  const hoja = 'REGISTRO PRESTAMOS';
+  boton.disabled = true;
+  try {
+    const token = await tokenParaEscribir();
+    const id = ARCHIVOS.prestamos.id;
+    const [tabla] = await leerRangos(token, id, [`'${hoja}'!A${fila}:Q${fila}`]);
+    const f = tabla?.[0] ?? [];
+    const estado = normalizar(f[10]);
+    if (Number(f[0]) !== op || normalizar(f[3]) !== normalizar(nombre) || estado !== (liquidar ? 'ACTIVO' : 'LIQUIDADO')) {
+      throw new Error(`La op. ${op} ya no corresponde a ${nombre} ${liquidar ? 'activo' : 'liquidado'} en tu hoja. Toca «Actualizar» y vuelve a intentarlo.`);
+    }
+    if (liquidar) {
+      const num = (v) => (typeof v === 'number' ? v : Number(String(v ?? '').replace(/[$,\s]/g, '')));
+      const serie = num(f[2]);
+      const inicioIdx = Number.isFinite(serie) ? serie - 25569 : inicioCredito(op); // serie de Sheets → días desde 1970
+      const capital = num(f[5]); const tasa = num(f[7]);
+      const pagado = num(f[16]) - num(f[11]); // INT. TOTAL − INT RESTANTE = lo abonado
+      const hoyIdx = E.modelo?.hoy?.idx ?? hoyCDMX().idx;
+      if (![inicioIdx, capital, tasa].every((v) => Number.isFinite(v))) throw new Error(`No pude leer FECHA INICIO, CANTIDAD o INT/MES de la op. ${op}.`);
+      const r = diaFinalLiquidacion({ inicioIdx, capital, tasa, pagado: Number.isFinite(pagado) ? pagado : 0, hoyIdx });
+      const { y, m, d } = ymdDesdeIdx(r.idx);
+      const texto = pagado > 0
+        ? `DIA FINAL: ${fechaLarga(r.idx)} (${plural(r.dias, 'día', 'días')}): el interés generado (${dinero(r.interes)}) queda igual a lo que ya pagó (${dinero(pagado)}), así INT RESTANTE queda en $0.`
+        : `DIA FINAL: hoy (${fechaLarga(r.idx)}). No tiene pagos anotados: quedará interés pendiente de ${dinero(r.interes)}.`;
+      if (!confirm(`¿Marcar como LIQUIDADO el préstamo de ${nombre} (op. ${op})?\n\n${texto}\n\nSe escribe en ${hoja}: J${fila} y K${fila} = LIQUIDADO.`)) { boton.disabled = false; return; }
+      await escribirRango(token, id, `'${hoja}'!J${fila}:K${fila}`, [[`${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, 'LIQUIDADO']], { entrada: 'USER_ENTERED' });
+    } else {
+      if (!confirm(`¿Deshacer? La op. ${op} de ${nombre} vuelve a ACTIVO con DIA FINAL = hoy (=TODAY()).`)) { boton.disabled = false; return; }
+      await escribirRango(token, id, `'${hoja}'!J${fila}:K${fila}`, [['=TODAY()', 'ACTIVO']], { entrada: 'USER_ENTERED' });
+    }
+    // Misma presentación que tus filas: DIA FINAL «d-mmm».
+    const sheetId = ARCHIVOS.prestamos.pestanas?.[hoja];
+    if (sheetId !== undefined) {
+      await actualizarHoja(token, id, [{ repeatCell: { range: { sheetId, startRowIndex: fila - 1, endRowIndex: fila, startColumnIndex: 9, endColumnIndex: 10 },
+        cell: { userEnteredFormat: { numberFormat: { type: 'DATE', pattern: 'd"-"mmm' } } }, fields: 'userEnteredFormat.numberFormat' } }]).catch(() => {});
+    }
+    const cont = boton.closest('.det-liquidar');
+    if (cont) {
+      cont.innerHTML = liquidar
+        ? `<span class="chip u-sin-fecha"><i class="punto" aria-hidden="true"></i>Liquidado</span> <button class="boton boton-chico" data-accion="desliquidar-prestamo" data-op="${op}" data-nombre="${esc(nombre)}">Deshacer</button>`
+        : `<button class="boton boton-chico" data-accion="liquidar-prestamo" data-op="${op}" data-nombre="${esc(nombre)}">Marcar préstamo como liquidado</button>`;
+    }
+    E.avisoTemporal = liquidar ? `Op. ${op} de ${nombre} marcada como LIQUIDADO en tu hoja.` : `Op. ${op} de ${nombre} volvió a ACTIVO.`;
+    actualizar({ interactivo: true });
+  } catch (error) {
+    alert(error.message);
+    boton.disabled = false;
   }
 }
 

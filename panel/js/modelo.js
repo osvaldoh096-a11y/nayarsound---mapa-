@@ -7,17 +7,17 @@
 
 import {
   normalizar, idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, inferirFecha, etiquetaMes, leerEtiquetaMes, horaDesdeFraccion, fechaLarga,
-} from './fechas.js?v=202612032357';
-import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612032357';
+} from './fechas.js?v=202612040315';
+import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612040315';
 import {
   textoBajoEncabezado, tablaPorEncabezados, buscarFilaEncabezado, inicioRango, urlHoja,
   numeroCelda, letraColumna,
-} from './sheets.js?v=202612032357';
-import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612032357';
-import { leerDashboardPrestamos } from './dashprestamos.js?v=202612032357';
-import { modeloST } from './st.js?v=202612032357';
-import { modeloOperacion } from './nsops.js?v=202612032357';
-import { dinero } from './formato.js?v=202612032357';
+} from './sheets.js?v=202612040315';
+import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612040315';
+import { leerDashboardPrestamos } from './dashprestamos.js?v=202612040315';
+import { modeloST } from './st.js?v=202612040315';
+import { modeloOperacion } from './nsops.js?v=202612040315';
+import { dinero } from './formato.js?v=202612040315';
 
 export const URGENCIAS = ['vencido', 'hoy', 'proximo', 'sin-fecha', 'aviso'];
 const RANGO_URGENCIA = Object.fromEntries(URGENCIAS.map((u, i) => [u, i]));
@@ -1251,4 +1251,16 @@ export function construirModelo(fuentes, hoy) {
     finanzas,
     st,
   };
+}
+
+/**
+ * DIA FINAL para marcar LIQUIDADO un préstamo de cliente: el día en que el
+ * interés generado (CANTIDAD·INT/MES/30 por día, contando el día de inicio)
+ * iguala lo que ya pagó, para que INT RESTANTE quede en 0. Sin pagos: hoy.
+ */
+export function diaFinalLiquidacion({ inicioIdx, capital, tasa, pagado, hoyIdx }) {
+  const diario = capital * tasa / 30;
+  if (!(diario > 0) || !(pagado > 0)) return { idx: hoyIdx, dias: hoyIdx - inicioIdx + 1, interes: Math.max(0, hoyIdx - inicioIdx + 1) * (diario || 0) };
+  const dias = Math.max(1, Math.round(pagado / diario));
+  return { idx: inicioIdx + dias - 1, dias, interes: dias * diario };
 }

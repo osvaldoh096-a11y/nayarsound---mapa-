@@ -406,6 +406,27 @@ try {
           `Confirmar pago: anota fecha, OP y cantidad en REGISTRO PRESTAMOS (${pagoInt.map((e) => e.celda).join(', ')})`);
         for (let i = 0; i < 50 && !/Renovación de préstamo/.test(await pagina.locator('#detalle[open]').innerText().catch(() => '')); i++) await pagina.waitForTimeout(100);
         revisar(/Nuevo préstamo:\* \$19,500/.test(await pagina.locator('#detalle[open]').innerText().catch(() => '')), 'Préstamos: al confirmar el pago queda el resumen de renovación para copiar');
+        {
+          // «Marcar préstamo como liquidado»: escribe J (DIA FINAL) y K = LIQUIDADO de la fila de la op.; «Deshacer» vuelve a =TODAY() y ACTIVO.
+          const btnLiq = pagina.locator('#detalle [data-accion="liquidar-prestamo"][data-op="2"]');
+          const hayBoton = await btnLiq.count() === 1;
+          const antesLiq = lecturas.length;
+          pagina.once('dialog', (dlg) => dlg.accept());
+          await btnLiq.click();
+          for (let i = 0; i < 40 && !lecturas.slice(antesLiq).some((l) => l.metodo === 'PUT'); i++) await pagina.waitForTimeout(100);
+          const liq = lecturas.slice(antesLiq).filter((l) => l.metodo === 'PUT');
+          revisar(hayBoton && liq.length === 1 && liq[0].celda === "'REGISTRO PRESTAMOS'!J10:K10" && /^\d{4}-\d{2}-\d{2}$/.test(liq[0].valores[0][0]) && liq[0].valores[0][1] === 'LIQUIDADO',
+            `Préstamos: «Marcar préstamo como liquidado» escribe DIA FINAL y LIQUIDADO en la fila de la op. (${liq.map((l) => `${l.celda}=${JSON.stringify(l.valores)}`).join(', ')})`);
+          const btnDes = pagina.locator('#detalle [data-accion="desliquidar-prestamo"][data-op="2"]');
+          await btnDes.waitFor({ timeout: 4000 }).catch(() => {});
+          const antesDes = lecturas.length;
+          pagina.once('dialog', (dlg) => dlg.accept());
+          await btnDes.click();
+          for (let i = 0; i < 40 && !lecturas.slice(antesDes).some((l) => l.metodo === 'PUT'); i++) await pagina.waitForTimeout(100);
+          const des = lecturas.slice(antesDes).filter((l) => l.metodo === 'PUT');
+          revisar(des.length === 1 && des[0].celda === "'REGISTRO PRESTAMOS'!J10:K10" && des[0].valores[0][0] === '=TODAY()' && des[0].valores[0][1] === 'ACTIVO',
+            `Préstamos: «Deshacer» devuelve la op. a ACTIVO con DIA FINAL =TODAY() (${des.map((l) => `${l.celda}=${JSON.stringify(l.valores)}`).join(', ')})`);
+        }
         if (await pagina.locator('#detalle[open]').count()) await pagina.locator('#detalle [data-cerrar]').first().click();
       }
       await pagina.goto(`${url}/panel/#/prestamos`);

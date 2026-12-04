@@ -1145,3 +1145,4 @@ summary.int-inicio-cab::-webkit-details-marker { display: none; }
 .int-flecha { width: 9px; height: 9px; border-right: 2px solid var(--tenue); border-bottom: 2px solid var(--tenue); transform: rotate(45deg); margin: 0 4px 4px 6px; transition: transform 160ms; }
 .int-inicio[open] .int-flecha { transform: rotate(-135deg); margin-bottom: -2px; }
 .int-inicio[open] > summary.int-inicio-cab { margin-bottom: 10px; }
+.det-liquidar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
