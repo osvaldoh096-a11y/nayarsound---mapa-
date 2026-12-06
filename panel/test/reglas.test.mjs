@@ -498,6 +498,6 @@ test('Evento pagado por transferencia: queda a favor del DJ y el total se compen
     '*PAGOS PENDIENTES - JOSE*', '',
     '🎵 *04-dic (viernes, 7h)*', '🏦 Pagado por transferencia: $4,400', '➖ DJ: $2,000', '↩️ Osvaldo le debe a JOSE: *$2,000*', '',
     '🎵 *05-dic (sábado, 5h)*', '💵 $3,300', '➖ DJ: $1,400', '✅ Enviar: *$1,900*', '',
-    '━━━━━━━━━━━━━━', '💰 *OSVALDO LE DEBE A JOSE: $100*',
+    '━━━━━━━━━━━━━━', '💰 *Te debo $100*',
   ].join('\n'));
 });
