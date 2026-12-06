@@ -7,17 +7,17 @@
 
 import {
   normalizar, idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, inferirFecha, etiquetaMes, leerEtiquetaMes, horaDesdeFraccion, fechaLarga,
-} from './fechas.js?v=202612061912';
-import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612061912';
+} from './fechas.js?v=202612061914';
+import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612061914';
 import {
   textoBajoEncabezado, tablaPorEncabezados, buscarFilaEncabezado, inicioRango, urlHoja,
   numeroCelda, letraColumna,
-} from './sheets.js?v=202612061912';
-import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612061912';
-import { leerDashboardPrestamos } from './dashprestamos.js?v=202612061912';
-import { modeloST } from './st.js?v=202612061912';
-import { modeloOperacion } from './nsops.js?v=202612061912';
-import { dinero } from './formato.js?v=202612061912';
+} from './sheets.js?v=202612061914';
+import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612061914';
+import { leerDashboardPrestamos } from './dashprestamos.js?v=202612061914';
+import { modeloST } from './st.js?v=202612061914';
+import { modeloOperacion } from './nsops.js?v=202612061914';
+import { dinero } from './formato.js?v=202612061914';
 
 export const URGENCIAS = ['vencido', 'hoy', 'proximo', 'sin-fecha', 'aviso'];
 const RANGO_URGENCIA = Object.fromEntries(URGENCIAS.map((u, i) => [u, i]));
@@ -377,12 +377,12 @@ export function cobradoDelEvento(r) {
   return num(r.total) - num(r.anticipo) + (conGas ? num(r.gas) : 0);
 }
 
-function desglose(r, pagoDj) {
+function desglose(r, pagoDj, nombre = 'el DJ') {
   const sonido = normalizar(r.sonido);
   if (r.transferencia) {
     // El cliente transfirió todo a tu cuenta: el DJ no cobró nada, se le debe su parte.
     const favor = -num(r.entregar);
-    return `🏦 Pagado por transferencia: $${miles.format(cobradoDelEvento(r))}\n➖ DJ: $${miles.format(pagoDj)}\n${favor >= 0 ? `↩️ A tu favor: *$${miles.format(favor)}*` : `✅ Enviar: *$${miles.format(-favor)}*`}`;
+    return `🏦 Pagado por transferencia: $${miles.format(cobradoDelEvento(r))}\n➖ DJ: $${miles.format(pagoDj)}\n${favor >= 0 ? `↩️ Osvaldo le debe a ${nombre}: *$${miles.format(favor)}*` : `✅ Enviar: *$${miles.format(-favor)}*`}`;
   }
   const enviar = `✅ Enviar: *$${miles.format(num(r.entregar))}*`;
   if (!sonido || sonido === 'OSVALDO') {
@@ -404,13 +404,13 @@ export function mensajeDeuda(nombre, filas) {
     const pagoDj = num(r.pagoDj);
     let bloque = `🎵 *${fecha} (${dia}${horas})${r.anticipado ? ' · HOY' : ''}*\n`;
     bloque += pagoDj <= 0 ? '⚠️ *NO HAY REGISTRO DE PAGO DEL DJ*'
-      : desglose(r, pagoDj);
+      : desglose(r, pagoDj, nombre);
     const semana = f ? ((f.getUTCDay() + 6) % 7) + 1 : 7; // WEEKDAY(fecha, 2): lunes = 1
     return semana <= 4 ? bloque.toUpperCase() : bloque;
   });
   const total = filas.filter((r) => num(r.pagoDj) > 0).reduce((t, r) => t + num(r.entregar), 0);
   // Con eventos pagados por transferencia el total puede quedar a favor del DJ.
-  const pie = total < 0 ? `💰 *TOTAL A TU FAVOR: $${miles.format(-total)}*` : `💰 *TOTAL A ENVIAR: $${miles.format(total)}*`;
+  const pie = total < 0 ? `💰 *OSVALDO LE DEBE A ${nombre}: $${miles.format(-total)}*` : `💰 *TOTAL A ENVIAR: $${miles.format(total)}*`;
   return `*PAGOS PENDIENTES - ${nombre}*\n\n${bloques.join('\n\n')}\n\n━━━━━━━━━━━━━━\n${pie}`;
 }
 
@@ -630,7 +630,7 @@ export function modeloNayarsound({ nayarsound, agenda }, hoyIdx, minuto = null) 
       pendientes.push({
         id: `deuda|${normalizar(p.nombre)}`,
         negocio: 'NayarSound', tipo: 'deuda', accion: 'COBRAR',
-        titulo: p.nombre, subtitulo: `${p.monto < 0 ? "A su favor" : "Debe"} ${p.eventos === 1 ? "1 evento" : `${p.eventos} eventos`}`,
+        titulo: p.nombre, subtitulo: `${p.monto < 0 ? "Le debes · " : "Debe "}${p.eventos === 1 ? "1 evento" : `${p.eventos} eventos`}`,
         fechaIdx: null, urgencia: 'sin-fecha', eventos: p.eventos, monto: p.monto, moneda: 'MXN', decimales: 0,
         fechas: p.fechas, registros: p.registros, origen: origenDeuda, linea: p.lineas.join('\n'),
         mensaje: p.registros?.length ? mensajeDeuda(p.nombre, p.registros) : null,

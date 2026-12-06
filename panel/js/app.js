@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612061912';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612061912';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612061912';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612061912';
-import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion } from './modelo.js?v=202612061912';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612061914';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612061914';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612061914';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612061914';
+import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion } from './modelo.js?v=202612061914';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612061912';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612061912';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612061912';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612061912';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612061912';
-import { fuentesDemo } from './demo.js?v=202612061912';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612061912';
-import { agendaDinero } from './agenda.js?v=202612061912';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612061912';
-import { leerCashflow } from './dashprestamos.js?v=202612061912';
-import { icono } from './iconos.js?v=202612061912';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612061912';
+} from './fechas.js?v=202612061914';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612061914';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612061914';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612061914';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612061914';
+import { fuentesDemo } from './demo.js?v=202612061914';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612061914';
+import { agendaDinero } from './agenda.js?v=202612061914';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612061914';
+import { leerCashflow } from './dashprestamos.js?v=202612061914';
+import { icono } from './iconos.js?v=202612061914';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612061914';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -2559,7 +2559,7 @@ function abrirPendiente(p) {
       const duracion = Number.isFinite(horas) && horas > 0 ? ` · <span class="det-duracion">${esc(String(horas))} ${horas === 1 ? 'hora' : 'horas'}</span>` : '';
       const importe = r?.importe?.valor;
       const monto = importe === undefined || importe === null ? ''
-        : r.transferencia && importe <= 0 ? ` · A su favor <b class="enviar-valor">${esc(dinero(-importe))}</b>`
+        : r.transferencia && importe <= 0 ? ` · Le debes <b class="enviar-valor">${esc(dinero(-importe))}</b>`
           : ` · Enviar <b class="enviar-valor" ${previa && !r.transferencia ? `data-enviar-fila="${r.fila}"` : ''}>${esc(dinero(importe))}</b>`;
       return `<li>${esc(capitalizar(fechaLarga(f.idx)))}${duracion}${monto}${r?.url ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">fila ${r.fila} ↗</a>` : ''}${unoSolo}${transf}${editar}</li>`;
     }).join('')}</ul></section>`;

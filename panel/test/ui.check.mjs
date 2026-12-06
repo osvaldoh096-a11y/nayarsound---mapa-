@@ -314,8 +314,8 @@ try {
           `Deuda: «Pagó por transferencia» escribe TRANSFERENCIA en PAGADO de PAGOS DJ (${escT.map((e) => `${e.celda}=${JSON.stringify(e.valores)}`).join(', ')})`);
         await pagina.locator('#detalle [data-accion="quitar-transferencia-dj"]').first().waitFor({ timeout: 5000 }).catch(() => {});
         const msgT = await pagina.locator('#detalle .det-mensaje pre').innerText().catch(() => '');
-        revisar(/Pagado por transferencia/.test(msgT) && /A tu favor/.test(msgT) && await pagina.locator('#detalle .chip-transf').count() === 1,
-          `Deuda: el evento por transferencia sale «A tu favor» en el mensaje (${msgT.replace(/\n/g, ' | ')})`);
+        revisar(/Pagado por transferencia/.test(msgT) && /Osvaldo le debe a /.test(msgT) && !/A tu favor/.test(msgT) && await pagina.locator('#detalle .chip-transf').count() === 1,
+          `Deuda: el evento por transferencia sale «Osvaldo le debe a [DJ]» en el mensaje (${msgT.replace(/\n/g, ' | ')})`);
         const antesQ = lecturas.length;
         pagina.once('dialog', (d) => d.accept());
         await pagina.locator('#detalle [data-accion="quitar-transferencia-dj"]').first().click().catch(() => {});
