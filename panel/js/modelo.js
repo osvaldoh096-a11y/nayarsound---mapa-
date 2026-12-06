@@ -7,17 +7,17 @@
 
 import {
   normalizar, idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, inferirFecha, etiquetaMes, leerEtiquetaMes, horaDesdeFraccion, fechaLarga,
-} from './fechas.js?v=202612040315';
-import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612040315';
+} from './fechas.js?v=202612061912';
+import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612061912';
 import {
   textoBajoEncabezado, tablaPorEncabezados, buscarFilaEncabezado, inicioRango, urlHoja,
   numeroCelda, letraColumna,
-} from './sheets.js?v=202612040315';
-import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612040315';
-import { leerDashboardPrestamos } from './dashprestamos.js?v=202612040315';
-import { modeloST } from './st.js?v=202612040315';
-import { modeloOperacion } from './nsops.js?v=202612040315';
-import { dinero } from './formato.js?v=202612040315';
+} from './sheets.js?v=202612061912';
+import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612061912';
+import { leerDashboardPrestamos } from './dashprestamos.js?v=202612061912';
+import { modeloST } from './st.js?v=202612061912';
+import { modeloOperacion } from './nsops.js?v=202612061912';
+import { dinero } from './formato.js?v=202612061912';
 
 export const URGENCIAS = ['vencido', 'hoy', 'proximo', 'sin-fecha', 'aviso'];
 const RANGO_URGENCIA = Object.fromEntries(URGENCIAS.map((u, i) => [u, i]));
@@ -367,8 +367,23 @@ export function entregarCon(r, pagoDj) {
  *   Otro sonido: cobrado (total − anticipo, sin gas) − DJ − ganancia del dueño
  *   del sonido (50% si es JORGE o PAUL) = enviar.
  */
+/**
+ * Lo que el DJ habría cobrado en efectivo (y que con TRANSFERENCIA cobró tu
+ * cuenta): total − anticipo (+ gas en sonido OSVALDO desde feb 2026).
+ */
+export function cobradoDelEvento(r) {
+  const sonido = normalizar(r.sonido);
+  const conGas = (!sonido || sonido === 'OSVALDO') && typeof r.fecha === 'number' && r.fecha >= idxDesdeYMD(2026, 2, 1) + 25569;
+  return num(r.total) - num(r.anticipo) + (conGas ? num(r.gas) : 0);
+}
+
 function desglose(r, pagoDj) {
   const sonido = normalizar(r.sonido);
+  if (r.transferencia) {
+    // El cliente transfirió todo a tu cuenta: el DJ no cobró nada, se le debe su parte.
+    const favor = -num(r.entregar);
+    return `🏦 Pagado por transferencia: $${miles.format(cobradoDelEvento(r))}\n➖ DJ: $${miles.format(pagoDj)}\n${favor >= 0 ? `↩️ A tu favor: *$${miles.format(favor)}*` : `✅ Enviar: *$${miles.format(-favor)}*`}`;
+  }
   const enviar = `✅ Enviar: *$${miles.format(num(r.entregar))}*`;
   if (!sonido || sonido === 'OSVALDO') {
     const conGas = typeof r.fecha === 'number' && r.fecha >= idxDesdeYMD(2026, 2, 1) + 25569;
@@ -394,7 +409,9 @@ export function mensajeDeuda(nombre, filas) {
     return semana <= 4 ? bloque.toUpperCase() : bloque;
   });
   const total = filas.filter((r) => num(r.pagoDj) > 0).reduce((t, r) => t + num(r.entregar), 0);
-  return `*PAGOS PENDIENTES - ${nombre}*\n\n${bloques.join('\n\n')}\n\n━━━━━━━━━━━━━━\n💰 *TOTAL A ENVIAR: $${miles.format(total)}*`;
+  // Con eventos pagados por transferencia el total puede quedar a favor del DJ.
+  const pie = total < 0 ? `💰 *TOTAL A TU FAVOR: $${miles.format(-total)}*` : `💰 *TOTAL A ENVIAR: $${miles.format(total)}*`;
+  return `*PAGOS PENDIENTES - ${nombre}*\n\n${bloques.join('\n\n')}\n\n━━━━━━━━━━━━━━\n${pie}`;
 }
 
 /**
@@ -555,6 +572,16 @@ export function modeloNayarsound({ nayarsound, agenda }, hoyIdx, minuto = null) 
   // pasó su día) aunque aún no estén marcados REALIZADO ni tengan fila en PAGOS DJ:
   // ya se le puede cobrar al DJ. Lo que no se sabe (sin pago al DJ) queda como aviso en el mensaje.
   const pagadasDj = desdePagos ? new Set(salida.pagosDj.registros.filter((x) => x.pagado === 'SI').map((x) => x.llave)) : null;
+  // PAGADO = TRANSFERENCIA: el cliente pagó todo a tu cuenta. Sigue pendiente con el DJ
+  // hasta marcarlo SI, pero al revés: lo que habría cobrado se descuenta (queda a su favor).
+  const porTransferencia = desdePagos ? new Set(salida.pagosDj.registros.filter((x) => x.pagado === 'TRANSFERENCIA').map((x) => x.llave)) : new Set();
+  const conTransferencia = (r) => {
+    if (!porTransferencia.has(r.llave)) return r;
+    // Con el pago al DJ de PAGOS DJ (lo mismo que hace la hoja); si no hay, ENTREGAR de la hoja.
+    const base = typeof r.pagoDj === 'number' && !vacio(r.sonido) ? entregarCon({ ...r, realizado: 'SI' }, r.pagoDj)
+      : typeof r.entregar === 'number' ? r.entregar : null;
+    return { ...r, transferencia: true, entregar: base === null ? null : Math.round((base - cobradoDelEvento(r)) * 100) / 100 };
+  };
   const agendaPorOp = new Map((datosAgenda.eventos ?? []).map((e) => [String(e.op), e]));
   const terminadoVenta = (r) => {
     if (normalizar(r.realizado) === 'SI') return true;
@@ -568,6 +595,7 @@ export function modeloNayarsound({ nayarsound, agenda }, hoyIdx, minuto = null) 
         && ((sinPagar.has(r.llave) && normalizar(r.realizado) === 'SI') || terminadoVenta(r)))
       .map((r) => (normalizar(r.realizado) === 'SI' || typeof r.entregar === 'number' ? r
         : { ...r, entregar: typeof r.pagoDj === 'number' ? entregarCon({ ...r, realizado: 'SI' }, r.pagoDj) : null, porConfirmar: true }))
+      .map(conTransferencia)
     : (ventas?.registros.filter((r) => normalizar(r.pagado) === 'DEUDOR') ?? null);
   if (desdePagos) {
     Object.assign(origenDeuda, { archivo: nayarsound.meta?.titulo ?? ARCHIVOS.nayarsound.nombre, pestana: 'PAGOS DJ', a1: 'C', url: salida.pagosDj.url });
@@ -602,7 +630,7 @@ export function modeloNayarsound({ nayarsound, agenda }, hoyIdx, minuto = null) 
       pendientes.push({
         id: `deuda|${normalizar(p.nombre)}`,
         negocio: 'NayarSound', tipo: 'deuda', accion: 'COBRAR',
-        titulo: p.nombre, subtitulo: `Debe ${p.eventos === 1 ? '1 evento' : `${p.eventos} eventos`}`,
+        titulo: p.nombre, subtitulo: `${p.monto < 0 ? "A su favor" : "Debe"} ${p.eventos === 1 ? "1 evento" : `${p.eventos} eventos`}`,
         fechaIdx: null, urgencia: 'sin-fecha', eventos: p.eventos, monto: p.monto, moneda: 'MXN', decimales: 0,
         fechas: p.fechas, registros: p.registros, origen: origenDeuda, linea: p.lineas.join('\n'),
         mensaje: p.registros?.length ? mensajeDeuda(p.nombre, p.registros) : null,
@@ -621,7 +649,8 @@ export function modeloNayarsound({ nayarsound, agenda }, hoyIdx, minuto = null) 
     // Comprobación cruzada con «❌ FALTAN N DE PAGAR» (AGENDA Y VENTAS, columna PAGADO).
     const faltan = ventas?.controles.find((c) => ['PAGADO', 'ESTADO'].includes(normalizar(c.columna)));
     if (faltan && faltan.cantidad !== null && deuda.estado === 'ok') {
-      const eventos = deuda.personas.reduce((s, p) => s + p.eventos, 0);
+      // Los de TRANSFERENCIA la hoja ya los cuenta como PAGADO (no DEUDOR).
+      const eventos = deuda.personas.reduce((s, p) => s + p.eventos, 0) - (deudoresLista ?? []).filter((r) => r.transferencia).length;
       deuda.cruce = { texto: faltan.texto, coincide: faltan.cantidad === eventos, eventos };
     }
     salida.deuda = { ...deuda, origen: origenDeuda };

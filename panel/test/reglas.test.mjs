@@ -483,3 +483,21 @@ test('Liquidar préstamo: DIA FINAL deja el interés generado igual a lo pagado'
   assert.deepEqual(ymdDesdeIdx(s.idx), { y: 2026, m: 12, d: 4 });
   assert.equal(s.dias, 32);
 });
+
+test('Evento pagado por transferencia: queda a favor del DJ y el total se compensa', async () => {
+  const { cobradoDelEvento } = await import('../js/modelo.js');
+  const viernes = idxDesdeYMD(2026, 12, 4) + 25569;
+  const sabado = idxDesdeYMD(2026, 12, 5) + 25569;
+  const transf = { fecha: viernes, dia: 'viernes', horas: 7, sonido: 'OSVALDO', total: 4400, anticipo: 0, gas: 0, pagoDj: 2000, realizado: 'SI' };
+  assert.equal(cobradoDelEvento(transf), 4400);
+  const texto = mensajeDeuda('JOSE', [
+    { ...transf, transferencia: true, entregar: 2400 - cobradoDelEvento(transf) },
+    { fecha: sabado, dia: 'sábado', horas: 5, sonido: 'OSVALDO', total: 3300, anticipo: 0, gas: 0, pagoDj: 1400, entregar: 1900 },
+  ]);
+  assert.equal(texto, [
+    '*PAGOS PENDIENTES - JOSE*', '',
+    '🎵 *04-dic (viernes, 7h)*', '🏦 Pagado por transferencia: $4,400', '➖ DJ: $2,000', '↩️ A tu favor: *$2,000*', '',
+    '🎵 *05-dic (sábado, 5h)*', '💵 $3,300', '➖ DJ: $1,400', '✅ Enviar: *$1,900*', '',
+    '━━━━━━━━━━━━━━', '💰 *TOTAL A TU FAVOR: $100*',
+  ].join('\n'));
+});

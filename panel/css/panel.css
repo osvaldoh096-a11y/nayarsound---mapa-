@@ -1146,3 +1146,4 @@ summary.int-inicio-cab::-webkit-details-marker { display: none; }
 .int-inicio[open] .int-flecha { transform: rotate(-135deg); margin-bottom: -2px; }
 .int-inicio[open] > summary.int-inicio-cab { margin-bottom: 10px; }
 .det-liquidar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.chip-transf { display: inline-block; padding: 1px 8px; border-radius: 6px; background: var(--azul-fondo); color: var(--azul); font-size: 12.5px; font-weight: 600; }

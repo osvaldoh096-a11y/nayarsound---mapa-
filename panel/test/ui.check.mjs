@@ -299,6 +299,34 @@ try {
       await pagina.waitForTimeout(1600);
       await pagina.waitForSelector('.dia');
 
+      {
+        // «Pagó por transferencia»: PAGADO = TRANSFERENCIA en PAGOS DJ y el evento queda a favor del DJ en el mensaje.
+        await pagina.locator('.tabla tbody tr[data-pendiente]').first().click();
+        await pagina.waitForSelector('#detalle[open]');
+        const btnT = pagina.locator('#detalle [data-accion="transferencia-dj"]').first();
+        const hay = await btnT.count() > 0;
+        const antesT = lecturas.length;
+        pagina.once('dialog', (d) => d.accept());
+        if (hay) await btnT.click();
+        for (let i = 0; i < 50 && !lecturas.slice(antesT).some((l) => l.metodo === 'PUT'); i++) await pagina.waitForTimeout(100);
+        const escT = lecturas.slice(antesT).filter((l) => l.metodo === 'PUT');
+        revisar(hay && escT.length === 1 && enPagosDj(escT[0]) && pagadoEscrito(escT[0]) === 'TRANSFERENCIA',
+          `Deuda: «Pagó por transferencia» escribe TRANSFERENCIA en PAGADO de PAGOS DJ (${escT.map((e) => `${e.celda}=${JSON.stringify(e.valores)}`).join(', ')})`);
+        await pagina.locator('#detalle [data-accion="quitar-transferencia-dj"]').first().waitFor({ timeout: 5000 }).catch(() => {});
+        const msgT = await pagina.locator('#detalle .det-mensaje pre').innerText().catch(() => '');
+        revisar(/Pagado por transferencia/.test(msgT) && /A tu favor/.test(msgT) && await pagina.locator('#detalle .chip-transf').count() === 1,
+          `Deuda: el evento por transferencia sale «A tu favor» en el mensaje (${msgT.replace(/\n/g, ' | ')})`);
+        const antesQ = lecturas.length;
+        pagina.once('dialog', (d) => d.accept());
+        await pagina.locator('#detalle [data-accion="quitar-transferencia-dj"]').first().click().catch(() => {});
+        for (let i = 0; i < 50 && !lecturas.slice(antesQ).some((l) => l.metodo === 'PUT'); i++) await pagina.waitForTimeout(100);
+        const escQ = lecturas.slice(antesQ).filter((l) => l.metodo === 'PUT');
+        revisar(escQ.length === 1 && enPagosDj(escQ[0]) && pagadoEscrito(escQ[0]) === 'NO', 'Deuda: «Quitar transferencia» regresa PAGADO a NO');
+        await pagina.locator('#detalle [data-accion="transferencia-dj"]').first().waitFor({ timeout: 5000 }).catch(() => {});
+        await pagina.locator('#detalle [data-cerrar]').first().click();
+        await pagina.waitForSelector('#detalle', { state: 'hidden' });
+      }
+
       // Marcar como pagado: confirma, verifica la fila y escribe SI en PAGO.
       await pagina.locator('.tabla tbody tr[data-pendiente]').first().click();
       await pagina.waitForSelector('#detalle[open]');
