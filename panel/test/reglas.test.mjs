@@ -6,7 +6,7 @@ import { leerAgenda, leerDeuda, leerPrestamos, leerControl, estadoCelda } from '
 import { idxDesdeYMD, hoyCDMX, inferirFecha, ymdDesdeIdx, horaDesdeFraccion, leerEtiquetaMes } from '../js/fechas.js';
 import { leerMontoTexto, dinero } from '../js/formato.js';
 import { numeroCelda, textoBajoEncabezado, tablaPorEncabezados, letraColumna } from '../js/sheets.js';
-import { construirModelo, mensajeDeuda, minutosDeHora, numeroWhatsApp, nombreCategoria, inversionesActivas, eventoDelDj, creditosSinInteres, mensajeCobro, proyeccionCobros } from '../js/modelo.js';
+import { construirModelo, urgenciaEvento, mensajeDeuda, minutosDeHora, numeroWhatsApp, nombreCategoria, inversionesActivas, eventoDelDj, creditosSinInteres, mensajeCobro, proyeccionCobros } from '../js/modelo.js';
 import { fuentesDemo } from '../js/demo.js';
 import { agendaDinero, fechasMensuales } from '../js/agenda.js';
 
@@ -500,4 +500,27 @@ test('Evento pagado por transferencia: queda a favor del DJ y el total se compen
     '🎵 *05-dic (sábado, 5h)*', '💵 $3,300', '➖ DJ: $1,400', '✅ Enviar: *$1,900*', '',
     '━━━━━━━━━━━━━━', '💰 *Te debo $100*',
   ].join('\n'));
+});
+
+test('«Hoy» incluye los eventos de hoy y de mañana; el recordatorio se lee de AMAL AGENDA', () => {
+  assert.equal(urgenciaEvento(HOY, HOY), 'hoy');
+  assert.equal(urgenciaEvento(HOY + 1, HOY), 'hoy');
+  assert.equal(urgenciaEvento(HOY + 2, HOY), 'proximo');
+  assert.equal(urgenciaEvento(null, HOY), 'sin-fecha');
+  const hoy = { y: 2026, m: 11, d: 7, idx: HOY };
+  const f = fuentesDemo(hoy);
+  // El DASHBOARD de NAYARSOUND ya no trae RECORDATORIOS: se mueve a AMAL AGENDA (L1 encabezado, L2 texto).
+  const dash = f.nayarsound.rangos.dashboard;
+  const fila = dash.findIndex((r) => r.includes('RECORDATORIOS'));
+  const col = dash[fila].indexOf('RECORDATORIOS');
+  const texto = dash[fila + 1][col];
+  f.nayarsound.rangos.dashboard = dash.map((r, i) => (i === fila || i === fila + 1 ? [] : r));
+  const fila1 = Array(23).fill(''); fila1[11] = 'RECORDATORIOS';
+  const fila2 = Array(23).fill(''); fila2[11] = texto;
+  f.agenda.rangos.recordatorio = [fila1, fila2];
+  const m = construirModelo(f, hoy);
+  assert.equal(m.nayarsound.agenda.estado, construirModelo(fuentesDemo(hoy), hoy).nayarsound.agenda.estado);
+  const agenda = m.pendientes.filter((p) => p.tipo === 'agenda');
+  assert.ok(agenda.some((p) => p.fechaIdx === HOY + 1));
+  for (const p of agenda) assert.equal(p.urgencia, p.fechaIdx <= HOY + 1 ? 'hoy' : 'proximo');
 });

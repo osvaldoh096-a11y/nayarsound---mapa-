@@ -34,6 +34,8 @@ export const ARCHIVOS = {
     rangos: {
       // Desde que agregaste FECHA ANTICIPO en B, la tabla llega hasta V (se lee por encabezados).
       agenda: "'AGENDA'!A9:V",
+      // Celda RECORDATORIOS (L1 encabezado, L2 texto con HOY, MAÑANA…): de aquí sale la agenda por día.
+      recordatorio: "'AGENDA'!A1:W8",
       // DJs de planta (CIUDAD, NOMBRE, COORDENADAS, SONIDO, TELEFONO): de aquí sale el WhatsApp.
       djs: "'DATA'!A2:Z200",
     },

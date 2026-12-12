@@ -7,17 +7,17 @@
 
 import {
   normalizar, idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, inferirFecha, etiquetaMes, leerEtiquetaMes, horaDesdeFraccion, fechaLarga,
-} from './fechas.js?v=202612061917';
-import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612061917';
+} from './fechas.js?v=202612122158';
+import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612122158';
 import {
   textoBajoEncabezado, tablaPorEncabezados, buscarFilaEncabezado, inicioRango, urlHoja,
   numeroCelda, letraColumna,
-} from './sheets.js?v=202612061917';
-import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612061917';
-import { leerDashboardPrestamos } from './dashprestamos.js?v=202612061917';
-import { modeloST } from './st.js?v=202612061917';
-import { modeloOperacion } from './nsops.js?v=202612061917';
-import { dinero } from './formato.js?v=202612061917';
+} from './sheets.js?v=202612122158';
+import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612122158';
+import { leerDashboardPrestamos } from './dashprestamos.js?v=202612122158';
+import { modeloST } from './st.js?v=202612122158';
+import { modeloOperacion } from './nsops.js?v=202612122158';
+import { dinero } from './formato.js?v=202612122158';
 
 export const URGENCIAS = ['vencido', 'hoy', 'proximo', 'sin-fecha', 'aviso'];
 const RANGO_URGENCIA = Object.fromEntries(URGENCIAS.map((u, i) => [u, i]));
@@ -40,6 +40,12 @@ function hacerOrigen(fuente, rangoClave, pestana, a1) {
 function urlFila(fuente, pestana, fila) {
   const gid = fuente?.meta?.pestanas?.[pestana];
   return fuente && !fuente.demo ? urlHoja(fuente.id, gid, `A${fila}:Z${fila}`) : null;
+}
+
+/** Eventos de la agenda: los de hoy y los de mañana van en «Hoy» (cómo se mueve la empresa). */
+export function urgenciaEvento(fechaIdx, hoyIdx) {
+  if (fechaIdx === null || fechaIdx === undefined) return 'sin-fecha';
+  return fechaIdx <= hoyIdx + 1 ? 'hoy' : 'proximo';
 }
 
 function urgenciaPorFecha(fechaIdx, hoyIdx) {
@@ -473,11 +479,17 @@ export function modeloNayarsound({ nayarsound, agenda }, hoyIdx, minuto = null) 
   }
 
   // ---- Agenda (RECORDATORIOS)
-  const celdaAgenda = textoBajoEncabezado(dashboard, 'RECORDATORIOS', inicioDash);
-  const origenAgenda = hacerOrigen(nayarsound, 'dashboard', 'DASHBOARD', celdaAgenda.a1);
+  // Se lee de AMAL AGENDA (celda RECORDATORIOS, con HOY, MAÑANA…); si no está, del DASHBOARD de NAYARSOUND.
+  const enAgenda = agenda?.rangos?.recordatorio
+    ? textoBajoEncabezado(agenda.rangos.recordatorio, 'RECORDATORIOS', inicioRango(ARCHIVOS.agenda.rangos.recordatorio))
+    : { encontrado: false };
+  const usarAgenda = enAgenda.encontrado && enAgenda.texto.trim() !== '';
+  const celdaAgenda = usarAgenda ? enAgenda : textoBajoEncabezado(dashboard, 'RECORDATORIOS', inicioDash);
+  const origenAgenda = usarAgenda ? hacerOrigen(agenda, 'recordatorio', 'AGENDA', celdaAgenda.a1)
+    : hacerOrigen(nayarsound, 'dashboard', 'DASHBOARD', celdaAgenda.a1);
   if (!celdaAgenda.encontrado) {
     salida.agenda = { estado: 'no-encontrado', dias: [], origen: origenAgenda };
-    avisos.push({ texto: 'No encontré el encabezado «RECORDATORIOS» en DASHBOARD.', tipo: 'lectura' });
+    avisos.push({ texto: 'No encontré el encabezado «RECORDATORIOS» en AMAL AGENDA ni en el DASHBOARD de NAYARSOUND.', tipo: 'lectura' });
   } else {
     const agendaLeida = leerAgenda(celdaAgenda.texto, hoyIdx);
     for (const dia of agendaLeida.dias) {
@@ -511,7 +523,7 @@ export function modeloNayarsound({ nayarsound, agenda }, hoyIdx, minuto = null) 
             id: `agenda|${dia.idx}|${normalizar(grupo.ciudad)}|${normalizar(dj.nombre)}`,
             negocio: 'NayarSound', tipo: 'agenda', grupo: `agenda|${dia.idx}`,
             titulo: dj.nombre, subtitulo: grupo.ciudad, ciudad: grupo.ciudad, marca: grupo.marca,
-            fechaIdx: dia.idx, urgencia: urgenciaPorFecha(dia.idx, hoyIdx), eventos: lista ? lista.length : dj.eventos,
+            fechaIdx: dia.idx, urgencia: urgenciaEvento(dia.idx, hoyIdx), eventos: lista ? lista.length : dj.eventos,
             horas: lista ? lista.map((e) => e.rango).filter(Boolean) : dj.horas,
             banderas: activos ? [...new Map(activos.flatMap((e) => e.banderas).map((b) => [b.id, b])).values()] : dj.banderas,
             registros: lista ?? dj.registros, origen: origenAgenda,
@@ -530,7 +542,7 @@ export function modeloNayarsound({ nayarsound, agenda }, hoyIdx, minuto = null) 
           id: `agenda-sin-dj|${dia.idx}|${fila?.fila ?? i}`,
           negocio: 'NayarSound', tipo: 'agenda', grupo: `agenda|${dia.idx}`,
           titulo: 'Evento sin DJ asignado', subtitulo: fila?.ciudad ? String(fila.ciudad).trim() : 'Sin ciudad',
-          ciudad: fila?.ciudad ?? '', fechaIdx: dia.idx, urgencia: urgenciaPorFecha(dia.idx, hoyIdx), eventos: 1,
+          ciudad: fila?.ciudad ?? '', fechaIdx: dia.idx, urgencia: urgenciaEvento(dia.idx, hoyIdx), eventos: 1,
           horas: fila?.rango ? [fila.rango] : [], banderas: fila?.banderas ?? [{ id: 'sin-dj', texto: 'Sin DJ' }],
           registros: fila ? [fila] : null, origen: origenAgenda, sinDj: true,
         });
