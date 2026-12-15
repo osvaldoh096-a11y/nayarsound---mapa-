@@ -7,17 +7,17 @@
 
 import {
   normalizar, idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, inferirFecha, etiquetaMes, leerEtiquetaMes, horaDesdeFraccion, fechaLarga,
-} from './fechas.js?v=202612151726';
-import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612151726';
+} from './fechas.js?v=202612152337';
+import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612152337';
 import {
   textoBajoEncabezado, tablaPorEncabezados, buscarFilaEncabezado, inicioRango, urlHoja,
   numeroCelda, letraColumna,
-} from './sheets.js?v=202612151726';
-import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612151726';
-import { leerDashboardPrestamos } from './dashprestamos.js?v=202612151726';
-import { modeloST } from './st.js?v=202612151726';
-import { modeloOperacion } from './nsops.js?v=202612151726';
-import { dinero } from './formato.js?v=202612151726';
+} from './sheets.js?v=202612152337';
+import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612152337';
+import { leerDashboardPrestamos } from './dashprestamos.js?v=202612152337';
+import { modeloST } from './st.js?v=202612152337';
+import { modeloOperacion } from './nsops.js?v=202612152337';
+import { dinero } from './formato.js?v=202612152337';
 
 export const URGENCIAS = ['vencido', 'hoy', 'proximo', 'sin-fecha', 'aviso'];
 const RANGO_URGENCIA = Object.fromEntries(URGENCIAS.map((u, i) => [u, i]));
@@ -322,7 +322,7 @@ function tablaVentas(fuente) {
     total: 'TOTAL EVENTO', anticipo: 'ANTICIPO', gas: 'GAS A COBRAR', horas: 'TOT.HORAS', dia: 'DIA',
     pagado: colPagado, pago: 'PAGO', pagoDj: ['DJ', 2], realizado: 'REALIZADO', op: 'OP', sonido: 'SONIDO DE',
     tipo: 'TIPO EVENTO', ganancia: 'GANANCIA', ganancia2: 'GANANCIA 2', cliente: 'CLIENTE',
-    llave: 'LLAVE', fechaAnticipo: 'FECHA ANTICIPO',
+    llave: 'LLAVE', fechaAnticipo: 'FECHA ANTICIPO', factura: 'FACTURA',
   }, inicio);
   const letra = (clave) => (indices[clave] >= 0 ? letraColumna(inicio.col + indices[clave]) : null);
   const columnas = { dj: letra('dj'), fecha: letra('fecha'), pagado: letra('pagado'), pago: letra('pago'), pagoDj: letra('pagoDj'), llave: letra('llave') };
@@ -356,8 +356,23 @@ const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
  *   Otro sonido: total − anticipo − DJ − ganancia del socio, donde la
  *   ganancia es (total − DJ) y se divide entre 2 si el sonido es de JORGE o PAUL.
  */
+/**
+ * IVA de un evento con FACTURA = SI (AMAL AGENDA V → AGENDA Y VENTAS X): TOTAL EVENTO es
+ * el precio sin IVA; al cliente se le cobra TOTAL × 1.16. El DJ cobra ese IVA en efectivo y
+ * lo envía (es para el SAT): no es venta ni ganancia.
+ */
+export const TASA_IVA = 0.16;
+export function ivaDelEvento(r) {
+  if (normalizar(r?.factura) !== 'SI' || typeof r.total !== 'number') return 0;
+  return Math.round(r.total * TASA_IVA * 100) / 100;
+}
+
 export function entregarCon(r, pagoDj) {
   if (normalizar(r.realizado) !== 'SI') return null;
+  return entregarSinIva(r, pagoDj) + ivaDelEvento(r);
+}
+
+function entregarSinIva(r, pagoDj) {
   const sonido = normalizar(r.sonido);
   const desdeFebrero = typeof r.fecha === 'number' && r.fecha >= idxDesdeYMD(2026, 2, 1) + 25569;
   const I = num(r.total); const J = num(r.anticipo); const K = num(r.gas); const L = num(pagoDj);
@@ -380,7 +395,7 @@ export function entregarCon(r, pagoDj) {
 export function cobradoDelEvento(r) {
   const sonido = normalizar(r.sonido);
   const conGas = (!sonido || sonido === 'OSVALDO') && typeof r.fecha === 'number' && r.fecha >= idxDesdeYMD(2026, 2, 1) + 25569;
-  return num(r.total) - num(r.anticipo) + (conGas ? num(r.gas) : 0);
+  return num(r.total) - num(r.anticipo) + (conGas ? num(r.gas) : 0) + ivaDelEvento(r);
 }
 
 function desglose(r, pagoDj, nombre = 'el DJ') {
@@ -394,6 +409,9 @@ function desglose(r, pagoDj, nombre = 'el DJ') {
     const favor = -num(r.entregar);
     return `🏦 Pagado por transferencia: $${miles.format(cobradoDelEvento(r))}\n➖ DJ: $${miles.format(pagoDj)}\n${favor >= 0 ? `↩️ Osvaldo le debe a ${nombre}: *$${miles.format(favor)}*` : `✅ Enviar: *$${miles.format(-favor)}*`}`;
   }
+  // Con factura, lo cobrado incluye el IVA (se envía completo: es para el SAT).
+  const iva = ivaDelEvento(r);
+  const conIva = iva ? ` (incluye IVA $${miles.format(iva)})` : '';
   // Si el cliente ya pagó de más (p. ej. anticipo = total en sonido de socio), ENTREGAR sale
   // negativo en la hoja: no se pide «Enviar $-X», se dice que Osvaldo le debe al DJ.
   const enviar = num(r.entregar) < 0
@@ -401,11 +419,11 @@ function desglose(r, pagoDj, nombre = 'el DJ') {
     : `✅ Enviar: *$${miles.format(num(r.entregar))}*`;
   if (!sonido || sonido === 'OSVALDO') {
     const conGas = typeof r.fecha === 'number' && r.fecha >= idxDesdeYMD(2026, 2, 1) + 25569;
-    return `💵 $${miles.format(num(r.total) - num(r.anticipo) + (conGas ? num(r.gas) : 0))}\n➖ DJ: $${miles.format(pagoDj)}\n${enviar}`;
+    return `💵 $${miles.format(num(r.total) - num(r.anticipo) + (conGas ? num(r.gas) : 0) + iva)}${conIva}\n➖ DJ: $${miles.format(pagoDj)}\n${enviar}`;
   }
   const mitad = sonido === 'JORGE' || sonido === 'PAUL';
   const ganancia = (num(r.total) - pagoDj) / (mitad ? 2 : 1);
-  return `💵 $${miles.format(num(r.total) - num(r.anticipo))}\n➖ DJ: $${miles.format(pagoDj)}\n➖ Tu ganancia${mitad ? ' (50%)' : ''}: $${miles.format(ganancia)}\n${enviar}`;
+  return `💵 $${miles.format(num(r.total) - num(r.anticipo) + iva)}${conIva}\n➖ DJ: $${miles.format(pagoDj)}\n➖ Tu ganancia${mitad ? ' (50%)' : ''}: $${miles.format(ganancia)}\n${enviar}`;
 }
 
 export function mensajeDeuda(nombre, filas) {

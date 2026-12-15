@@ -584,3 +584,24 @@ test('Pago a inversor ya anotado en el registro (U:W): no aparece en pendientes 
   assert.equal(pagoInversorAnotado([{ op: 61, historial: [{ idx: HOY - 28, monto: 1500 }] }], 61, HOY, HOY), null);
   assert.ok(pagoInversorAnotado([{ op: 61, historial: [{ idx: HOY, monto: 1500 }] }], 61, HOY, HOY));
 });
+
+test('Evento con FACTURA = SI: el DJ cobra el IVA (16% del total) y lo envía; no es ganancia', async () => {
+  const { ivaDelEvento, entregarCon, cobradoDelEvento } = await import('../js/modelo.js');
+  // DAVID 14-dic (op. 858): total $2,500 sin IVA, anticipo $100, DJ $1,500. Cliente pagó $2,900; el DJ cobró $2,800.
+  const lunes = idxDesdeYMD(2026, 12, 14) + 25569;
+  const r = { fecha: lunes, dia: 'lunes', horas: 4, sonido: 'OSVALDO', total: 2500, anticipo: 100, gas: '', pagoDj: 1500, realizado: 'SI', factura: 'SI' };
+  assert.equal(ivaDelEvento(r), 400);
+  assert.equal(cobradoDelEvento(r), 2800);
+  assert.equal(entregarCon(r, 1500), 1300); // igual que AGENDA Y VENTAS!O con X = SI
+  assert.equal(entregarCon({ ...r, factura: '' }, 1500), 900); // sin factura, como antes
+  assert.equal(ivaDelEvento({ ...r, factura: 'NO' }), 0);
+  const texto = mensajeDeuda('DAVID', [{ ...r, entregar: 1300 }]);
+  assert.equal(texto, [
+    '*PAGOS PENDIENTES - DAVID*', '',
+    '🎵 *14-DIC (LUNES, 4H)*', '💵 $2,800 (INCLUYE IVA $400)', '➖ DJ: $1,500', '✅ ENVIAR: *$1,300*', '',
+    '━━━━━━━━━━━━━━', '💰 *TOTAL A ENVIAR: $1,300*',
+  ].join('\n'));
+  // Sonido de socio: la ganancia del socio no incluye el IVA.
+  const socio = { ...r, sonido: 'JORGE', pagoDj: 600 };
+  assert.equal(entregarCon(socio, 600), 2500 - 100 - 600 - (2500 - 600) / 2 + 400);
+});
