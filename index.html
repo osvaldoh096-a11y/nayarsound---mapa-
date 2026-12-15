@@ -1519,10 +1519,11 @@
 
   // ---- Rango para la página DEMANDA (solicitudes rechazadas, misma pestaña AGENDA) ----
   // Tabla aparte dentro de la misma hoja AGENDA ("LUGARES A LOS QUE SE HA RECHAZADO
-  // EL SERVICIO"), mismo renglón de encabezados (12). Hoy vive en X-AB; se lee
-  // desde W con margen y por nombre de encabezado (FECHA, ESTADO, MUNICIPIO,
-  // FECHA NEGADA, COORDENADAS), para que mover columnas no la rompa.
-  var DEMAND_RANGE = 'W12:AH5000';
+  // EL SERVICIO"), mismo renglón de encabezados (12). Desde dic-2026 vive en X-AB
+  // (V = FACTURA de la agenda, W = columna vacía de separación); se lee con margen
+  // y por nombre de encabezado (FECHA, ESTADO, MUNICIPIO, FECHA NEGADA,
+  // COORDENADAS), para que mover columnas no la rompa.
+  var DEMAND_RANGE = 'X12:AI5000';
 
   // ---- Hoja externa de ventas/pagos (otro spreadsheet), para GENERADO/PAGADO/GANANCIA ----
   // Misma técnica de conexión (gviz JSONP público, sin backend ni login) contra un
