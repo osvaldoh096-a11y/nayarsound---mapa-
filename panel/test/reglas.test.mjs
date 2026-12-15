@@ -524,3 +524,20 @@ test('«Hoy» incluye los eventos de hoy y de mañana; el recordatorio se lee de
   assert.ok(agenda.some((p) => p.fechaIdx === HOY + 1));
   for (const p of agenda) assert.equal(p.urgencia, p.fechaIdx <= HOY + 1 ? 'hoy' : 'proximo');
 });
+
+test('ENTREGAR negativo sin transferencia (anticipo = total): «Osvaldo le debe», nunca «Enviar $-X»', () => {
+  // AGENDA Y VENTAS: JORGE, 11-dic, total 4,000, anticipo 4,000, DJ 600 → ENTREGAR −2,300.
+  const viernes = idxDesdeYMD(2026, 12, 11) + 25569;
+  const sabado = idxDesdeYMD(2026, 12, 12) + 25569;
+  const texto = mensajeDeuda('JORGE', [
+    { fecha: viernes, dia: 'viernes', horas: 5, sonido: 'JORGE', total: 4000, anticipo: 4000, gas: 0, pagoDj: 600, entregar: -2300 },
+    { fecha: sabado, dia: 'sábado', horas: 5, sonido: 'JORGE', total: 3000, anticipo: 0, gas: 0, pagoDj: 600, entregar: 1200 },
+  ]);
+  assert.ok(!texto.includes('$-'));
+  assert.equal(texto, [
+    '*PAGOS PENDIENTES - JORGE*', '',
+    '🎵 *11-dic (viernes, 5h)*', '💵 $0', '➖ DJ: $600', '➖ Tu ganancia (50%): $1,700', '↩️ Osvaldo le debe a JORGE: *$2,300*', '',
+    '🎵 *12-dic (sábado, 5h)*', '💵 $3,000', '➖ DJ: $600', '➖ Tu ganancia (50%): $1,200', '✅ Enviar: *$1,200*', '',
+    '━━━━━━━━━━━━━━', '💰 *Te debo $1,100*',
+  ].join('\n'));
+});

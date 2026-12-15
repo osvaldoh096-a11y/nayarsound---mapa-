@@ -7,17 +7,17 @@
 
 import {
   normalizar, idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, inferirFecha, etiquetaMes, leerEtiquetaMes, horaDesdeFraccion, fechaLarga,
-} from './fechas.js?v=202612122158';
-import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612122158';
+} from './fechas.js?v=202612150128';
+import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612150128';
 import {
   textoBajoEncabezado, tablaPorEncabezados, buscarFilaEncabezado, inicioRango, urlHoja,
   numeroCelda, letraColumna,
-} from './sheets.js?v=202612122158';
-import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612122158';
-import { leerDashboardPrestamos } from './dashprestamos.js?v=202612122158';
-import { modeloST } from './st.js?v=202612122158';
-import { modeloOperacion } from './nsops.js?v=202612122158';
-import { dinero } from './formato.js?v=202612122158';
+} from './sheets.js?v=202612150128';
+import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612150128';
+import { leerDashboardPrestamos } from './dashprestamos.js?v=202612150128';
+import { modeloST } from './st.js?v=202612150128';
+import { modeloOperacion } from './nsops.js?v=202612150128';
+import { dinero } from './formato.js?v=202612150128';
 
 export const URGENCIAS = ['vencido', 'hoy', 'proximo', 'sin-fecha', 'aviso'];
 const RANGO_URGENCIA = Object.fromEntries(URGENCIAS.map((u, i) => [u, i]));
@@ -390,7 +390,11 @@ function desglose(r, pagoDj, nombre = 'el DJ') {
     const favor = -num(r.entregar);
     return `🏦 Pagado por transferencia: $${miles.format(cobradoDelEvento(r))}\n➖ DJ: $${miles.format(pagoDj)}\n${favor >= 0 ? `↩️ Osvaldo le debe a ${nombre}: *$${miles.format(favor)}*` : `✅ Enviar: *$${miles.format(-favor)}*`}`;
   }
-  const enviar = `✅ Enviar: *$${miles.format(num(r.entregar))}*`;
+  // Si el cliente ya pagó de más (p. ej. anticipo = total en sonido de socio), ENTREGAR sale
+  // negativo en la hoja: no se pide «Enviar $-X», se dice que Osvaldo le debe al DJ.
+  const enviar = num(r.entregar) < 0
+    ? `↩️ Osvaldo le debe a ${nombre}: *$${miles.format(-num(r.entregar))}*`
+    : `✅ Enviar: *$${miles.format(num(r.entregar))}*`;
   if (!sonido || sonido === 'OSVALDO') {
     const conGas = typeof r.fecha === 'number' && r.fecha >= idxDesdeYMD(2026, 2, 1) + 25569;
     return `💵 $${miles.format(num(r.total) - num(r.anticipo) + (conGas ? num(r.gas) : 0))}\n➖ DJ: $${miles.format(pagoDj)}\n${enviar}`;
