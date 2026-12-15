@@ -6,7 +6,7 @@ import { leerAgenda, leerDeuda, leerPrestamos, leerControl, estadoCelda } from '
 import { idxDesdeYMD, hoyCDMX, inferirFecha, ymdDesdeIdx, horaDesdeFraccion, leerEtiquetaMes } from '../js/fechas.js';
 import { leerMontoTexto, dinero } from '../js/formato.js';
 import { numeroCelda, textoBajoEncabezado, tablaPorEncabezados, letraColumna } from '../js/sheets.js';
-import { construirModelo, urgenciaEvento, mensajeDeuda, minutosDeHora, numeroWhatsApp, nombreCategoria, inversionesActivas, eventoDelDj, creditosSinInteres, mensajeCobro, proyeccionCobros } from '../js/modelo.js';
+import { construirModelo, pagoInversorAnotado, urgenciaEvento, mensajeDeuda, minutosDeHora, numeroWhatsApp, nombreCategoria, inversionesActivas, eventoDelDj, creditosSinInteres, mensajeCobro, proyeccionCobros } from '../js/modelo.js';
 import { fuentesDemo } from '../js/demo.js';
 import { agendaDinero, fechasMensuales } from '../js/agenda.js';
 
@@ -565,4 +565,22 @@ test('Evento regalado (PAGOS DJ!C = REGALO): Osvaldo paga el 100% del DJ, sin ga
   const base = construirModelo(fuentesDemo(hoy), hoy);
   assert.equal(m.nayarsound.deuda.total, base.nayarsound.deuda.total - alfa[14] - alfa[11]);
   assert.equal(m.nayarsound.deuda.cruce.eventos, base.nayarsound.deuda.cruce.eventos - 1);
+});
+
+test('Pago a inversor ya anotado en el registro (U:W): no aparece en pendientes aunque el DASHBOARD lo liste', () => {
+  const hoy = { y: 2026, m: 11, d: 7, idx: HOY };
+  const antes = construirModelo(fuentesDemo(hoy), hoy);
+  const esUno = (p) => p.tipo === 'pagar' && p.titulo === 'INVERSOR DEMO UNO';
+  assert.equal(antes.pendientes.filter(esUno).length, 1);
+  // JOSE BARBOSA op. 61: «61 · 15 dic · $1,500» ya en el registro; el DASHBOARD lo seguía listando.
+  const f = fuentesDemo(hoy);
+  const filaLibre = f.prestamos.rangos.inversores[3];
+  while (filaLibre.length < 20) filaLibre.push('');
+  filaLibre.push(1, HOY + 25569, 3000, 100000, 'MXN', 'INVERSOR DEMO UNO', 'NOVIEMBRE 2026');
+  const m = construirModelo(f, hoy);
+  assert.equal(m.pendientes.filter(esUno).length, 0);
+  assert.equal(m.prestamos.pagadosOcultos?.[0]?.op, 1);
+  // Un pago del mes anterior (más de 20 días antes del vencimiento) no lo oculta.
+  assert.equal(pagoInversorAnotado([{ op: 61, historial: [{ idx: HOY - 28, monto: 1500 }] }], 61, HOY, HOY), null);
+  assert.ok(pagoInversorAnotado([{ op: 61, historial: [{ idx: HOY, monto: 1500 }] }], 61, HOY, HOY));
 });

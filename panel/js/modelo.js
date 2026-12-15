@@ -7,17 +7,17 @@
 
 import {
   normalizar, idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, inferirFecha, etiquetaMes, leerEtiquetaMes, horaDesdeFraccion, fechaLarga,
-} from './fechas.js?v=202612150149';
-import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612150149';
+} from './fechas.js?v=202612151726';
+import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612151726';
 import {
   textoBajoEncabezado, tablaPorEncabezados, buscarFilaEncabezado, inicioRango, urlHoja,
   numeroCelda, letraColumna,
-} from './sheets.js?v=202612150149';
-import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612150149';
-import { leerDashboardPrestamos } from './dashprestamos.js?v=202612150149';
-import { modeloST } from './st.js?v=202612150149';
-import { modeloOperacion } from './nsops.js?v=202612150149';
-import { dinero } from './formato.js?v=202612150149';
+} from './sheets.js?v=202612151726';
+import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612151726';
+import { leerDashboardPrestamos } from './dashprestamos.js?v=202612151726';
+import { modeloST } from './st.js?v=202612151726';
+import { modeloOperacion } from './nsops.js?v=202612151726';
+import { dinero } from './formato.js?v=202612151726';
 
 export const URGENCIAS = ['vencido', 'hoy', 'proximo', 'sin-fecha', 'aviso'];
 const RANGO_URGENCIA = Object.fromEntries(URGENCIAS.map((u, i) => [u, i]));
@@ -931,6 +931,16 @@ export function creditosSinInteres(registro, hoyIdx) {
   return salida.sort((a, b) => (b.interes - b.pago) - (a.interes - a.pago));
 }
 
+/**
+ * ¿El pago al inversor de ese vencimiento ya está en el registro de pagos (U:W)?
+ * Cuenta un pago de la misma op. con fecha desde 20 días antes del vencimiento
+ * hasta hoy (los pagos mensuales anteriores quedan fuera de esa ventana).
+ */
+export function pagoInversorAnotado(inversiones, op, venceIdx, hoyIdx) {
+  const inv = (inversiones ?? []).find((i) => i.op === Number(op));
+  return inv?.historial?.find((p) => p.idx !== null && p.idx >= venceIdx - 20 && p.idx <= hoyIdx) ?? null;
+}
+
 export function modeloPrestamos({ prestamos }, hoyIdx) {
   const avisos = [];
   const pendientes = [];
@@ -1000,6 +1010,13 @@ export function modeloPrestamos({ prestamos }, hoyIdx) {
         if (fila) Object.assign(item, { fila: fila.fila, op: fila.op, url: urlFila(prestamos, 'REGISTRO DE INVERSORES', fila.fila),
           credito: { capital: fila.capital, intMes: fila.intMes, pagoMes: fila.pagoMes, divisa: String(fila.divisa ?? '').trim().toUpperCase() } });
         if (mov.usdt !== null) item.moneda = 'USDT';
+        // Ya anotado en el registro de pagos (U:W) de esa op.: el DASHBOARD de la hoja lo sigue
+        // listando, pero no se muestra para no registrarlo dos veces.
+        const pago = item.op !== undefined && item.op !== null ? pagoInversorAnotado(salida.inversiones, item.op, dia.idx, hoyIdx) : null;
+        if (pago) {
+          salida.pagadosOcultos = [...(salida.pagadosOcultos ?? []), { nombre: mov.nombre, op: item.op, fechaIdx: dia.idx, pagoIdx: pago.idx, monto: pago.monto }];
+          continue;
+        }
       }
       if (!item.fila && (registro || inversores)) {
         avisos.push({ texto: `No ubiqué la fila de ${mov.accion} · ${mov.nombre} (${fechaLarga(dia.idx)}).`, tipo: 'enlace' });
