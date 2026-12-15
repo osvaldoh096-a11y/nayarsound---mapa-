@@ -541,3 +541,28 @@ test('ENTREGAR negativo sin transferencia (anticipo = total): «Osvaldo le debe�
     '━━━━━━━━━━━━━━', '💰 *Te debo $1,100*',
   ].join('\n'));
 });
+
+test('Evento regalado (PAGOS DJ!C = REGALO): Osvaldo paga el 100% del DJ, sin ganancia del socio', () => {
+  // JORGE 11-dic: total 0, anticipo 0, DJ 2,000. La hoja da ENTREGAR −1,000 (reparte −2,000 al 50%); regalado = −2,000.
+  const viernes = idxDesdeYMD(2026, 12, 11) + 25569;
+  const texto = mensajeDeuda('JORGE', [
+    { fecha: viernes, dia: 'viernes', horas: 5, sonido: 'JORGE', total: 0, anticipo: 0, gas: 0, pagoDj: 2000, entregar: -2000, regalo: true },
+  ]);
+  assert.equal(texto, [
+    '*PAGOS PENDIENTES - JORGE*', '',
+    '🎵 *11-dic (viernes, 5h)*', '🎁 Evento regalado', '➖ DJ: $2,000', '↩️ Osvaldo le debe a JORGE: *$2,000*', '',
+    '━━━━━━━━━━━━━━', '💰 *Te debo $2,000*',
+  ].join('\n'));
+  // En el modelo: el deudor con REGALO toma enviar = −PAGO DJ y no cuenta en «FALTAN N DE PAGAR».
+  const hoy = { y: 2026, m: 11, d: 7, idx: HOY };
+  const f = fuentesDemo(hoy);
+  const pagos = f.nayarsound.rangos.pagosDj;
+  const ventas = f.nayarsound.rangos.ventas;
+  const alfa = ventas.find((r) => r[3] === 'DJ ALFA' && r[18] === 'DEUDOR');
+  const filaPago = pagos.find((r) => r[0] === alfa[22]);
+  filaPago[2] = 'REGALO';
+  const m = construirModelo(f, hoy);
+  const base = construirModelo(fuentesDemo(hoy), hoy);
+  assert.equal(m.nayarsound.deuda.total, base.nayarsound.deuda.total - alfa[14] - alfa[11]);
+  assert.equal(m.nayarsound.deuda.cruce.eventos, base.nayarsound.deuda.cruce.eventos - 1);
+});

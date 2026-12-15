@@ -7,17 +7,17 @@
 
 import {
   normalizar, idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, inferirFecha, etiquetaMes, leerEtiquetaMes, horaDesdeFraccion, fechaLarga,
-} from './fechas.js?v=202612150128';
-import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612150128';
+} from './fechas.js?v=202612150149';
+import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612150149';
 import {
   textoBajoEncabezado, tablaPorEncabezados, buscarFilaEncabezado, inicioRango, urlHoja,
   numeroCelda, letraColumna,
-} from './sheets.js?v=202612150128';
-import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612150128';
-import { leerDashboardPrestamos } from './dashprestamos.js?v=202612150128';
-import { modeloST } from './st.js?v=202612150128';
-import { modeloOperacion } from './nsops.js?v=202612150128';
-import { dinero } from './formato.js?v=202612150128';
+} from './sheets.js?v=202612150149';
+import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612150149';
+import { leerDashboardPrestamos } from './dashprestamos.js?v=202612150149';
+import { modeloST } from './st.js?v=202612150149';
+import { modeloOperacion } from './nsops.js?v=202612150149';
+import { dinero } from './formato.js?v=202612150149';
 
 export const URGENCIAS = ['vencido', 'hoy', 'proximo', 'sin-fecha', 'aviso'];
 const RANGO_URGENCIA = Object.fromEntries(URGENCIAS.map((u, i) => [u, i]));
@@ -385,6 +385,10 @@ export function cobradoDelEvento(r) {
 
 function desglose(r, pagoDj, nombre = 'el DJ') {
   const sonido = normalizar(r.sonido);
+  if (r.regalo) {
+    // Evento regalado por Osvaldo: no se cobró nada y él paga el 100% del DJ (sin ganancia que repartir).
+    return `🎁 Evento regalado\n➖ DJ: $${miles.format(pagoDj)}\n↩️ Osvaldo le debe a ${nombre}: *$${miles.format(pagoDj)}*`;
+  }
   if (r.transferencia) {
     // El cliente transfirió todo a tu cuenta: el DJ no cobró nada, se le debe su parte.
     const favor = -num(r.entregar);
@@ -598,6 +602,13 @@ export function modeloNayarsound({ nayarsound, agenda }, hoyIdx, minuto = null) 
       : typeof r.entregar === 'number' ? r.entregar : null;
     return { ...r, transferencia: true, entregar: base === null ? null : Math.round((base - cobradoDelEvento(r)) * 100) / 100 };
   };
+  // PAGADO = REGALO: Osvaldo regaló el evento (no se cobró nada) y paga el 100% al DJ:
+  // enviar = −PAGO DJ, sin ganancia del socio. Sigue pendiente con el DJ hasta marcarlo SI.
+  const porRegalo = desdePagos ? new Set(salida.pagosDj.registros.filter((x) => x.pagado === 'REGALO').map((x) => x.llave)) : new Set();
+  const conRegalo = (r) => {
+    if (!porRegalo.has(r.llave)) return r;
+    return { ...r, regalo: true, entregar: typeof r.pagoDj === 'number' ? -r.pagoDj : null };
+  };
   const agendaPorOp = new Map((datosAgenda.eventos ?? []).map((e) => [String(e.op), e]));
   const terminadoVenta = (r) => {
     if (normalizar(r.realizado) === 'SI') return true;
@@ -612,6 +623,7 @@ export function modeloNayarsound({ nayarsound, agenda }, hoyIdx, minuto = null) 
       .map((r) => (normalizar(r.realizado) === 'SI' || typeof r.entregar === 'number' ? r
         : { ...r, entregar: typeof r.pagoDj === 'number' ? entregarCon({ ...r, realizado: 'SI' }, r.pagoDj) : null, porConfirmar: true }))
       .map(conTransferencia)
+      .map(conRegalo)
     : (ventas?.registros.filter((r) => normalizar(r.pagado) === 'DEUDOR') ?? null);
   if (desdePagos) {
     Object.assign(origenDeuda, { archivo: nayarsound.meta?.titulo ?? ARCHIVOS.nayarsound.nombre, pestana: 'PAGOS DJ', a1: 'C', url: salida.pagosDj.url });
@@ -665,8 +677,8 @@ export function modeloNayarsound({ nayarsound, agenda }, hoyIdx, minuto = null) 
     // Comprobación cruzada con «❌ FALTAN N DE PAGAR» (AGENDA Y VENTAS, columna PAGADO).
     const faltan = ventas?.controles.find((c) => ['PAGADO', 'ESTADO'].includes(normalizar(c.columna)));
     if (faltan && faltan.cantidad !== null && deuda.estado === 'ok') {
-      // Los de TRANSFERENCIA la hoja ya los cuenta como PAGADO (no DEUDOR).
-      const eventos = deuda.personas.reduce((s, p) => s + p.eventos, 0) - (deudoresLista ?? []).filter((r) => r.transferencia).length;
+      // Los de TRANSFERENCIA y REGALO la hoja ya los cuenta como PAGADO (no DEUDOR).
+      const eventos = deuda.personas.reduce((s, p) => s + p.eventos, 0) - (deudoresLista ?? []).filter((r) => r.transferencia || r.regalo).length;
       deuda.cruce = { texto: faltan.texto, coincide: faltan.cantidad === eventos, eventos };
     }
     salida.deuda = { ...deuda, origen: origenDeuda };

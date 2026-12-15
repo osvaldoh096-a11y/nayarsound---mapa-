@@ -748,6 +748,47 @@ try {
     await contexto.close();
   }
 
+  // ---------------------------------------------------------------- evento regalado
+  if (!rutaSnapshot) {
+    // DJ ALFA: su evento más reciente sin cobrar nada (anticipo = total) → aparece «Evento regalado».
+    const copia = JSON.parse(JSON.stringify(datos));
+    const ventasV = copia.nayarsound.valores[Object.keys(ARCHIVOS.nayarsound.rangos).indexOf('ventas')];
+    const filaAlfa = ventasV.find((f) => f[3] === 'DJ ALFA' && f[18] === 'DEUDOR');
+    filaAlfa[9] = filaAlfa[8];
+    const pagoAlfa = filaAlfa[11];
+    const contexto = await navegador.newContext({ viewport: { width: 1280, height: 900 } });
+    const lecturas = await simularGoogle(contexto, copia);
+    const pagina = await contexto.newPage();
+    await pagina.clock.setFixedTime(relojFijo);
+    await entrar(pagina);
+    await pagina.goto(`${url}/panel/#/nayarsound`);
+    await pagina.waitForSelector('.dia');
+    await pagina.locator('#deuda-desplegable summary').click();
+    await pagina.locator('.tabla tbody tr[data-pendiente]').filter({ hasText: 'DJ ALFA' }).first().click();
+    await pagina.waitForSelector('#detalle[open]');
+    const btnR = pagina.locator('#detalle [data-accion="regalo-dj"]');
+    revisar(await btnR.count() === 1, `Regalo: «Evento regalado» solo en el evento que no cobró nada (${await btnR.count()})`);
+    const antesR = lecturas.length;
+    pagina.once('dialog', (d) => d.accept());
+    await btnR.first().click().catch(() => {});
+    for (let i = 0; i < 50 && !lecturas.slice(antesR).some((l) => l.metodo === 'PUT'); i++) await pagina.waitForTimeout(100);
+    const escR = lecturas.slice(antesR).filter((l) => l.metodo === 'PUT');
+    revisar(escR.length === 1 && enPagosDj(escR[0]) && pagadoEscrito(escR[0]) === 'REGALO',
+      `Regalo: escribe REGALO en PAGADO de PAGOS DJ (${escR.map((e) => `${e.celda}=${JSON.stringify(e.valores)}`).join(', ')})`);
+    await pagina.locator('#detalle [data-accion="quitar-regalo-dj"]').first().waitFor({ timeout: 5000 }).catch(() => {});
+    const msgR = await pagina.locator('#detalle .det-mensaje pre').innerText().catch(() => '');
+    const debe = `Osvaldo le debe a DJ ALFA: *${dinero(pagoAlfa, 0)}*`;
+    revisar(/Evento regalado/i.test(msgR) && msgR.toUpperCase().includes(debe.toUpperCase()) && !/\$-/.test(msgR),
+      `Regalo: el mensaje dice «🎁 Evento regalado» y «${debe}» (100% del DJ) (${msgR.replace(/\n/g, ' | ')})`);
+    const antesQ = lecturas.length;
+    pagina.once('dialog', (d) => d.accept());
+    await pagina.locator('#detalle [data-accion="quitar-regalo-dj"]').first().click().catch(() => {});
+    for (let i = 0; i < 50 && !lecturas.slice(antesQ).some((l) => l.metodo === 'PUT'); i++) await pagina.waitForTimeout(100);
+    const escQ = lecturas.slice(antesQ).filter((l) => l.metodo === 'PUT');
+    revisar(escQ.length === 1 && enPagosDj(escQ[0]) && pagadoEscrito(escQ[0]) === 'NO', 'Regalo: «Quitar regalado» regresa PAGADO a NO');
+    await contexto.close();
+  }
+
   // ---------------------------------------------------------------- tareas
   for (const movil of [false, true]) {
     const { pagina, errores, lecturas, contexto } = await nuevaPagina(movil ? { ancho: 390, alto: 844, movil: true } : {});

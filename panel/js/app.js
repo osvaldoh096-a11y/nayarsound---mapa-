@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612150128';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612150128';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612150128';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612150128';
-import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion } from './modelo.js?v=202612150128';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612150149';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612150149';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612150149';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612150149';
+import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion } from './modelo.js?v=202612150149';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612150128';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612150128';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612150128';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612150128';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612150128';
-import { fuentesDemo } from './demo.js?v=202612150128';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612150128';
-import { agendaDinero } from './agenda.js?v=202612150128';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612150128';
-import { leerCashflow } from './dashprestamos.js?v=202612150128';
-import { icono } from './iconos.js?v=202612150128';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612150128';
+} from './fechas.js?v=202612150149';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612150149';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612150149';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612150149';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612150149';
+import { fuentesDemo } from './demo.js?v=202612150149';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612150149';
+import { agendaDinero } from './agenda.js?v=202612150149';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612150149';
+import { leerCashflow } from './dashprestamos.js?v=202612150149';
+import { icono } from './iconos.js?v=202612150149';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612150149';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -263,6 +263,8 @@ function alHacerClic(evento) {
   if (accion === 'marcar-pagado') marcarPagado(el);
   if (accion === 'transferencia-dj') marcarTransferencia(el, true);
   if (accion === 'quitar-transferencia-dj') marcarTransferencia(el, false);
+  if (accion === 'regalo-dj') marcarRegalo(el, true);
+  if (accion === 'quitar-regalo-dj') marcarRegalo(el, false);
   if (accion === 'guardar-pagodj') guardarPagoDj(el);
   if (accion === 'registrar-pagodj') registrarPagoDj(el);
   if (accion === 'religar-pagodj') religarPagoDj(el);
@@ -307,6 +309,33 @@ async function marcarPagado(boton) {
     botones.forEach((b) => { b.disabled = false; });
   }
   await actualizar({ interactivo: true });
+}
+
+/**
+ * Evento regalado por Osvaldo (no se cobró nada): PAGOS DJ!C = REGALO. Osvaldo paga
+ * el 100% al DJ, así que en el resumen ese evento queda a favor del DJ por su pago
+ * completo (sin ganancia del socio). Quitarlo regresa C a NO.
+ */
+async function marcarRegalo(boton, poner) {
+  const p = E.pendientes.get(boton.dataset.pendientePago);
+  const r = registroDe(p, boton.dataset.fila);
+  if (!p?.pago || !r) return;
+  const texto = poner
+    ? `¿Regalaste el evento de ${p.titulo} del ${fechaLarga(r.idx)}?\n\nSe escribirá «REGALO» en PAGADO de la pestaña PAGOS DJ. Tú pagas el 100% al DJ: en el resumen ese evento queda a favor de ${p.titulo} por su pago completo, sin ganancia que repartir.`
+    : `¿Quitar «Evento regalado» del evento de ${p.titulo} del ${fechaLarga(r.idx)}?\n\nPAGADO vuelve a «NO» en PAGOS DJ.`;
+  if (!confirm(texto)) return;
+  boton.disabled = true; boton.textContent = 'Guardando…';
+  try {
+    const token = await tokenParaEscribir();
+    await guardarCobroDj(token, p.pago, p.titulo, r, { pagado: poner ? 'REGALO' : 'NO' });
+    E.avisoTemporal = poner ? `Evento del ${fechaLarga(r.idx)} de ${p.titulo}: marcado como regalado.` : `Evento del ${fechaLarga(r.idx)} de ${p.titulo}: se quitó «regalado».`;
+    const id = p.id;
+    await actualizar({ interactivo: true });
+    if (E.pendientes.get(id)) abrirPendiente(E.pendientes.get(id));
+  } catch (error) {
+    alert(error.message);
+    boton.disabled = false; boton.textContent = poner ? 'Evento regalado' : 'Quitar regalado';
+  }
 }
 
 /**
@@ -2545,7 +2574,10 @@ function abrirPendiente(p) {
       const transf = p.pago && r
         ? (r.transferencia
           ? ` <span class="chip-transf">🏦 Transferencia</span> <button class="boton-texto" data-accion="quitar-transferencia-dj" data-pendiente-pago="${esc(p.id)}" data-fila="${r.fila}">Quitar transferencia</button>`
-          : ` <button class="boton-texto" data-accion="transferencia-dj" data-pendiente-pago="${esc(p.id)}" data-fila="${r.fila}">Pagó por transferencia</button>`)
+          : r.regalo
+            ? ` <span class="chip-transf">🎁 Regalado</span> <button class="boton-texto" data-accion="quitar-regalo-dj" data-pendiente-pago="${esc(p.id)}" data-fila="${r.fila}">Quitar regalado</button>`
+            : ` <button class="boton-texto" data-accion="transferencia-dj" data-pendiente-pago="${esc(p.id)}" data-fila="${r.fila}">Pagó por transferencia</button>${(Number(r.total) || 0) - (Number(r.anticipo) || 0) <= 0
+              ? ` <button class="boton-texto" data-accion="regalo-dj" data-pendiente-pago="${esc(p.id)}" data-fila="${r.fila}">Evento regalado</button>` : ''}`)
         : '';
       const editar = p.pago && r
         ? (esPrivado() ? '<div class="pago-dj nota">Muestra los importes (ojo) para editar el pago al DJ.</div>'
@@ -2588,7 +2620,9 @@ function abrirPendiente(p) {
       ${p.esperar ? `<p class="det-esperar ${p.esperar.estado}">${esc(textoEsperar(p))}. Si mandas el resumen ahora, al terminar tendrías que mandar otro.</p>` : ''}
       ${p.mensajeAnticipado ? `<label class="det-incluir-hoy"><input type="checkbox" data-accion="incluir-hoy" data-pendiente-msg="${esc(p.id)}" ${E.incluirHoy !== false ? 'checked' : ''}> Incluir el evento de hoy (resumen anticipado)</label>` : ''}
       <pre class="linea-hoja">${esc(ocultarImportes(mensajeDe(p)))}</pre>
-      ${p.tipo === 'deuda' ? (p.registros?.some((r) => r.transferencia)
+      ${p.tipo === 'deuda' ? (p.registros?.some((r) => r.regalo)
+        ? '<p class="nota">Los eventos regalados se restan: no se cobró nada y tú pagas el 100% al DJ, sin ganancia que repartir (tu hoja los cuenta como PAGADO).</p>'
+        : p.registros?.some((r) => r.transferencia)
         ? '<p class="nota">Los eventos pagados por transferencia se restan: el cliente ya te pagó a ti y al DJ se le debe su pago (tu hoja los cuenta como PAGADO).</p>'
         : '<p class="nota">Mismo total que tu hoja (AGENDA Y VENTAS, celda I3). En eventos con sonido de otro socio se desglosa su ganancia para que cuadre.</p>') : ''}
     </section>` : '';
