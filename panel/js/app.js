@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612152337';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612152337';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612152337';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612152337';
-import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion } from './modelo.js?v=202612152337';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612190613';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612190613';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612190613';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612190613';
+import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico } from './modelo.js?v=202612190613';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612152337';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612152337';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612152337';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612152337';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612152337';
-import { fuentesDemo } from './demo.js?v=202612152337';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612152337';
-import { agendaDinero } from './agenda.js?v=202612152337';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612152337';
-import { leerCashflow } from './dashprestamos.js?v=202612152337';
-import { icono } from './iconos.js?v=202612152337';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612152337';
+} from './fechas.js?v=202612190613';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612190613';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612190613';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612190613';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612190613';
+import { fuentesDemo } from './demo.js?v=202612190613';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612190613';
+import { agendaDinero } from './agenda.js?v=202612190613';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612190613';
+import { leerCashflow } from './dashprestamos.js?v=202612190613';
+import { icono } from './iconos.js?v=202612190613';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612190613';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -45,6 +45,7 @@ const E = {
   mes: null,
   filtro: null,
   cargando: false,
+  autoIntentados: new Set(), // llaves con pago automático ya intentado en esta sesión
   sesion: 'preparando',
   errorSesion: null,
   ultimaCompleta: null,
@@ -178,6 +179,12 @@ async function actualizar({ interactivo = false } = {}) {
     if (errores.some((f) => f.error.tipo === 'sesion')) { olvidarToken(); E.sesion = 'expirada'; }
     if (!errores.length) E.ultimaCompleta = new Date();
     E.modelo = construirModelo(datosDisponibles(E.fuentes), hoyCDMX());
+    // Pago automático (p. ej. LEE 50%): si se registró alguno, se vuelve a leer para que
+    // la hoja recalcule DJ y ENTREGAR A OSVALDO con ese pago.
+    if (await registrarPagosAutomaticos(token)) {
+      E.fuentes = await leerTodo(token, E.cfg.archivos, E.fuentes);
+      E.modelo = construirModelo(datosDisponibles(E.fuentes), hoyCDMX());
+    }
     cargarGasto();
   } finally {
     E.cargando = false;
@@ -189,6 +196,32 @@ async function actualizar({ interactivo = false } = {}) {
       requestAnimationFrame(() => window.scrollTo(0, y));
     }
   }
+}
+
+/**
+ * Registra en PAGOS DJ el pago de los DJs con pago automático (LEE: 50% del TOTAL EVENTO)
+ * en sus eventos de hoy o ya pasados que no tienen pago. Usa guardarCobroDj, que verifica
+ * la llave antes de escribir. Cada llave se intenta una sola vez por sesión. Devuelve
+ * cuántos se registraron.
+ */
+async function registrarPagosAutomaticos(token) {
+  const pd = E.modelo?.nayarsound?.pagosDj;
+  const lista = (pd?.automaticos ?? []).filter((a) => !E.autoIntentados.has(a.llave));
+  if (!pd?.destino || !lista.length) return 0;
+  const hechos = [];
+  const errores = [];
+  for (const a of lista) {
+    E.autoIntentados.add(a.llave);
+    try {
+      const fila = await guardarCobroDj(token, pd.destino, a.dj, { llave: a.llave, idx: a.idx }, { pagoDj: a.valor, soloSiVacio: true });
+      if (fila !== null) hechos.push(`${a.dj} ${fechaCorta(a.idx)} ${dinero(a.valor, 0)} (${a.porcentaje}%)`);
+    } catch (error) { errores.push(`${a.dj} ${fechaCorta(a.idx)}: ${error.message}`); }
+  }
+  const partes = [];
+  if (hechos.length) partes.push(`Pago automático registrado en PAGOS DJ: ${hechos.join(', ')}.`);
+  if (errores.length) partes.push(`No se pudo registrar el pago automático: ${errores.join(' · ')}`);
+  if (partes.length) E.avisoTemporal = partes.join(' ');
+  return hechos.length;
 }
 
 function revisarAuto() {
@@ -266,6 +299,7 @@ function alHacerClic(evento) {
   if (accion === 'regalo-dj') marcarRegalo(el, true);
   if (accion === 'quitar-regalo-dj') marcarRegalo(el, false);
   if (accion === 'guardar-pagodj') guardarPagoDj(el);
+  if (accion === 'cambiar-pagodj') cambiarPagoDj(el);
   if (accion === 'registrar-pagodj') registrarPagoDj(el);
   if (accion === 'religar-pagodj') religarPagoDj(el);
   if (accion === 'incluir-hoy') {
@@ -374,7 +408,7 @@ async function marcarTransferencia(boton, poner) {
  *   2. Si la llave ya está en PAGOS DJ!A, actualiza B y/o C de esa fila; si no,
  *      la escribe en la primera fila vacía (A, B, C). Nunca crea dos filas con
  *      la misma llave.
- *   cambios: { pagoDj?: número, pagado?: 'SI' | 'NO' }
+ *   cambios: { pagoDj?: número, pagado?: 'SI' | 'NO', soloSiVacio?: true (no escribe si B ya tiene pago; devuelve null) }
  */
 async function guardarCobroDj(token, pago, dj, r, cambios) {
   const llave = String(r?.llave ?? '').trim();
@@ -398,6 +432,8 @@ async function guardarCobroDj(token, pago, dj, r, cambios) {
   if (iguales.length > 1) throw new Error(`La llave ${llave} está repetida en PAGOS DJ (filas ${iguales.map((i) => i + 4).join(', ')}). Deja solo una y vuelve a intentar.`);
   if (iguales.length === 1) {
     const i = iguales[0]; const fila = i + 4;
+    // Pago automático: no pisa un pago que alguien ya anotó.
+    if (cambios.soloSiVacio && String(filas[i][1] ?? '').trim() !== '') return null;
     const b = cambios.pagoDj !== undefined ? cambios.pagoDj : (filas[i][1] ?? '');
     const pc = cambios.pagado !== undefined ? cambios.pagado : (filas[i][2] || 'NO');
     await escribirRango(token, archivo, `'PAGOS DJ'!B${fila}:C${fila}`, [[b, pc]]);
@@ -408,6 +444,31 @@ async function guardarCobroDj(token, pago, dj, r, cambios) {
   const fila = i + 4;
   await escribirRango(token, archivo, `'PAGOS DJ'!A${fila}:C${fila}`, [[llave, cambios.pagoDj ?? '', cambios.pagado ?? 'NO']]);
   return fila;
+}
+
+/**
+ * Campo «Pago al DJ» de un evento. Para DJs con pago automático (LEE 50%) se muestra el
+ * monto fijo con «Cambiar monto», que abre el campo para escribir otro.
+ */
+function editorPagoDj(p, r) {
+  if (esPrivado()) return '<div class="pago-dj nota">Muestra los importes (ojo) para editar el pago al DJ.</div>';
+  const campo = (oculto) => `<div class="pago-dj"${oculto ? ` hidden data-editor-pagodj="${r.fila}"` : ''}><label>Pago al DJ <span class="campo-dinero">$<input type="number" inputmode="decimal" min="0" step="1" value="${typeof r.pagoDj === 'number' ? r.pagoDj : ''}" placeholder="Sin registro" data-fila-pagodj="${r.fila}" data-pendiente-pago="${esc(p.id)}"></span></label>
+            <button class="boton boton-chico" data-accion="guardar-pagodj" data-pendiente-pago="${esc(p.id)}" data-fila="${r.fila}">Guardar</button><span class="pagodj-estado" data-estado-pagodj="${r.fila}" aria-live="polite"></span></div>`;
+  const auto = pagoDjAutomatico(r);
+  if (!auto || typeof r.pagoDj !== 'number') return campo(false);
+  const nota = r.pagoDj === auto.valor ? `${auto.porcentaje}% automático` : `cambiado a mano · ${auto.porcentaje}% = ${dinero(auto.valor, 0)}`;
+  return `<div class="pago-dj pago-auto">Pago al DJ <b>${esc(dinero(r.pagoDj, 0))}</b> <small>(${esc(nota)})</small>
+            <button class="boton-texto" data-accion="cambiar-pagodj" data-fila="${r.fila}">Cambiar monto</button></div>${campo(true)}`;
+}
+
+/** Abre el campo para cambiar el pago automático de un evento. */
+function cambiarPagoDj(boton) {
+  const editor = document.querySelector(`[data-editor-pagodj="${boton.dataset.fila}"]`);
+  if (!editor) return;
+  editor.hidden = false;
+  boton.closest('.pago-auto')?.setAttribute('hidden', '');
+  const entrada = editor.querySelector('input');
+  entrada?.focus(); entrada?.select?.();
 }
 
 /** Registra o cambia el pago al DJ de un evento (PAGOS DJ, columna B). */
@@ -2579,11 +2640,7 @@ function abrirPendiente(p) {
             : ` <button class="boton-texto" data-accion="transferencia-dj" data-pendiente-pago="${esc(p.id)}" data-fila="${r.fila}">Pagó por transferencia</button>${(Number(r.total) || 0) - (Number(r.anticipo) || 0) <= 0
               ? ` <button class="boton-texto" data-accion="regalo-dj" data-pendiente-pago="${esc(p.id)}" data-fila="${r.fila}">Evento regalado</button>` : ''}`)
         : '';
-      const editar = p.pago && r
-        ? (esPrivado() ? '<div class="pago-dj nota">Muestra los importes (ojo) para editar el pago al DJ.</div>'
-          : `<div class="pago-dj"><label>Pago al DJ <span class="campo-dinero">$<input type="number" inputmode="decimal" min="0" step="1" value="${typeof r.pagoDj === 'number' ? r.pagoDj : ''}" placeholder="Sin registro" data-fila-pagodj="${r.fila}" data-pendiente-pago="${esc(p.id)}"></span></label>
-            <button class="boton boton-chico" data-accion="guardar-pagodj" data-pendiente-pago="${esc(p.id)}" data-fila="${r.fila}">Guardar</button><span class="pagodj-estado" data-estado-pagodj="${r.fila}" aria-live="polite"></span></div>`)
-        : '';
+      const editar = p.pago && r ? editorPagoDj(p, r) : '';
       // La vista previa solo se activa si la fórmula replicada da lo mismo que la hoja.
       const previa = r && typeof r.importe?.valor === 'number' && entregarCon(r, r.pagoDj) !== null
         && Math.abs(entregarCon(r, r.pagoDj) - r.importe.valor) < 0.01;
@@ -2605,11 +2662,7 @@ function abrirPendiente(p) {
         const horas = typeof r.horas === 'number' ? r.horas : Number(String(r.horas ?? '').replace(',', '.'));
         const duracion = Number.isFinite(horas) && horas > 0 ? ` · <span class="det-duracion">${esc(String(horas))} ${horas === 1 ? 'hora' : 'horas'}</span>` : '';
         const enviar = ` · Enviar (estimado) <b class="enviar-valor" data-enviar-fila="${r.fila}">${typeof r.entregar === 'number' ? esc(dinero(r.entregar)) : '—'}</b>`;
-        const editar = p.pago
-          ? (esPrivado() ? '<div class="pago-dj nota">Muestra los importes (ojo) para editar el pago al DJ.</div>'
-            : `<div class="pago-dj"><label>Pago al DJ <span class="campo-dinero">$<input type="number" inputmode="decimal" min="0" step="1" value="${typeof r.pagoDj === 'number' ? r.pagoDj : ''}" placeholder="Sin registro" data-fila-pagodj="${r.fila}" data-pendiente-pago="${esc(p.id)}"></span></label>
-              <button class="boton boton-chico" data-accion="guardar-pagodj" data-pendiente-pago="${esc(p.id)}" data-fila="${r.fila}">Guardar</button><span class="pagodj-estado" data-estado-pagodj="${r.fila}" aria-live="polite"></span></div>`)
-          : '';
+        const editar = p.pago ? editorPagoDj(p, r) : '';
         return `<li><b>Hoy</b>, ${esc(fechaLarga(r.idx))}${duracion}${enviar}${r.url ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">fila ${r.fila} ↗</a>` : ''}${editar}</li>`;
       }).join('')}</ul></section>`;
   }

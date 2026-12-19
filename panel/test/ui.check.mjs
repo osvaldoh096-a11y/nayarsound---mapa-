@@ -789,6 +789,53 @@ try {
     await contexto.close();
   }
 
+  // ---------------------------------------------------------------- pago automático LEE (50%)
+  if (!rutaSnapshot) {
+    // Un evento deudor de DJ ALFA pasa a ser de LEE y se le quita el pago: al actualizar, el
+    // panel lo registra solo en PAGOS DJ con el 50% del TOTAL EVENTO y deja «Cambiar monto».
+    const copia = JSON.parse(JSON.stringify(datos));
+    const claves = Object.keys(ARCHIVOS.nayarsound.rangos);
+    const ventasV = copia.nayarsound.valores[claves.indexOf('ventas')];
+    const pagosV = copia.nayarsound.valores[claves.indexOf('pagosDj')];
+    const filaLee = ventasV.find((f) => f[3] === 'DJ ALFA' && f[18] === 'DEUDOR');
+    const llaveLee = String(filaLee[22] ?? '').trim();
+    filaLee[3] = 'LEE'; filaLee[11] = '';
+    for (const f of pagosV) if (String(f?.[0] ?? '').trim() === llaveLee) { f[1] = ''; }
+    const esperado = Math.round(Number(filaLee[8]) * 0.5);
+    const contexto = await navegador.newContext({ viewport: { width: 1280, height: 900 } });
+    const lecturas = await simularGoogle(contexto, copia);
+    const pagina = await contexto.newPage();
+    await pagina.clock.setFixedTime(relojFijo);
+    await entrar(pagina);
+    for (let i = 0; i < 50 && !lecturas.some((l) => l.metodo === 'PUT' && enPagosDj(l)); i++) await pagina.waitForTimeout(100);
+    const escA = lecturas.filter((l) => l.metodo === 'PUT' && enPagosDj(l));
+    revisar(llaveLee && escA.length === 1 && Number(pagoEscrito(escA[0])) === esperado,
+      `LEE: al actualizar registra solo su pago automático (50% = ${esperado}) en PAGOS DJ (${escA.map((e) => `${e.celda}=${JSON.stringify(e.valores)}`).join(', ')})`);
+    await pagina.goto(`${url}/panel/#/nayarsound`);
+    await pagina.waitForSelector('.dia');
+    await pagina.locator('#deuda-desplegable summary').click();
+    await pagina.locator('.tabla tbody tr[data-pendiente]').filter({ hasText: 'LEE' }).first().click();
+    await pagina.waitForSelector('#detalle[open]');
+    const auto = pagina.locator('#detalle .pago-auto').first();
+    revisar(await auto.isVisible().catch(() => false) && /50% automático/.test(await auto.innerText().catch(() => '')),
+      `LEE: el detalle muestra el pago fijo «50% automático» (${await auto.innerText().catch(() => 'sin pago-auto')})`);
+    revisar(!(await pagina.locator('#detalle [data-editor-pagodj] input').first().isVisible().catch(() => true)), 'LEE: el campo para cambiar el monto empieza oculto');
+    await pagina.locator('#detalle [data-accion="cambiar-pagodj"]').first().click();
+    const campoLee = pagina.locator('#detalle [data-editor-pagodj] input').first();
+    revisar(await campoLee.isVisible().catch(() => false) && Number(await campoLee.inputValue()) === esperado, 'LEE: «Cambiar monto» abre el campo con el pago actual');
+    const antesC = lecturas.length;
+    await campoLee.fill(String(esperado - 40));
+    await pagina.locator('#detalle [data-editor-pagodj] [data-accion="guardar-pagodj"]').first().click();
+    for (let i = 0; i < 50 && !lecturas.slice(antesC).some((l) => l.metodo === 'PUT'); i++) await pagina.waitForTimeout(100);
+    const escC = lecturas.slice(antesC).filter((l) => l.metodo === 'PUT');
+    revisar(escC.length === 1 && enPagosDj(escC[0]) && Number(pagoEscrito(escC[0])) === esperado - 40, 'LEE: el monto cambiado a mano se guarda en PAGOS DJ');
+    const antesR = lecturas.length;
+    await pagina.locator('[data-accion="actualizar"]').first().click().catch(() => {});
+    await pagina.waitForTimeout(800);
+    revisar(!lecturas.slice(antesR).some((l) => l.metodo === 'PUT'), 'LEE: un pago cambiado a mano no se vuelve a pisar con el 50%');
+    await contexto.close();
+  }
+
   // ---------------------------------------------------------------- tareas
   for (const movil of [false, true]) {
     const { pagina, errores, lecturas, contexto } = await nuevaPagina(movil ? { ancho: 390, alto: 844, movil: true } : {});

@@ -605,3 +605,33 @@ test('Evento con FACTURA = SI: el DJ cobra el IVA (16% del total) y lo envía; n
   const socio = { ...r, sonido: 'JORGE', pagoDj: 600 };
   assert.equal(entregarCon(socio, 600), 2500 - 100 - 600 - (2500 - 600) / 2 + 400);
 });
+
+test('Pago automático del DJ LEE: 50% del TOTAL EVENTO, solo en eventos de hoy o pasados sin pago', async () => {
+  const { pagoDjAutomatico, pagosDjAutomaticos } = await import('../js/modelo.js');
+  const hoy = idxDesdeYMD(2026, 12, 19);
+  assert.deepEqual(pagoDjAutomatico({ dj: ' LEE ', total: 3480 }), { valor: 1740, porcentaje: 50 });
+  assert.deepEqual(pagoDjAutomatico({ dj: 'LEE', total: 3499 }), { valor: 1750, porcentaje: 50 });
+  assert.equal(pagoDjAutomatico({ dj: 'MOCTEZUMA', total: 3000 }), null); // otros DJs: a mano
+  assert.equal(pagoDjAutomatico({ dj: 'LEE', total: 0 }), null); // sin total no se inventa
+  assert.equal(pagoDjAutomatico({ dj: 'LEE', total: '' }), null);
+  const ev = (llave, idx, extra = {}) => ({ llave, idx, dj: ' LEE ', total: 3000, pagoDj: '', pagado: 'DEUDOR', ...extra });
+  const ventas = [
+    ev('18DIC26-2413', hoy - 1),                       // sin fila en PAGOS DJ → sí
+    ev('19DIC26-0001', hoy),                           // hoy, fila con B vacío → sí
+    ev('20DIC26-0002', hoy + 1),                       // futuro → no
+    ev('16DIC26-1266', hoy - 3, { pagoDj: 1500 }),     // ya tiene pago → no
+    ev('15DIC26-0773', hoy - 4, { pagado: 'PAGADO' }), // ya pagado → no
+    ev('14DIC26-0003', hoy - 5),                       // llave repetida en PAGOS DJ → no
+    ev('', hoy - 2),                                   // sin llave → no
+    ev('01SEP26-0004', hoy - 100),                     // más de 60 días → no
+    { ...ev('17DIC26-0005', hoy - 2), dj: 'GAMMA' },   // otro DJ → no
+  ];
+  const pagos = [
+    { llave: '19DIC26-0001', pagoDj: '', pagado: 'NO' },
+    { llave: '14DIC26-0003', pagoDj: '', pagado: 'NO' }, { llave: '14DIC26-0003', pagoDj: '', pagado: 'NO' },
+  ];
+  const lista = pagosDjAutomaticos(ventas, pagos, hoy);
+  assert.deepEqual(lista.map((a) => [a.llave, a.valor]), [['18DIC26-2413', 1500], ['19DIC26-0001', 1500]]);
+  // Fila con PAGADO = SI pero sin monto: no se toca.
+  assert.equal(pagosDjAutomaticos([ev('19DIC26-0001', hoy)], [{ llave: '19DIC26-0001', pagoDj: '', pagado: 'SI' }], hoy).length, 0);
+});

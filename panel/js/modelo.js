@@ -7,17 +7,17 @@
 
 import {
   normalizar, idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, inferirFecha, etiquetaMes, leerEtiquetaMes, horaDesdeFraccion, fechaLarga,
-} from './fechas.js?v=202612152337';
-import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612152337';
+} from './fechas.js?v=202612190613';
+import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612190613';
 import {
   textoBajoEncabezado, tablaPorEncabezados, buscarFilaEncabezado, inicioRango, urlHoja,
   numeroCelda, letraColumna,
-} from './sheets.js?v=202612152337';
-import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612152337';
-import { leerDashboardPrestamos } from './dashprestamos.js?v=202612152337';
-import { modeloST } from './st.js?v=202612152337';
-import { modeloOperacion } from './nsops.js?v=202612152337';
-import { dinero } from './formato.js?v=202612152337';
+} from './sheets.js?v=202612190613';
+import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612190613';
+import { leerDashboardPrestamos } from './dashprestamos.js?v=202612190613';
+import { modeloST } from './st.js?v=202612190613';
+import { modeloOperacion } from './nsops.js?v=202612190613';
+import { dinero } from './formato.js?v=202612190613';
 
 export const URGENCIAS = ['vencido', 'hoy', 'proximo', 'sin-fecha', 'aviso'];
 const RANGO_URGENCIA = Object.fromEntries(URGENCIAS.map((u, i) => [u, i]));
@@ -367,6 +367,39 @@ export function ivaDelEvento(r) {
   return Math.round(r.total * TASA_IVA * 100) / 100;
 }
 
+/**
+ * DJs con pago automático: porcentaje del TOTAL EVENTO (sin IVA ni gasolina) que se
+ * registra solo en PAGOS DJ cuando el evento llega (hoy o ya pasó) y no tiene pago.
+ * LEE: siempre 50% (pedido de Osvaldo, 19-dic-2026). El monto se puede cambiar a mano.
+ */
+export const PAGO_DJ_AUTOMATICO = { LEE: 0.5 };
+export function pagoDjAutomatico(r) {
+  const pct = PAGO_DJ_AUTOMATICO[normalizar(r?.dj)];
+  if (!pct || typeof r.total !== 'number' || !(r.total > 0)) return null;
+  return { valor: Math.round(r.total * pct), porcentaje: Math.round(pct * 100) };
+}
+
+/**
+ * Eventos de DJs con pago automático que aún no tienen pago en PAGOS DJ: de los últimos
+ * 60 días hasta hoy, con llave, sin ESTADO PAGADO en la hoja, sin PAGO DJ y sin PAGADO = SI.
+ * Las llaves repetidas en PAGOS DJ no se tocan.
+ */
+export function pagosDjAutomaticos(ventasRegistros, pagosRegistros, hoyIdx) {
+  const filasPorLlave = new Map();
+  for (const x of pagosRegistros ?? []) filasPorLlave.set(x.llave, [...(filasPorLlave.get(x.llave) ?? []), x]);
+  const salida = [];
+  for (const r of ventasRegistros ?? []) {
+    const auto = pagoDjAutomatico(r);
+    if (!auto || !r.llave || r.idx === null || r.idx === undefined || r.idx > hoyIdx || r.idx < hoyIdx - 60) continue;
+    if (typeof r.pagoDj === 'number' || normalizar(r.pagado) === 'PAGADO') continue;
+    const filas = filasPorLlave.get(r.llave) ?? [];
+    if (filas.length > 1) continue;
+    if (filas.length === 1 && (typeof filas[0].pagoDj === 'number' || !vacio(filas[0].pagoDj) || filas[0].pagado === 'SI')) continue;
+    salida.push({ llave: r.llave, idx: r.idx, dj: String(r.dj ?? '').trim(), total: r.total, ...auto });
+  }
+  return salida;
+}
+
 export function entregarCon(r, pagoDj) {
   if (normalizar(r.realizado) !== 'SI') return null;
   return entregarSinIva(r, pagoDj) + ivaDelEvento(r);
@@ -592,6 +625,7 @@ export function modeloNayarsound({ nayarsound, agenda }, hoyIdx, minuto = null) 
   const destinoPago = salida.pagosDj.disponible && ventas?.columnas?.llave && !nayarsound.demo
     ? { archivo: nayarsound.id, pestana: 'PAGOS DJ', columnas: ventas.columnas } : null;
   salida.pagosDj.destino = destinoPago;
+  salida.pagosDj.automaticos = salida.pagosDj.disponible ? pagosDjAutomaticos(ventas?.registros, salida.pagosDj.registros, hoyIdx) : [];
   // Eventos por cobrar sin DJ en AGENDA Y VENTAS: ya pasaron (o están marcados
   // REALIZADO) y el DJ está vacío o «BUSCAR», así que no hay a quién cobrarle.
   // Los próximos no entran: solo lo que ya deberías estar cobrando.
