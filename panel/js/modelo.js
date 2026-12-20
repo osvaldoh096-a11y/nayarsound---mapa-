@@ -7,17 +7,17 @@
 
 import {
   normalizar, idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, inferirFecha, etiquetaMes, leerEtiquetaMes, horaDesdeFraccion, fechaLarga,
-} from './fechas.js?v=202612201835';
-import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612201835';
+} from './fechas.js?v=202612201841';
+import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612201841';
 import {
   textoBajoEncabezado, tablaPorEncabezados, buscarFilaEncabezado, inicioRango, urlHoja,
   numeroCelda, letraColumna,
-} from './sheets.js?v=202612201835';
-import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612201835';
-import { leerDashboardPrestamos } from './dashprestamos.js?v=202612201835';
-import { modeloST } from './st.js?v=202612201835';
-import { modeloOperacion } from './nsops.js?v=202612201835';
-import { dinero } from './formato.js?v=202612201835';
+} from './sheets.js?v=202612201841';
+import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612201841';
+import { leerDashboardPrestamos } from './dashprestamos.js?v=202612201841';
+import { modeloST } from './st.js?v=202612201841';
+import { modeloOperacion } from './nsops.js?v=202612201841';
+import { dinero } from './formato.js?v=202612201841';
 
 export const URGENCIAS = ['vencido', 'hoy', 'proximo', 'sin-fecha', 'aviso'];
 const RANGO_URGENCIA = Object.fromEntries(URGENCIAS.map((u, i) => [u, i]));
@@ -370,20 +370,22 @@ export function ivaDelEvento(r) {
 /**
  * DJs con pago automático, registrado solo en PAGOS DJ cuando el evento llega (hoy o ya
  * pasó) y no tiene pago. El monto se puede cambiar a mano.
- *   LEE: siempre 50% del TOTAL EVENTO (sin IVA ni gasolina) — 19-dic-2026.
- *   RAY: si el TOTAL EVENTO es menor de $3,000, 50% del total MÁS la gasolina; de $3,000
+ * La base es SIEMPRE lo que cobra el DJ: TOTAL EVENTO + GASOLINA (sin IVA, que es del SAT).
+ * El resumen de AMAL les muestra «Total evento» = total + gasolina sin desglose — 20-dic-2026.
+ *   LEE: siempre 50% de (total + gasolina) — 19-dic-2026.
+ *   RAY: si (total + gasolina) es menor de $3,000, 50% de (total + gasolina); de $3,000
  *        en adelante, a mano — 20-dic-2026 (18-dic: 2,500 + 200 = 2,700 → 1,350).
  */
 export const PAGO_DJ_AUTOMATICO = {
-  LEE: { porcentaje: 0.5, conGas: false },
-  RAY: { porcentaje: 0.5, conGas: true, menorQue: 3000 },
+  LEE: { porcentaje: 0.5 },
+  RAY: { porcentaje: 0.5, menorQue: 3000 },
 };
 export function pagoDjAutomatico(r) {
   const regla = PAGO_DJ_AUTOMATICO[normalizar(r?.dj)];
   if (!regla || typeof r.total !== 'number' || !(r.total > 0)) return null;
-  if (regla.menorQue && !(r.total < regla.menorQue)) return null;
-  const base = r.total + (regla.conGas ? num(r.gas) : 0);
-  const texto = `${Math.round(regla.porcentaje * 100)}%${regla.conGas ? ' de total + gasolina' : ''}`;
+  const base = r.total + num(r.gas);
+  if (regla.menorQue && !(base < regla.menorQue)) return null;
+  const texto = `${Math.round(regla.porcentaje * 100)}% de total + gasolina`;
   return { valor: Math.round(base * regla.porcentaje), porcentaje: Math.round(regla.porcentaje * 100), texto };
 }
 

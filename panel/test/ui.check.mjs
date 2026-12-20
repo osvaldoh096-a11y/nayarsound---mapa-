@@ -801,7 +801,7 @@ try {
     const llaveLee = String(filaLee[22] ?? '').trim();
     filaLee[3] = 'LEE'; filaLee[11] = '';
     for (const f of pagosV) if (String(f?.[0] ?? '').trim() === llaveLee) { f[1] = ''; }
-    const esperado = Math.round(Number(filaLee[8]) * 0.5);
+    const esperado = Math.round((Number(filaLee[8]) + (Number(filaLee[10]) || 0)) * 0.5);
     const contexto = await navegador.newContext({ viewport: { width: 1280, height: 900 } });
     const lecturas = await simularGoogle(contexto, copia);
     const pagina = await contexto.newPage();
@@ -817,8 +817,8 @@ try {
     await pagina.locator('.tabla tbody tr[data-pendiente]').filter({ hasText: 'LEE' }).first().click();
     await pagina.waitForSelector('#detalle[open]');
     const auto = pagina.locator('#detalle .pago-auto').first();
-    revisar(await auto.isVisible().catch(() => false) && /50% automático/.test(await auto.innerText().catch(() => '')),
-      `LEE: el detalle muestra el pago fijo «50% automático» (${await auto.innerText().catch(() => 'sin pago-auto')})`);
+    revisar(await auto.isVisible().catch(() => false) && /50% de total \+ gasolina automático/.test(await auto.innerText().catch(() => '')),
+      `LEE: el detalle muestra el pago fijo «50% de total + gasolina automático» (${await auto.innerText().catch(() => 'sin pago-auto')})`);
     revisar(!(await pagina.locator('#detalle [data-editor-pagodj] input').first().isVisible().catch(() => true)), 'LEE: el campo para cambiar el monto empieza oculto');
     await pagina.locator('#detalle [data-accion="cambiar-pagodj"]').first().click();
     const campoLee = pagina.locator('#detalle [data-editor-pagodj] input').first();

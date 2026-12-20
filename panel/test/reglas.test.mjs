@@ -609,7 +609,9 @@ test('Evento con FACTURA = SI: el DJ cobra el IVA (16% del total) y lo envía; n
 test('Pago automático del DJ LEE: 50% del TOTAL EVENTO, solo en eventos de hoy o pasados sin pago', async () => {
   const { pagoDjAutomatico, pagosDjAutomaticos } = await import('../js/modelo.js');
   const hoy = idxDesdeYMD(2026, 12, 19);
-  assert.deepEqual(pagoDjAutomatico({ dj: ' LEE ', total: 3480, gas: 200 }), { valor: 1740, porcentaje: 50, texto: '50%' }); // LEE: sin gasolina
+  assert.deepEqual(pagoDjAutomatico({ dj: ' LEE ', total: 3480, gas: 200 }), { valor: 1840, porcentaje: 50, texto: '50% de total + gasolina' }); // base = total + gasolina
+  assert.equal(pagoDjAutomatico({ dj: 'LEE', total: 3480, gas: '' }).valor, 1740); // sin gasolina capturada
+  assert.equal(pagoDjAutomatico({ dj: 'LEE', total: 3000, factura: 'SI', gas: 0 }).valor, 1500); // el IVA no entra
   assert.equal(pagoDjAutomatico({ dj: 'LEE', total: 3499 }).valor, 1750);
   assert.equal(pagoDjAutomatico({ dj: 'MOCTEZUMA', total: 3000 }), null); // otros DJs: a mano
   assert.equal(pagoDjAutomatico({ dj: 'LEE', total: 0 }), null); // sin total no se inventa
@@ -641,7 +643,8 @@ test('Pago automático del DJ RAY: menos de $3,000 → 50% de total + gasolina; 
   // 18-dic (op. 868): total 2,500 + gasolina 200 = 2,700 → Ray 1,350.
   assert.deepEqual(pagoDjAutomatico({ dj: 'RAY', total: 2500, gas: 200 }), { valor: 1350, porcentaje: 50, texto: '50% de total + gasolina' });
   assert.equal(pagoDjAutomatico({ dj: ' RAY ', total: 2500, gas: '' }).valor, 1250);
-  assert.equal(pagoDjAutomatico({ dj: 'RAY', total: 3000, gas: 200 }), null);
+  assert.equal(pagoDjAutomatico({ dj: 'RAY', total: 2800, gas: 200 }), null); // 2,800 + 200 = 3,000: a mano
+  assert.equal(pagoDjAutomatico({ dj: 'RAY', total: 2700, gas: 200 }).valor, 1450); // 2,900 < 3,000
   assert.equal(pagoDjAutomatico({ dj: 'RAY', total: 3500, gas: 0 }), null);
 });
 
