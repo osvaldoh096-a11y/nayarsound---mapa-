@@ -7,17 +7,17 @@
 
 import {
   normalizar, idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, inferirFecha, etiquetaMes, leerEtiquetaMes, horaDesdeFraccion, fechaLarga,
-} from './fechas.js?v=202612190613';
-import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612190613';
+} from './fechas.js?v=202612201835';
+import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612201835';
 import {
   textoBajoEncabezado, tablaPorEncabezados, buscarFilaEncabezado, inicioRango, urlHoja,
   numeroCelda, letraColumna,
-} from './sheets.js?v=202612190613';
-import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612190613';
-import { leerDashboardPrestamos } from './dashprestamos.js?v=202612190613';
-import { modeloST } from './st.js?v=202612190613';
-import { modeloOperacion } from './nsops.js?v=202612190613';
-import { dinero } from './formato.js?v=202612190613';
+} from './sheets.js?v=202612201835';
+import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612201835';
+import { leerDashboardPrestamos } from './dashprestamos.js?v=202612201835';
+import { modeloST } from './st.js?v=202612201835';
+import { modeloOperacion } from './nsops.js?v=202612201835';
+import { dinero } from './formato.js?v=202612201835';
 
 export const URGENCIAS = ['vencido', 'hoy', 'proximo', 'sin-fecha', 'aviso'];
 const RANGO_URGENCIA = Object.fromEntries(URGENCIAS.map((u, i) => [u, i]));
@@ -71,7 +71,7 @@ function filasAgenda(fuente) {
   if (encabezado < 0) return { eventos: null, controles: [], encabezado, error: 'No encontré los encabezados de AGENDA.' };
   const { registros, faltan } = tablaPorEncabezados(filas, encabezado, {
     ciudad: 'CIUDAD', dj: 'DJ', fecha: 'FECHA', tipo: 'TIPO EVENTO', inicio: 'INICIO DEL EVENTO',
-    horas: 'TOT.HORAS', total: 'TOTAL EVENTO', gas: 'GAS A COBRAR', realizado: 'REALIZADO', op: 'OP',
+    horas: 'TOT.HORAS', total: 'TOTAL EVENTO', gas: 'GAS A COBRAR|GASOLINA', realizado: 'REALIZADO', op: 'OP',
   }, inicio);
   const eventos = registros
     .map((r) => ({ ...r, fila: filaPorOp(r, 12), idx: idxDesdeSerial(r.fecha), realizado: normalizar(r.realizado) }))
@@ -319,7 +319,7 @@ function tablaVentas(fuente) {
   if (encabezado < 0) return null;
   const { registros, indices } = tablaPorEncabezados(filas, encabezado, {
     dj: ['DJ', 1], fecha: 'FECHA', ciudad: 'CIUDAD', entregar: 'ENTREGAR A OSVALDO',
-    total: 'TOTAL EVENTO', anticipo: 'ANTICIPO', gas: 'GAS A COBRAR', horas: 'TOT.HORAS', dia: 'DIA',
+    total: 'TOTAL EVENTO', anticipo: 'ANTICIPO', gas: 'GAS A COBRAR|GASOLINA', horas: 'TOT.HORAS', dia: 'DIA',
     pagado: colPagado, pago: 'PAGO', pagoDj: ['DJ', 2], realizado: 'REALIZADO', op: 'OP', sonido: 'SONIDO DE',
     tipo: 'TIPO EVENTO', ganancia: 'GANANCIA', ganancia2: 'GANANCIA 2', cliente: 'CLIENTE',
     llave: 'LLAVE', fechaAnticipo: 'FECHA ANTICIPO', factura: 'FACTURA',
@@ -368,15 +368,23 @@ export function ivaDelEvento(r) {
 }
 
 /**
- * DJs con pago automático: porcentaje del TOTAL EVENTO (sin IVA ni gasolina) que se
- * registra solo en PAGOS DJ cuando el evento llega (hoy o ya pasó) y no tiene pago.
- * LEE: siempre 50% (pedido de Osvaldo, 19-dic-2026). El monto se puede cambiar a mano.
+ * DJs con pago automático, registrado solo en PAGOS DJ cuando el evento llega (hoy o ya
+ * pasó) y no tiene pago. El monto se puede cambiar a mano.
+ *   LEE: siempre 50% del TOTAL EVENTO (sin IVA ni gasolina) — 19-dic-2026.
+ *   RAY: si el TOTAL EVENTO es menor de $3,000, 50% del total MÁS la gasolina; de $3,000
+ *        en adelante, a mano — 20-dic-2026 (18-dic: 2,500 + 200 = 2,700 → 1,350).
  */
-export const PAGO_DJ_AUTOMATICO = { LEE: 0.5 };
+export const PAGO_DJ_AUTOMATICO = {
+  LEE: { porcentaje: 0.5, conGas: false },
+  RAY: { porcentaje: 0.5, conGas: true, menorQue: 3000 },
+};
 export function pagoDjAutomatico(r) {
-  const pct = PAGO_DJ_AUTOMATICO[normalizar(r?.dj)];
-  if (!pct || typeof r.total !== 'number' || !(r.total > 0)) return null;
-  return { valor: Math.round(r.total * pct), porcentaje: Math.round(pct * 100) };
+  const regla = PAGO_DJ_AUTOMATICO[normalizar(r?.dj)];
+  if (!regla || typeof r.total !== 'number' || !(r.total > 0)) return null;
+  if (regla.menorQue && !(r.total < regla.menorQue)) return null;
+  const base = r.total + (regla.conGas ? num(r.gas) : 0);
+  const texto = `${Math.round(regla.porcentaje * 100)}%${regla.conGas ? ' de total + gasolina' : ''}`;
+  return { valor: Math.round(base * regla.porcentaje), porcentaje: Math.round(regla.porcentaje * 100), texto };
 }
 
 /**

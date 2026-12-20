@@ -2,7 +2,7 @@
 // rangos A1, enlaces a celdas, celdas vacías o con error y búsqueda por
 // encabezado.
 
-import { normalizar } from './fechas.js?v=202612190613';
+import { normalizar } from './fechas.js?v=202612201835';
 
 // ---------- utilidades sobre la cuadrícula leída ----------
 
@@ -81,14 +81,15 @@ export function tablaPorEncabezados(filas, filaEncabezado, columnas, inicio) {
   const indices = {};
   const faltan = [];
   for (const [clave, def] of Object.entries(columnas)) {
+    // «A|B»: nombres alternativos de la misma columna (p. ej. GAS A COBRAR, hoy GASOLINA).
     const [nombre, ocurrencia = 1] = Array.isArray(def) ? def : [def];
-    const objetivo = normalizar(nombre);
+    const objetivos = String(nombre).split('|').map(normalizar);
     let vistos = 0;
     let indice = -1;
     for (let i = 0; i < encabezados.length; i++) {
-      if (encabezados[i] === objetivo && ++vistos === ocurrencia) { indice = i; break; }
+      if (objetivos.includes(encabezados[i]) && ++vistos === ocurrencia) { indice = i; break; }
     }
-    if (indice < 0) faltan.push(nombre);
+    if (indice < 0) faltan.push(String(nombre).split('|')[0]);
     indices[clave] = indice;
   }
   const registros = [];

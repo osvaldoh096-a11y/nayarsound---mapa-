@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612190613';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612190613';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612190613';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612190613';
-import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico } from './modelo.js?v=202612190613';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612201835';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612201835';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612201835';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612201835';
+import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico } from './modelo.js?v=202612201835';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612190613';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612190613';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612190613';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612190613';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612190613';
-import { fuentesDemo } from './demo.js?v=202612190613';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612190613';
-import { agendaDinero } from './agenda.js?v=202612190613';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612190613';
-import { leerCashflow } from './dashprestamos.js?v=202612190613';
-import { icono } from './iconos.js?v=202612190613';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612190613';
+} from './fechas.js?v=202612201835';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612201835';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612201835';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612201835';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612201835';
+import { fuentesDemo } from './demo.js?v=202612201835';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612201835';
+import { agendaDinero } from './agenda.js?v=202612201835';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612201835';
+import { leerCashflow } from './dashprestamos.js?v=202612201835';
+import { icono } from './iconos.js?v=202612201835';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612201835';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -214,7 +214,7 @@ async function registrarPagosAutomaticos(token) {
     E.autoIntentados.add(a.llave);
     try {
       const fila = await guardarCobroDj(token, pd.destino, a.dj, { llave: a.llave, idx: a.idx }, { pagoDj: a.valor, soloSiVacio: true });
-      if (fila !== null) hechos.push(`${a.dj} ${fechaCorta(a.idx)} ${dinero(a.valor, 0)} (${a.porcentaje}%)`);
+      if (fila !== null) hechos.push(`${a.dj} ${fechaCorta(a.idx)} ${dinero(a.valor, 0)} (${a.texto})`);
     } catch (error) { errores.push(`${a.dj} ${fechaCorta(a.idx)}: ${error.message}`); }
   }
   const partes = [];
@@ -456,7 +456,7 @@ function editorPagoDj(p, r) {
             <button class="boton boton-chico" data-accion="guardar-pagodj" data-pendiente-pago="${esc(p.id)}" data-fila="${r.fila}">Guardar</button><span class="pagodj-estado" data-estado-pagodj="${r.fila}" aria-live="polite"></span></div>`;
   const auto = pagoDjAutomatico(r);
   if (!auto || typeof r.pagoDj !== 'number') return campo(false);
-  const nota = r.pagoDj === auto.valor ? `${auto.porcentaje}% automático` : `cambiado a mano · ${auto.porcentaje}% = ${dinero(auto.valor, 0)}`;
+  const nota = r.pagoDj === auto.valor ? `${auto.texto} automático` : `cambiado a mano · ${auto.texto} = ${dinero(auto.valor, 0)}`;
   return `<div class="pago-dj pago-auto">Pago al DJ <b>${esc(dinero(r.pagoDj, 0))}</b> <small>(${esc(nota)})</small>
             <button class="boton-texto" data-accion="cambiar-pagodj" data-fila="${r.fila}">Cambiar monto</button></div>${campo(true)}`;
 }

@@ -609,8 +609,8 @@ test('Evento con FACTURA = SI: el DJ cobra el IVA (16% del total) y lo envía; n
 test('Pago automático del DJ LEE: 50% del TOTAL EVENTO, solo en eventos de hoy o pasados sin pago', async () => {
   const { pagoDjAutomatico, pagosDjAutomaticos } = await import('../js/modelo.js');
   const hoy = idxDesdeYMD(2026, 12, 19);
-  assert.deepEqual(pagoDjAutomatico({ dj: ' LEE ', total: 3480 }), { valor: 1740, porcentaje: 50 });
-  assert.deepEqual(pagoDjAutomatico({ dj: 'LEE', total: 3499 }), { valor: 1750, porcentaje: 50 });
+  assert.deepEqual(pagoDjAutomatico({ dj: ' LEE ', total: 3480, gas: 200 }), { valor: 1740, porcentaje: 50, texto: '50%' }); // LEE: sin gasolina
+  assert.equal(pagoDjAutomatico({ dj: 'LEE', total: 3499 }).valor, 1750);
   assert.equal(pagoDjAutomatico({ dj: 'MOCTEZUMA', total: 3000 }), null); // otros DJs: a mano
   assert.equal(pagoDjAutomatico({ dj: 'LEE', total: 0 }), null); // sin total no se inventa
   assert.equal(pagoDjAutomatico({ dj: 'LEE', total: '' }), null);
@@ -634,4 +634,23 @@ test('Pago automático del DJ LEE: 50% del TOTAL EVENTO, solo en eventos de hoy 
   assert.deepEqual(lista.map((a) => [a.llave, a.valor]), [['18DIC26-2413', 1500], ['19DIC26-0001', 1500]]);
   // Fila con PAGADO = SI pero sin monto: no se toca.
   assert.equal(pagosDjAutomaticos([ev('19DIC26-0001', hoy)], [{ llave: '19DIC26-0001', pagoDj: '', pagado: 'SI' }], hoy).length, 0);
+});
+
+test('Pago automático del DJ RAY: menos de $3,000 → 50% de total + gasolina; desde $3,000, a mano', async () => {
+  const { pagoDjAutomatico } = await import('../js/modelo.js');
+  // 18-dic (op. 868): total 2,500 + gasolina 200 = 2,700 → Ray 1,350.
+  assert.deepEqual(pagoDjAutomatico({ dj: 'RAY', total: 2500, gas: 200 }), { valor: 1350, porcentaje: 50, texto: '50% de total + gasolina' });
+  assert.equal(pagoDjAutomatico({ dj: ' RAY ', total: 2500, gas: '' }).valor, 1250);
+  assert.equal(pagoDjAutomatico({ dj: 'RAY', total: 3000, gas: 200 }), null);
+  assert.equal(pagoDjAutomatico({ dj: 'RAY', total: 3500, gas: 0 }), null);
+});
+
+test('La gasolina se lee aunque la columna se llame GASOLINA (antes GAS A COBRAR)', () => {
+  const filas = [['OP', 'TOTAL EVENTO', 'GASOLINA'], [1, 2500, 200]];
+  const { registros, faltan } = tablaPorEncabezados(filas, 0, { op: 'OP', total: 'TOTAL EVENTO', gas: 'GAS A COBRAR|GASOLINA' }, { fila: 1, col: 1 });
+  assert.equal(registros[0].gas, 200);
+  assert.deepEqual(faltan, []);
+  const viejo = tablaPorEncabezados([['GAS A COBRAR'], [150]], 0, { gas: 'GAS A COBRAR|GASOLINA' }, { fila: 1, col: 1 });
+  assert.equal(viejo.registros[0].gas, 150);
+  assert.deepEqual(tablaPorEncabezados([['X'], [1]], 0, { gas: 'GAS A COBRAR|GASOLINA' }, { fila: 1, col: 1 }).faltan, ['GAS A COBRAR']);
 });
