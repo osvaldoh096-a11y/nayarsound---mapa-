@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612201841';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612201841';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612201841';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612201841';
-import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico } from './modelo.js?v=202612201841';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612211813';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612211813';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612211813';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612211813';
+import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico } from './modelo.js?v=202612211813';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612201841';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612201841';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612201841';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612201841';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612201841';
-import { fuentesDemo } from './demo.js?v=202612201841';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612201841';
-import { agendaDinero } from './agenda.js?v=202612201841';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612201841';
-import { leerCashflow } from './dashprestamos.js?v=202612201841';
-import { icono } from './iconos.js?v=202612201841';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612201841';
+} from './fechas.js?v=202612211813';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612211813';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612211813';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612211813';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612211813';
+import { fuentesDemo } from './demo.js?v=202612211813';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612211813';
+import { agendaDinero } from './agenda.js?v=202612211813';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612211813';
+import { leerCashflow } from './dashprestamos.js?v=202612211813';
+import { icono } from './iconos.js?v=202612211813';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612211813';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -1379,7 +1379,7 @@ function tarjetaEntregaSemanal(es) {
   };
   return `<article class="tarjeta ns-entrega">
     <header class="pf-cab"><h2>Entregar a Osvaldo</h2><span class="pf-cab-der">Por semana</span></header>
-    ${es.semanas.slice(-4).reverse().map((x) => `<div class="pm-fila"><span>${esc(rango(x))}${x.actual ? ' <small class="texto-tenue">en curso</small>' : ''}${x.sinDj ? ` <small class="texto-rojo">${x.sinDj} sin DJ</small>` : ''}</span><b>${esc(dinero(x.entregar, 0))}</b></div>`).join('')}
+    ${es.semanas.slice(-4).reverse().map((x) => `<div class="pm-fila"><span>${esc(rango(x))}${x.actual ? ' <small class="texto-tenue">en curso</small>' : ''}${x.sinDj ? ` <small class="texto-rojo">${x.sinDj} sin DJ</small>` : ''}</span><span class="ns-entrega-der"><small class="texto-tenue ns-entrega-n">${x.eventos} ${x.eventos === 1 ? 'evento' : 'eventos'}</small><b>${esc(dinero(x.entregar, 0))}</b></span></div>`).join('')}
   </article>`;
 }
 

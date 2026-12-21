@@ -1149,3 +1149,7 @@ summary.int-inicio-cab::-webkit-details-marker { display: none; }
 .int-inicio[open] > summary.int-inicio-cab { margin-bottom: 10px; }
 .det-liquidar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
 .chip-transf { display: inline-block; padding: 1px 8px; border-radius: 6px; background: var(--azul-fondo); color: var(--azul); font-size: 12.5px; font-weight: 600; }
+
+/* NS-03: eventos realizados de la semana junto al monto */
+.ns-entrega-der { display: inline-flex; align-items: baseline; gap: 10px; white-space: nowrap; }
+.ns-entrega-n { font-weight: 400; }
