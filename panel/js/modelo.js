@@ -7,17 +7,17 @@
 
 import {
   normalizar, idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, inferirFecha, etiquetaMes, leerEtiquetaMes, horaDesdeFraccion, fechaLarga,
-} from './fechas.js?v=202612220503';
-import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612220503';
+} from './fechas.js?v=202612220507';
+import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612220507';
 import {
   textoBajoEncabezado, tablaPorEncabezados, buscarFilaEncabezado, inicioRango, urlHoja,
   numeroCelda, letraColumna,
-} from './sheets.js?v=202612220503';
-import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612220503';
-import { leerDashboardPrestamos } from './dashprestamos.js?v=202612220503';
-import { modeloST } from './st.js?v=202612220503';
-import { modeloOperacion } from './nsops.js?v=202612220503';
-import { dinero } from './formato.js?v=202612220503';
+} from './sheets.js?v=202612220507';
+import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612220507';
+import { leerDashboardPrestamos } from './dashprestamos.js?v=202612220507';
+import { modeloST } from './st.js?v=202612220507';
+import { modeloOperacion } from './nsops.js?v=202612220507';
+import { dinero } from './formato.js?v=202612220507';
 
 export const URGENCIAS = ['vencido', 'hoy', 'proximo', 'sin-fecha', 'aviso'];
 const RANGO_URGENCIA = Object.fromEntries(URGENCIAS.map((u, i) => [u, i]));
@@ -1145,7 +1145,13 @@ function importe(v) {
  * ANALISIS BALANCE GENERAL (la misma fuente que suma tu tabla mensual).
  * Gastos y categorías: ANALISIS GASTOS PERSONALES por la columna AUX.
  */
-function finanzasPorAnio(gastos, salida) {
+/** Meses entre los que se divide un año para su promedio mensual: el año en curso hasta el mes actual; uno pasado, 12. */
+export function mesesParaPromedio(y, hoy) {
+  if (!hoy?.y || y < hoy.y) return 12;
+  return y === hoy.y ? hoy.m : null;
+}
+
+function finanzasPorAnio(gastos, salida, hoy) {
   const filas = gastos.rangos.analisis;
   if (!filas?.length) return [];
   const fEnc = filas.findIndex((f) => (f ?? []).some((v) => normalizar(v) === 'MES'));
@@ -1202,6 +1208,8 @@ function finanzasPorAnio(gastos, salida) {
       ganancia: celda(ganancia), gastos: celda(redondear(totalGastos)), sobrante: celda(redondear(ganancia - totalGastos)),
       categorias: [...categorias.values()].sort((x, y) => y.total - x.total),
       registrosGastos: delAnioG.length, mesesConGanancia: a.meses.size, avisos,
+      // Promedio mensual: año en curso ÷ mes actual (dic = 12); años pasados ÷ 12.
+      mesesPromedio: mesesParaPromedio(a.y, hoy),
     };
     // Comprobación con el resumen anual de tu hoja (AÑO / TOTAL GANANCIA / TOTAL GASTOS), si lo trae.
     const r = salida.resumenAnual?.find((x) => x.y === a.y);
@@ -1368,7 +1376,7 @@ export function modeloFinanzas({ gastos }, hoy) {
     avisos.push({ texto: 'No encontré los encabezados CANTIDAD / MOTIVO / AUX en ANALISIS GASTOS PERSONALES; no hay desglose por categoría.', tipo: 'lectura' });
   }
   salida.resumenAnual = resumenAnual(filas);
-  salida.anios = finanzasPorAnio(gastos, salida);
+  salida.anios = finanzasPorAnio(gastos, salida, hoy);
   salida.pagosFijos = salida.gastosRegistros ? pagosFijosPendientes(salida.gastosRegistros, hoy) : [];
   return salida;
 }

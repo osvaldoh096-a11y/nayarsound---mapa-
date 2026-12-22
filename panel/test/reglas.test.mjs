@@ -6,7 +6,7 @@ import { leerAgenda, leerDeuda, leerPrestamos, leerControl, estadoCelda } from '
 import { idxDesdeYMD, hoyCDMX, inferirFecha, ymdDesdeIdx, horaDesdeFraccion, leerEtiquetaMes } from '../js/fechas.js';
 import { leerMontoTexto, dinero } from '../js/formato.js';
 import { numeroCelda, textoBajoEncabezado, tablaPorEncabezados, letraColumna } from '../js/sheets.js';
-import { construirModelo, pagoInversorAnotado, urgenciaEvento, mensajeDeuda, minutosDeHora, numeroWhatsApp, nombreCategoria, inversionesActivas, eventoDelDj, creditosSinInteres, mensajeCobro, proyeccionCobros } from '../js/modelo.js';
+import { mesesParaPromedio, construirModelo, pagoInversorAnotado, urgenciaEvento, mensajeDeuda, minutosDeHora, numeroWhatsApp, nombreCategoria, inversionesActivas, eventoDelDj, creditosSinInteres, mensajeCobro, proyeccionCobros } from '../js/modelo.js';
 import { fuentesDemo } from '../js/demo.js';
 import { agendaDinero, fechasMensuales } from '../js/agenda.js';
 
@@ -692,4 +692,11 @@ test('Pagos fijos: renta (día 3), internet (15) y celular (28) avisan si pasó 
   assert.deepEqual(nombres(pagosFijosPendientes([g('RENTA CASA', 2, { cantidad: 'pendiente' })], dia(5))), ['Renta de la casa']);
   // Sin datos de gastos no se inventa el aviso
   assert.deepEqual(pagosFijosPendientes(null, dia(29)), []);
+});
+
+test('Promedio mensual del año: año en curso ÷ mes actual; año pasado ÷ 12', () => {
+  assert.equal(mesesParaPromedio(2026, { y: 2026, m: 8, d: 1 }), 8);
+  assert.equal(mesesParaPromedio(2026, { y: 2026, m: 12, d: 21 }), 12);
+  assert.equal(mesesParaPromedio(2025, { y: 2026, m: 3, d: 1 }), 12);
+  assert.equal(mesesParaPromedio(2027, { y: 2026, m: 3, d: 1 }), null);
 });

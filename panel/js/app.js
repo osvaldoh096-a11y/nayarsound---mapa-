@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612220503';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612220503';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612220503';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612220503';
-import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico } from './modelo.js?v=202612220503';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612220507';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612220507';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612220507';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612220507';
+import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico } from './modelo.js?v=202612220507';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612220503';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612220503';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612220503';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612220503';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612220503';
-import { fuentesDemo } from './demo.js?v=202612220503';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612220503';
-import { agendaDinero } from './agenda.js?v=202612220503';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612220503';
-import { leerCashflow } from './dashprestamos.js?v=202612220503';
-import { icono } from './iconos.js?v=202612220503';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612220503';
+} from './fechas.js?v=202612220507';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612220507';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612220507';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612220507';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612220507';
+import { fuentesDemo } from './demo.js?v=202612220507';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612220507';
+import { agendaDinero } from './agenda.js?v=202612220507';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612220507';
+import { leerCashflow } from './dashprestamos.js?v=202612220507';
+import { icono } from './iconos.js?v=202612220507';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612220507';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -1036,14 +1036,18 @@ function tilesFinanzas(mes, { conOrigen = true } = {}) {
   }
   const sinGastos = mes.registrosGastos === 0;
   const negativo = typeof mes.sobrante.valor === 'number' && mes.sobrante.valor < 0;
+  const del = mes.esAnio ? 'del año' : 'del mes';
+  // Años: promedio mensual = total ÷ meses transcurridos (año en curso hasta el mes actual).
+  const prom = (celda) => (mes.esAnio && mes.mesesPromedio && typeof celda?.valor === 'number')
+    ? `<div class="tile-promedio">Promedio mensual <b>${esc(dinero(celda.valor / mes.mesesPromedio))}</b> <small>÷ ${mes.mesesPromedio} ${mes.mesesPromedio === 1 ? 'mes' : 'meses'}</small></div>` : '';
   const tile = (clase, ico, etiqueta, celda, sub) => `
   <article class="tarjeta tile ${clase}">
     <div class="tile-cab"><span class="tile-icono">${icono(ico)}</span><h3 class="etq">${etiqueta}</h3></div>
     <div class="cifra">${valorCelda(celda)}</div>
     <div class="sub">${sub}</div>
+    ${prom(celda)}
     ${conOrigen ? enlaceOrigen(celda.origen) : ''}
   </article>`;
-  const del = mes.esAnio ? 'del año' : 'del mes';
   return tile('tile-ganancia', 'ganancia', `Ganancia ${del}`, mes.ganancia, mes.esAnio ? `Suma de tus negocios en ${mes.y} (ANALISIS BALANCE GENERAL)` : 'Suma de tus negocios, según tu hoja')
     + tile('tile-gasto', 'gasto', 'Gastos personales', mes.gastos,
       sinGastos ? `<span class="marca-aviso">Sin gastos registrados ${mes.esAnio ? 'este año' : 'este mes'}</span>` : esc(`${mes.registrosGastos ?? '—'} registros`))

@@ -676,6 +676,12 @@ try {
       const esp = [anio.ganancia, anio.gastos, anio.sobrante].map((c) => dinero(c.valor));
       revisar(JSON.stringify(cifras) === JSON.stringify(esp) && /del año/.test(await pagina.locator('.rejilla-tiles').innerText()),
         `Todo ${anio.y}: ${cifras.join(' · ')} (esperado ${esp.join(' · ')})`);
+      if (anio.mesesPromedio) {
+        const proms = await pagina.locator('.rejilla-tiles .tile-promedio b').allInnerTexts();
+        const espP = [anio.ganancia, anio.gastos, anio.sobrante].map((c) => dinero(c.valor / anio.mesesPromedio));
+        revisar(JSON.stringify(proms) === JSON.stringify(espP) && /÷ \d+ mes/.test(await texto(pagina, '.rejilla-tiles .tile-promedio')),
+          `Todo ${anio.y}: promedio mensual ÷ ${anio.mesesPromedio} meses (${proms.join(' · ')})`);
+      }
     }
     if (capturas) {
       mkdirSync(capturas, { recursive: true });
