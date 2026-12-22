@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612220507';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612220507';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612220507';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612220507';
-import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico } from './modelo.js?v=202612220507';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612220539';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612220539';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612220539';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612220539';
+import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico } from './modelo.js?v=202612220539';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612220507';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612220507';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612220507';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612220507';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612220507';
-import { fuentesDemo } from './demo.js?v=202612220507';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612220507';
-import { agendaDinero } from './agenda.js?v=202612220507';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612220507';
-import { leerCashflow } from './dashprestamos.js?v=202612220507';
-import { icono } from './iconos.js?v=202612220507';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612220507';
+} from './fechas.js?v=202612220539';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612220539';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612220539';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612220539';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612220539';
+import { fuentesDemo } from './demo.js?v=202612220539';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612220539';
+import { agendaDinero } from './agenda.js?v=202612220539';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612220539';
+import { leerCashflow } from './dashprestamos.js?v=202612220539';
+import { icono } from './iconos.js?v=202612220539';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612220539';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -1061,10 +1061,13 @@ function tilesFinanzas(mes, { conOrigen = true } = {}) {
  */
 function pagosMensuales(m) {
   const personas = (m?.prestamos?.inversiones ?? []).reduce((t, x) => t + (x.pagoMes ? (x.divisa === 'USDT' ? x.pagoMes * TIPO_CAMBIO_USDT : x.pagoMes) : 0), 0);
-  const instituciones = PRESTAMOS_PROPIOS.map((P) => ({ nombre: P.titulo.replace(/^Préstamo\s+/i, ''), mensual: P.resumen(m.hoy.idx)?.mensual ?? null }))
+  const instituciones = PRESTAMOS_PROPIOS.map((P) => { const r = P.resumen(m.hoy.idx); return { nombre: P.titulo.replace(/^Préstamo\s+/i, ''), mensual: r?.mensual ?? null, interesMes: r?.interesMes ?? null }; })
     .filter((x) => typeof x.mensual === 'number' && x.mensual > 0);
   const inst = instituciones.reduce((t, x) => t + x.mensual, 0);
-  return { personas, instituciones, inst, total: personas + inst };
+  // Interés del mes: a inversores todo es interés; de los créditos, pago mensual − capital/meses.
+  const interesInst = instituciones.some((x) => typeof x.interesMes !== 'number') ? null : instituciones.reduce((t, x) => t + x.interesMes, 0);
+  const interes = interesInst === null ? null : personas + interesInst;
+  return { personas, instituciones, inst, interesInst, interes, total: personas + inst };
 }
 
 function tarjetaPagosMes(m) {
@@ -1751,7 +1754,7 @@ function prResumen(m, pr, d) {
     ${kpi('verde', 'Capital prestado', prestado, 'Total en la calle')}
     ${kpi('verde', 'Capital propio', propio, `Tuyo${pctDe(propio)}`)}
     ${kpi('verde', 'Capital de inversores', inv, `De inversores${pctDe(inv)}`)}
-    ${kpi('rojo', 'Pago mensual a inversores', v('PAGO MENSUAL A INVERSORES'), (() => { const pm = pagosMensuales(m); return pm.inst ? `Inversores ${esc(dinero(pm.personas, 0))} + institucionales ${esc(dinero(pm.inst, 0))}` : 'Lo que pagas cada mes'; })())}
+    ${kpi('rojo', 'Pago mensual a inversores', v('PAGO MENSUAL A INVERSORES'), (() => { const pm = pagosMensuales(m); return pm.inst ? `Inversores ${esc(dinero(pm.personas, 0))} + institucionales ${esc(dinero(pm.inst, 0))}${pm.interes !== null ? `<span class="pf-kpi-interes">De interés <b>${esc(dinero(pm.interes, 0))}</b> <small>(inversores ${esc(dinero(pm.personas, 0))} + créditos ${esc(dinero(pm.interesInst, 0))})</small></span>` : ''}` : 'Lo que pagas cada mes'; })())}
   </section>`;
 
   // Resumen financiero agrupado por colores, como en tu hoja
@@ -1809,7 +1812,7 @@ function prResumen(m, pr, d) {
 }
 
 /** Préstamo propio (SINDICATO, MERCADOLIBRE…): avance de pagos y registro de abonos. */
-function seccionPrestamoPropio(m, P) {
+function seccionPrestamoPropio(m, P, { tasa = null, lugar = null, conTasa = 0 } = {}) {
   const SIND = P.S;
   if (SIND.estado === 'sin-leer') return '';
   if (SIND.estado === 'error') return seccionPF(P.clave, 'rojo', P.titulo, `<span class="texto-rojo">${esc(SIND.error ?? `No pude leer la pestaña ${P.pestana}.`)}</span>`, '', { abiertaPorDefecto: true });
@@ -1822,9 +1825,12 @@ function seccionPrestamoPropio(m, P) {
     pagado: '<span class="pf-estado ok">Pagado</span>', atrasado: '<span class="pf-estado mal">Atrasado</span>',
     'en-curso': '<span class="pf-estado pend">En curso</span>', parcial: '<span class="pf-estado pend">Parcial</span>', pendiente: '<span class="pf-estado neutro">Pendiente</span>',
   }[p.estado]);
-  const resumen = r.capitalPendiente !== null
+  const chipTasa = tasa !== null
+    ? `<span class="pf-tasa${lugar === 1 && conTasa > 1 ? ' pf-tasa-primero' : ''}">${esc(pctTxt(tasa, tasa * 100 % 1 ? 2 : 0))} anual</span>${lugar === 1 && conTasa > 1 ? ' <b class="texto-rojo">Liquida este primero</b>' : lugar ? ` <small class="texto-tenue">${lugar}º en tasa</small>` : ''}<br>`
+    : '';
+  const resumen = chipTasa + (r.capitalPendiente !== null
     ? `${r.restante !== null && r.total !== null ? `Por pagar <b>${din(Math.max(0, r.restante), 0)}</b> de ${din(r.total, 0)}${r.estimado ? ' (estimado)' : ''}` : `Capital pendiente <b>${din(r.capitalPendiente, 0)}</b> de ${din(r.monto, 0)}`} · interés pagado <b>${din(r.interesPagado, 0)}</b>${est ? ` · ${est}` : ''}`
-    : `Saldo pendiente <b>${din(r.saldo, 0)}</b> · abonado <b>${din(r.abonado, 0)}</b>${est ? ` · ${est}` : ''}`;
+    : `Saldo pendiente <b>${din(r.saldo, 0)}</b> · abonado <b>${din(r.abonado, 0)}</b>${est ? ` · ${est}` : ''}`);
   const actual = r.actual ? `<div class="sd-actual"><span>Pago ${r.actual.n} de ${r.nPagos} · ${r.actual.ini !== null ? `${esc(diaMes(r.actual.ini))} al ${esc(diaMes(r.actual.vence))}` : r.actual.vence !== null ? `vence ${esc(diaMes(r.actual.vence))} ${ymdDesdeIdx(r.actual.vence).y}` : ''}</span>
     <b>${r.actual.monto !== null ? din(r.actual.monto - r.actual.cubierto, 2) : din(null)}</b><small>${r.prop !== null && r.actual.monto !== null ? `capital ${din(r.actual.monto * r.prop, 0)} + interés ${din(r.actual.monto * (1 - r.prop), 0)}${r.estimado ? ' (estimado)' : ''} · ` : ''}${r.actual.cubierto ? `ya abonaste ${din(r.actual.cubierto, 0)} de ${din(r.actual.monto, 0)}` : (r.actual.vence !== null && r.actual.ini !== null ? `vence el ${esc(diaMes(r.actual.vence))}` : '')}</small></div>` : '<p class="texto-verde"><b>Préstamo liquidado.</b></p>';
   const cuerpo = `
@@ -1894,7 +1900,16 @@ function prAgenda(m, pr, d) {
 
 function prPrestamos(m) {
   return `<div class="pr-acciones"><button class="boton boton-primario" data-accion="nuevo-credito">${icono('mas')}Agregar crédito</button></div>`
-    + PRESTAMOS_PROPIOS.map((P) => seccionPrestamoPropio(m, P)).join('');
+    + creditosPorTasa(m).map((x, i, l) => seccionPrestamoPropio(m, x.P, { tasa: x.tasa, lugar: x.tasa !== null ? i + 1 : null, conTasa: l.filter((y) => y.tasa !== null).length })).join('');
+}
+
+/** Créditos institucionales de mayor a menor TASA ANUAL (sin tasa al final): el de arriba es el que conviene liquidar primero. */
+function creditosPorTasa(m) {
+  return PRESTAMOS_PROPIOS.map((P, orden) => {
+    let tasa = null;
+    try { const t = P.S.estado === 'ok' || P.S.estado === undefined ? P.resumen(m.hoy.idx)?.tasa : null; tasa = typeof t === 'number' && t > 0 ? t : null; } catch { tasa = null; }
+    return { P, tasa, orden };
+  }).sort((a, b) => (b.tasa ?? -1) - (a.tasa ?? -1) || a.orden - b.orden);
 }
 
 /** Tabla «Préstamos activos» (tus clientes), en la pestaña Agenda. */

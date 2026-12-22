@@ -483,6 +483,9 @@ try {
     if (!rutaSnapshot) {
       const kpis = await pagina.locator('.pf-kpi .pf-kpi-valor .solo-escritorio').allInnerTexts();
       revisar(JSON.stringify(kpis) === JSON.stringify(['$500,000.00', '$300,000.00', '$200,000.00', '$3,000.00']), `Panel financiero: capital prestado, propio, inversores y pago mensual (${kpis.join(' · ')})`);
+      const interesTxt = await texto(pagina, '.pf-kpi .pf-kpi-interes');
+      const nums = [...interesTxt.matchAll(/\$([\d,]+)/g)].map((x) => Number(x[1].replace(/,/g, '')));
+      revisar(/De interés/.test(interesTxt) && nums.length === 3 && Math.abs(nums[0] - nums[1] - nums[2]) <= 1, `Panel financiero: «Pago mensual a inversores» dice cuánto es de interés (${interesTxt})`);
       const colores = await pagina.locator('[data-pf="rendimiento"], [data-pf="pendientes"]').evaluateAll((els) => els.map((e) => [...e.classList].find((c) => c.startsWith('pf-c-'))));
       revisar(colores.join() === 'pf-c-ambar,pf-c-rojo', `Panel financiero: grupos por color como la hoja (${colores.join(', ')})`);
       await pagina.locator('[data-pf="flujo"] > summary').click();
@@ -495,6 +498,13 @@ try {
       for (let i = 0; i < 30 && !(await pagina.locator('[data-pf="flujo"][open]').count()); i++) await pagina.waitForTimeout(100);
       { const abiertos = await pagina.locator('details[data-pf][open]').evaluateAll((els) => els.map((e) => e.dataset.pf)); const hayCap = await pagina.locator('[data-pf="capital"]').count(); revisar(abiertos.includes('flujo') && hayCap === 0, `Panel financiero: recuerda las secciones abiertas (abiertas: ${abiertos.join(', ')}; capital: ${hayCap}; ruta: ${await pagina.evaluate(() => location.hash)})`); }
       await pagina.locator('.pf-tab', { hasText: 'Institucionales' }).click();
+      {
+        const tasas = await pagina.locator('.pf-tasa').allInnerTexts();
+        const valores = tasas.map((t) => Number(t.replace(/[^\d.]/g, '')));
+        const primero = await pagina.locator('.pf-tasa-primero').count();
+        revisar(valores.length >= 2 && valores.every((v, i) => i === 0 || valores[i - 1] >= v) && primero === 1 && /Liquida este primero/.test(await pagina.locator('.pf').innerText()),
+          `Institucionales: cada crédito con su % anual, de mayor a menor, y «Liquida este primero» en el de arriba (${tasas.join(' · ')})`);
+      }
       // Préstamo SINDICATO: abierto por defecto, con su avance y el registro de abonos.
       const sec = pagina.locator('[data-pf="sindicato"]');
       revisar(await sec.getAttribute('open') !== null && /Por pagar \$[\d,]+ de \$[\d,]+ · interés pagado \$0/.test(await sec.locator('summary').innerText()), 'SINDICATO: sección con capital pendiente e interés pagado');
@@ -572,7 +582,7 @@ try {
         revisar(Math.abs(total - pagado - resta) < 0.02 && /capital .* \+ interés .*faltan \d+ de \d+ pagos/.test(texto), `Créditos: «Resta por pagar» = total − pagado (${resta})`);
       }
       pagina.once('dialog', (dlg) => dlg.accept());
-      await pagina.locator('[data-accion="borrar-abono"]').first().click();
+      await pagina.locator('[data-pf="sindicato"] [data-accion="borrar-abono"]').first().click();
       await pagina.waitForFunction(() => /interés pagado \$0/.test(document.querySelector('[data-pf="sindicato"] summary')?.innerText ?? ''));
       revisar(!lecturas.sindicato.some((f) => f[4] === 10310), 'SINDICATO: borrar abono lo quita de la hoja');
       {
