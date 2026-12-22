@@ -3314,6 +3314,16 @@
     var data = computeDemandStateQuadrants(estadoKey);
     if (!data) return;
 
+    // Reencuadra a la zona completa (igual que MAPA-02 al entrar a CUADRANTES):
+    // si el usuario se había acercado a un punto dentro del estado, sin esto
+    // solo se ve el interior de UN cuadrante (pantalla toda de un color, sin
+    // poder distinguir los 4 ni ver sus etiquetas).
+    var fullBounds = L.latLngBounds(
+      [data.zoneBounds.south, data.zoneBounds.west],
+      [data.zoneBounds.north, data.zoneBounds.east]
+    );
+    demandMap.fitBounds(fullBounds, { padding: [24, 24] });
+
     demandQuadrantLayerGroup = L.layerGroup();
     var maxCount = Math.max(data.counts.NW, data.counts.NE, data.counts.SW, data.counts.SE, 1);
 
@@ -3368,6 +3378,14 @@
       if (demandQuadrantLayerGroup){ demandMap.removeLayer(demandQuadrantLayerGroup); demandQuadrantLayerGroup = null; }
       if (demandStateModeGroupCovered) demandStateModeGroupCovered.addTo(demandMap);
       if (demandStateModeGroupUncovered) demandStateModeGroupUncovered.addTo(demandMap);
+      // Reencuadra igual que al entrar a "modo estado" — si CUADRANTES dejó el
+      // mapa más alejado (o el usuario venía de un zoom distinto), vuelve a
+      // mostrar el estado completo en vez de quedarse donde sea que estaba.
+      var features = getMergedStateFeatures(demandActiveStateKey);
+      if (features.length){
+        var boundsLayer = L.geoJSON({ type: 'FeatureCollection', features: features });
+        demandMap.fitBounds(boundsLayer.getBounds(), { padding: [24, 24] });
+      }
     }
   }
 
