@@ -657,3 +657,24 @@ test('La gasolina se lee aunque la columna se llame GASOLINA (antes GAS A COBRAR
   assert.equal(viejo.registros[0].gas, 150);
   assert.deepEqual(tablaPorEncabezados([['X'], [1]], 0, { gas: 'GAS A COBRAR|GASOLINA' }, { fila: 1, col: 1 }).faltan, ['GAS A COBRAR']);
 });
+
+test('Pagos fijos: renta (día 3), internet (15) y celular (28) avisan si pasó su día y no están anotados', async () => {
+  const { pagosFijosPendientes } = await import('../js/modelo.js');
+  const dia = (d) => ({ y: 2026, m: 12, d, idx: idxDesdeYMD(2026, 12, d) });
+  const serialDe = (d) => idxDesdeYMD(2026, 12, d) + 25569;
+  const g = (motivo, d, extra = {}) => ({ fecha: serialDe(d), cantidad: 500, motivo, mes: 'DICIEMBRE 2026', ...extra });
+  const nombres = (l) => l.map((p) => p.nombre);
+  assert.deepEqual(pagosFijosPendientes([], dia(3)), []); // el día 3 aún está a tiempo
+  assert.deepEqual(nombres(pagosFijosPendientes([], dia(4))), ['Renta de la casa']);
+  assert.equal(pagosFijosPendientes([], dia(4))[0].diasTarde, 1);
+  assert.deepEqual(nombres(pagosFijosPendientes([], dia(16))), ['Renta de la casa', 'Internet']);
+  assert.deepEqual(nombres(pagosFijosPendientes([], dia(29))), ['Renta de la casa', 'Internet', 'Plan celular']);
+  // Anotados (WIFI cuenta como INTERNET CASA; mayúsculas y espacios no importan)
+  assert.deepEqual(pagosFijosPendientes([g('RENTA CASA', 21), g('wifi', 21), g(' plan celular ', 21)], dia(29)), []);
+  // Un gasto del mes pasado no cuenta para este
+  assert.deepEqual(nombres(pagosFijosPendientes([g('RENTA CASA', 1, { fecha: idxDesdeYMD(2026, 11, 2) + 25569, mes: 'NOVIEMBRE 2026' })], dia(5))), ['Renta de la casa']);
+  // Cantidad con texto o en 0 no cuenta como pagado
+  assert.deepEqual(nombres(pagosFijosPendientes([g('RENTA CASA', 2, { cantidad: 'pendiente' })], dia(5))), ['Renta de la casa']);
+  // Sin datos de gastos no se inventa el aviso
+  assert.deepEqual(pagosFijosPendientes(null, dia(29)), []);
+});

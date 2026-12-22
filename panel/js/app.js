@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612211813';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612211813';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612211813';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612211813';
-import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico } from './modelo.js?v=202612211813';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612220424';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612220424';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612220424';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612220424';
+import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico } from './modelo.js?v=202612220424';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612211813';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612211813';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612211813';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612211813';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612211813';
-import { fuentesDemo } from './demo.js?v=202612211813';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612211813';
-import { agendaDinero } from './agenda.js?v=202612211813';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612211813';
-import { leerCashflow } from './dashprestamos.js?v=202612211813';
-import { icono } from './iconos.js?v=202612211813';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612211813';
+} from './fechas.js?v=202612220424';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612220424';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612220424';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612220424';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612220424';
+import { fuentesDemo } from './demo.js?v=202612220424';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612220424';
+import { agendaDinero } from './agenda.js?v=202612220424';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612220424';
+import { leerCashflow } from './dashprestamos.js?v=202612220424';
+import { icono } from './iconos.js?v=202612220424';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612220424';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -1174,6 +1174,19 @@ function alertaSinDj(m) {
   </details>`;
 }
 
+/** Pagos fijos del mes (renta, internet, celular) que ya pasaron su día y no están anotados en GASTOS PERSONALES. */
+function alertaPagosFijos(m) {
+  const lista = m?.finanzas?.pagosFijos ?? [];
+  if (!lista.length) return '';
+  return `<div class="alerta-sindj alerta-fijos" id="alerta-fijos" role="alert">
+    ${lista.map((p) => `<div class="af-fila">
+      <span class="as-icono" aria-hidden="true">🔔</span>
+      <span class="as-texto"><b>${esc(p.nombre)}: no está anotado este mes</b>
+        <small>Se paga ${esc(p.cuando)} · ${p.diasTarde === 1 ? 'pasó hace 1 día' : `pasaron ${p.diasTarde} días`} · anótalo en GASTOS PERSONALES como «${esc(p.categoria)}»</small></span>
+    </div>`).join('')}
+  </div>`;
+}
+
 function vistaInicio(m) {
   const deudas = m.pendientes.filter((p) => p.tipo === 'deuda');
   // Total que te deben: el «TOTAL DE DEUDA» de tu hoja (o la suma por persona si no viene).
@@ -1188,6 +1201,7 @@ function vistaInicio(m) {
   const mes = periodoElegido(fi) ?? m.mesActual;
   return `
   ${alertaSinDj(m)}
+  ${alertaPagosFijos(m)}
   <section class="inicio-arriba">
     <article class="tarjeta tareas" id="tareas-caja">${htmlTareas()}</article>
     <article class="tarjeta habitos" id="habitos-caja">${htmlHabitos(m.hoy.idx)}</article>

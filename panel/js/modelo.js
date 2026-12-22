@@ -7,17 +7,17 @@
 
 import {
   normalizar, idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, inferirFecha, etiquetaMes, leerEtiquetaMes, horaDesdeFraccion, fechaLarga,
-} from './fechas.js?v=202612211813';
-import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612211813';
+} from './fechas.js?v=202612220424';
+import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612220424';
 import {
   textoBajoEncabezado, tablaPorEncabezados, buscarFilaEncabezado, inicioRango, urlHoja,
   numeroCelda, letraColumna,
-} from './sheets.js?v=202612211813';
-import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612211813';
-import { leerDashboardPrestamos } from './dashprestamos.js?v=202612211813';
-import { modeloST } from './st.js?v=202612211813';
-import { modeloOperacion } from './nsops.js?v=202612211813';
-import { dinero } from './formato.js?v=202612211813';
+} from './sheets.js?v=202612220424';
+import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612220424';
+import { leerDashboardPrestamos } from './dashprestamos.js?v=202612220424';
+import { modeloST } from './st.js?v=202612220424';
+import { modeloOperacion } from './nsops.js?v=202612220424';
+import { dinero } from './formato.js?v=202612220424';
 
 export const URGENCIAS = ['vencido', 'hoy', 'proximo', 'sin-fecha', 'aviso'];
 const RANGO_URGENCIA = Object.fromEntries(URGENCIAS.map((u, i) => [u, i]));
@@ -1220,6 +1220,35 @@ export function nombreCategoria(motivo) {
   return equivalencias[n] ?? n;
 }
 
+/**
+ * Pagos fijos de cada mes y el día máximo para anotarlos en GASTOS PERSONALES
+ * (MOTIVO, con los sinónimos de CATEGORIAS_IGUALES: WIFI = INTERNET CASA) — 21-dic-2026.
+ */
+export const PAGOS_FIJOS = [
+  { nombre: 'Renta de la casa', categoria: 'RENTA CASA', limite: 3, cuando: 'los primeros 3 días del mes' },
+  { nombre: 'Internet', categoria: 'INTERNET CASA', limite: 15, cuando: 'a más tardar el 15' },
+  { nombre: 'Plan celular', categoria: 'PLAN CELULAR', limite: 28, cuando: 'a más tardar el 28' },
+];
+const MESES_AUX = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
+/**
+ * Pagos fijos del mes en curso que ya pasaron su día límite y no tienen ningún gasto
+ * anotado con su MOTIVO (por FECHA en el mes o por AUX «MES AAAA»). Sin registros de
+ * gastos (null/undefined) no se avisa nada: sin dato no es «sin pagar».
+ */
+export function pagosFijosPendientes(registros, hoy) {
+  if (!Array.isArray(registros) || !hoy?.y || !hoy?.m || !hoy?.d) return [];
+  const aux = normalizar(`${MESES_AUX[hoy.m - 1]} ${hoy.y}`);
+  const inicio = idxDesdeYMD(hoy.y, hoy.m, 1);
+  const delMes = (r) => {
+    if (normalizar(r.mes) === aux) return true;
+    const i = typeof r.fecha === 'number' ? idxDesdeSerial(r.fecha) : null;
+    return i !== null && i >= inicio && i <= hoy.idx;
+  };
+  return PAGOS_FIJOS.filter((p) => hoy.d > p.limite).filter((p) => !registros.some((r) =>
+    typeof r.cantidad === 'number' && r.cantidad > 0 && nombreCategoria(r.motivo) === normalizar(p.categoria) && delMes(r)))
+    .map((p) => ({ ...p, diasTarde: hoy.d - p.limite }));
+}
+
 const redondear = (v) => Math.round(v * 100) / 100;
 const capitalizarNombre = (n) => n;
 
@@ -1338,6 +1367,7 @@ export function modeloFinanzas({ gastos }, hoy) {
   }
   salida.resumenAnual = resumenAnual(filas);
   salida.anios = finanzasPorAnio(gastos, salida);
+  salida.pagosFijos = salida.gastosRegistros ? pagosFijosPendientes(salida.gastosRegistros, hoy) : [];
   return salida;
 }
 

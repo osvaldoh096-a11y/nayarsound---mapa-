@@ -3,11 +3,11 @@
 // también desde Sheets. Antes de cambiar o borrar una fila se comprueba que
 // sigue siendo la misma tarea.
 
-import { TAREAS } from './fuentes.js?v=202612211813';
-import { leerRangos, agregarFila, escribirRango, borrarRango } from './api.js?v=202612211813';
-import { esc, plural } from './formato.js?v=202612211813';
-import { hoyCDMX, idxDesdeYMD, idxDesdeSerial } from './fechas.js?v=202612211813';
-import { icono } from './iconos.js?v=202612211813';
+import { TAREAS } from './fuentes.js?v=202612220424';
+import { leerRangos, agregarFila, escribirRango, borrarRango } from './api.js?v=202612220424';
+import { esc, plural } from './formato.js?v=202612220424';
+import { hoyCDMX, idxDesdeYMD, idxDesdeSerial } from './fechas.js?v=202612220424';
+import { icono } from './iconos.js?v=202612220424';
 
 const H = `'${TAREAS.pestana}'`;
 const RANGO = `${H}!A2:E`;

@@ -837,6 +837,34 @@ try {
     await contexto.close();
   }
 
+  // ---------------------------------------------------------------- pagos fijos sin anotar
+  if (!rutaSnapshot) {
+    // Ejemplo al 7 del mes sin RENTA CASA: avisa la renta (venció el 3) pero aún no internet (15) ni celular (28).
+    const ver = async (datosX) => {
+      const contexto = await navegador.newContext({ viewport: { width: 1280, height: 900 } });
+      await simularGoogle(contexto, datosX);
+      const pagina = await contexto.newPage();
+      await pagina.clock.setFixedTime(relojFijo);
+      await entrar(pagina);
+      await pagina.waitForSelector('#tareas-caja');
+      const txt = await pagina.locator('#alerta-fijos').innerText().catch(() => '');
+      await contexto.close();
+      return txt;
+    };
+    const sin = await ver(datos);
+    revisar(d > 3 ? /Renta de la casa/.test(sin) && !/Internet|Plan celular/.test(sin) : sin === '',
+      `Pagos fijos: el 7 del mes sin renta anotada avisa «Renta de la casa» y todavía no internet ni celular (${sin.replace(/\s+/g, ' ').slice(0, 120)})`);
+    const copia = JSON.parse(JSON.stringify(datos));
+    const clavesG = Object.keys(ARCHIVOS.gastos.rangos);
+    const gastosV = copia.gastos.valores[clavesG.indexOf('gastos')];
+    const inicioMes = idxDesdeYMD(y, m, 1) + 25569;
+    const filaEj = gastosV.find((f) => f.includes('RENTA') && typeof f[1] === 'number' && f[1] >= inicioMes);
+    const nueva = [...filaEj]; nueva[nueva.indexOf('RENTA')] = 'renta casa';
+    gastosV.push(nueva);
+    const con = await ver(copia);
+    revisar(con === '', `Pagos fijos: con «renta casa» anotada este mes ya no avisa (${con.replace(/\s+/g, ' ').slice(0, 80)})`);
+  }
+
   // ---------------------------------------------------------------- tareas
   for (const movil of [false, true]) {
     const { pagina, errores, lecturas, contexto } = await nuevaPagina(movil ? { ancho: 390, alto: 844, movil: true } : {});
@@ -967,6 +995,9 @@ try {
     await pagina.waitForSelector('#tareas-caja [data-asa]');
     const textos = () => pagina.locator('#tareas-caja .lista-ordenable .tarea-texto').allInnerTexts();
     const asa = pagina.locator('#tareas-caja .tarea', { hasText: 'Tres' }).locator('[data-asa]');
+    // Si arriba hay avisos (p. ej. pagos fijos sin anotar), la lista puede quedar fuera de la pantalla.
+    await pagina.locator('#tareas-caja .lista-ordenable').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await pagina.waitForTimeout(100);
     const caja = await asa.boundingBox();
     const destino = await pagina.locator('#tareas-caja .tarea', { hasText: 'Uno' }).boundingBox();
     const x = caja.x + caja.width / 2;

@@ -1153,3 +1153,7 @@ summary.int-inicio-cab::-webkit-details-marker { display: none; }
 /* NS-03: eventos realizados de la semana junto al monto */
 .ns-entrega-der { display: inline-flex; align-items: baseline; gap: 10px; white-space: nowrap; }
 .ns-entrega-n { font-weight: 400; }
+
+/* Pagos fijos sin anotar (renta, internet, celular) */
+.alerta-fijos .af-fila { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+.alerta-fijos .af-fila + .af-fila { border-top: 1px solid var(--borde); }
