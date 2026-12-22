@@ -1829,6 +1829,39 @@
     'JAL': 'JALISCO'
   };
 
+  // Para decidir a qué zona expandirse, CDMX y Estado de México se tratan como
+  // una sola entrada en el TOP 5 y en las burbujas del mapa: un mismo evento de
+  // esa zona metropolitana a veces resuelve a un estado u otro según la
+  // coordenada exacta, y partirlo en dos le quitaba lugar en el ranking a
+  // estados realmente distintos que sí están creciendo (pedido del usuario).
+  // No toca la resolución de estado por coordenada en sí (eso sigue siendo
+  // preciso por fila) — solo cómo se agrupan para el ranking/mapa agregado.
+  var DEMAND_STATE_MERGES = {
+    'CDMX_EDOMEX': { display: 'CDMX + Edomex', members: ['CIUDAD DE MEXICO', 'ESTADO DE MEXICO'] }
+  };
+  var DEMAND_STATE_MERGE_OF = {}; // 'CIUDAD DE MEXICO'/'ESTADO DE MEXICO' -> 'CDMX_EDOMEX'
+  Object.keys(DEMAND_STATE_MERGES).forEach(function(mergedKey){
+    DEMAND_STATE_MERGES[mergedKey].members.forEach(function(memberKey){
+      DEMAND_STATE_MERGE_OF[memberKey] = mergedKey;
+    });
+  });
+  function demandRankingKey(estadoKey){
+    return DEMAND_STATE_MERGE_OF[estadoKey] || estadoKey;
+  }
+  function demandRankingDisplay(rankKey, fallbackDisplay){
+    var merge = DEMAND_STATE_MERGES[rankKey];
+    return merge ? merge.display : fallbackDisplay;
+  }
+  // Los features de GeoJSON de los estados que forman un rankKey fusionado
+  // (o solo el del propio estado si no está fusionado) — para encuadrar y
+  // resaltar en el mapa el área completa de la zona.
+  function getMergedStateFeatures(rankKey){
+    var geoByKey = getStateGeoJsonByKey();
+    var merge = DEMAND_STATE_MERGES[rankKey];
+    var memberKeys = merge ? merge.members : [rankKey];
+    return memberKeys.map(function(k){ return geoByKey[k]; }).filter(Boolean);
+  }
+
   // Igual que normalizeDjKey pero además quita puntos (para abreviaturas
   // como "D.F." o "Edo. Méx."). Uso exclusivo de la normalización geográfica
   // de DEMANDA — no toca normalizeCity/normalizeDjKey, que otras partes del
@@ -3033,18 +3066,22 @@
     var order = [];
     rows.forEach(function(r){
       if (!r.estadoKey) return;
-      if (!groups[r.estadoKey]){
-        groups[r.estadoKey] = { estadoKey: r.estadoKey, estadoDisplay: r.estadoDisplay, total: 0, uncoveredCount: 0 };
-        order.push(r.estadoKey);
+      var rankKey = demandRankingKey(r.estadoKey);
+      if (!groups[rankKey]){
+        groups[rankKey] = { estadoKey: rankKey, estadoDisplay: demandRankingDisplay(rankKey, r.estadoDisplay), total: 0, uncoveredCount: 0 };
+        order.push(rankKey);
       }
-      var g = groups[r.estadoKey];
+      var g = groups[rankKey];
       g.total++;
       if (!r.covered) g.uncoveredCount++;
     });
     var representativePoints = getStateRepresentativePoints();
     return order.map(function(k){
       var g = groups[k];
-      var rp = representativePoints[k];
+      // Para una zona fusionada (CDMX+Edomex) se usa el punto representativo
+      // del primer estado miembro (CDMX) como ubicación de la burbuja combinada.
+      var merge = DEMAND_STATE_MERGES[k];
+      var rp = representativePoints[merge ? merge.members[0] : k];
       return {
         estadoKey: g.estadoKey,
         estadoDisplay: g.estadoDisplay,
@@ -3143,7 +3180,7 @@
   function rebuildDemandStateModeGroups(estadoKey){
     if (demandStateModeGroupCovered){ demandMap.removeLayer(demandStateModeGroupCovered); demandStateModeGroupCovered = null; }
     if (demandStateModeGroupUncovered){ demandMap.removeLayer(demandStateModeGroupUncovered); demandStateModeGroupUncovered = null; }
-    var rows = demandPlottableRows.filter(function(r){ return r.estadoKey === estadoKey; });
+    var rows = demandPlottableRows.filter(function(r){ return demandRankingKey(r.estadoKey) === estadoKey; });
     var built = buildDemandMarkerGroups(rows);
     demandStateModeGroupCovered = built.covered;
     demandStateModeGroupUncovered = built.uncovered;
@@ -3153,9 +3190,9 @@
 
   function highlightDemandState(estadoKey){
     if (demandActiveStateOutline){ demandMap.removeLayer(demandActiveStateOutline); demandActiveStateOutline = null; }
-    var feature = getStateGeoJsonByKey()[estadoKey];
-    if (!feature) return;
-    demandActiveStateOutline = L.geoJSON(feature, {
+    var features = getMergedStateFeatures(estadoKey);
+    if (!features.length) return;
+    demandActiveStateOutline = L.geoJSON({ type: 'FeatureCollection', features: features }, {
       style: function(){ return { color: '#3b82f6', weight: 3, opacity: 0.9, fillColor: '#3b82f6', fillOpacity: 0.05 }; },
       interactive: false
     }).addTo(demandMap);
@@ -3163,7 +3200,7 @@
 
   function showDemandStateBanner(estadoKey){
     var label = document.getElementById('demandStateBannerLabel');
-    if (label) label.textContent = (MEXICAN_STATES_DISPLAY[estadoKey] || estadoKey).toUpperCase();
+    if (label) label.textContent = demandRankingDisplay(estadoKey, MEXICAN_STATES_DISPLAY[estadoKey] || estadoKey).toUpperCase();
     var el = document.querySelector('.demand-state-banner');
     if (el) el.classList.add('visible');
   }
@@ -3198,9 +3235,9 @@
     highlightDemandState(estadoKey);
     showDemandStateBanner(estadoKey);
 
-    var feature = getStateGeoJsonByKey()[estadoKey];
-    if (feature){
-      var boundsLayer = L.geoJSON(feature);
+    var features = getMergedStateFeatures(estadoKey);
+    if (features.length){
+      var boundsLayer = L.geoJSON({ type: 'FeatureCollection', features: features });
       demandMap.fitBounds(boundsLayer.getBounds(), { padding: [24, 24] });
     }
   }
@@ -3311,11 +3348,12 @@
 
       if (r.estadoKey){
         estadosSet[r.estadoKey] = true;
-        if (!estadoGroups[r.estadoKey]){
-          estadoGroups[r.estadoKey] = { estadoKey: r.estadoKey, estadoDisplay: r.estadoDisplay, total: 0, last30: 0, prev30: 0, last90: 0 };
-          estadoOrder.push(r.estadoKey);
+        var rankKey = demandRankingKey(r.estadoKey);
+        if (!estadoGroups[rankKey]){
+          estadoGroups[rankKey] = { estadoKey: rankKey, estadoDisplay: demandRankingDisplay(rankKey, r.estadoDisplay), total: 0, last30: 0, prev30: 0, last90: 0 };
+          estadoOrder.push(rankKey);
         }
-        var eg = estadoGroups[r.estadoKey];
+        var eg = estadoGroups[rankKey];
         eg.total++;
         if (r.date){
           if (r.date >= cutoff30 && r.date <= today) eg.last30++;
