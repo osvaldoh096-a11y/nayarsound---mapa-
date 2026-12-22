@@ -50,6 +50,7 @@
 | GEN-01 | Recordar página activa | Vuelve a TIPOS/DEMANDA tras refresh; DJS siempre repide contraseña. | ACTIVA | localStorage. |
 | GEN-02 | Tema visual | Azul profesional (#3b82f6) en vez de cian neón. | ACTIVA | |
 | GEN-03 | Scroll móvil DEMANDA | Scroll completo en celular (mapa + panel + TOP 5). | ACTIVA | |
+| DEM-07 | CUADRANTES dentro de modo estado | Dentro de "modo estado" de DEMANDA, botón "◱ Cuadrantes" que alterna entre puntos y 4 zonas (NO/NE/SO/SE) con conteo de solicitudes. | ACTIVA | Bbox calculado al vuelo con `getMergedStateFeatures()`; reutiliza `classifyEvent`/`quadrantRectBounds`/`QUADRANT_LABELS` de MAPA-02. |
 
 ## REGLAS
 
@@ -106,8 +107,8 @@ vuelta de la fórmula de GANANCIA (lección: verificar con datos reales) →
 tema visual azul → filtros de periodo → recordar página activa → página
 TIPOS → contraseña en DJS → varios fixes de columnas corridas (TIPO SONIDO,
 FECHA ANTICIPO, FACTURA) → fixes de scroll móvil en DEMANDA → fusión CDMX +
-Edomex → quita límite de fila 5000 → resolución de estado por municipio
-(dic-2026).
+Edomex → quita límite de fila 5000 → resolución de estado por municipio →
+CUADRANTES dentro de "modo estado" de DEMANDA (dic-2026).
 
 ## PENDIENTES
 
