@@ -1726,6 +1726,8 @@
   var demandViewMode = 'NATIONAL'; // 'NATIONAL' | 'STATE'
   var demandActiveStateKey = null;
   var demandPlottableRows = []; // último conjunto de filas con coordenadas válidas renderizado
+  var demandQuadrantMode = false; // dentro de "modo estado": puntos (false) o 4 cuadrantes (true)
+  var demandQuadrantLayerGroup = null; // rectángulos + etiquetas de los 4 cuadrantes del estado activo
 
   // Zona urbana FIJA por ciudad: centro + bounding box en km, totalmente independiente
   // de dónde estén los eventos. Esto evita que localidades lejanas (San Blas, Compostela,
@@ -3243,9 +3245,11 @@
   function resetDemandViewMode(){
     demandViewMode = 'NATIONAL';
     demandActiveStateKey = null;
+    demandQuadrantMode = false;
     if (demandStateModeGroupCovered){ demandMap.removeLayer(demandStateModeGroupCovered); demandStateModeGroupCovered = null; }
     if (demandStateModeGroupUncovered){ demandMap.removeLayer(demandStateModeGroupUncovered); demandStateModeGroupUncovered = null; }
     if (demandActiveStateOutline){ demandMap.removeLayer(demandActiveStateOutline); demandActiveStateOutline = null; }
+    if (demandQuadrantLayerGroup){ demandMap.removeLayer(demandQuadrantLayerGroup); demandQuadrantLayerGroup = null; }
     hideDemandStateBanner();
   }
 
@@ -3253,6 +3257,11 @@
     if (!demandMap || !estadoKey) return;
     demandViewMode = 'STATE';
     demandActiveStateKey = estadoKey;
+    // Cada vez que se entra a un estado (incluso saltando de uno a otro sin
+    // pasar por "Volver a México") arranca en modo puntos — que haya quedado
+    // en CUADRANTES para el estado anterior no debe heredarse.
+    demandQuadrantMode = false;
+    if (demandQuadrantLayerGroup){ demandMap.removeLayer(demandQuadrantLayerGroup); demandQuadrantLayerGroup = null; }
 
     if (demandStateLayer && demandMap.hasLayer(demandStateLayer)) demandMap.removeLayer(demandStateLayer);
     if (demandMarkerGroupCovered && demandMap.hasLayer(demandMarkerGroupCovered)) demandMap.removeLayer(demandMarkerGroupCovered);
@@ -3261,11 +3270,104 @@
     rebuildDemandStateModeGroups(estadoKey);
     highlightDemandState(estadoKey);
     showDemandStateBanner(estadoKey);
+    updateDemandQuadrantToggleLabel();
 
     var features = getMergedStateFeatures(estadoKey);
     if (features.length){
       var boundsLayer = L.geoJSON({ type: 'FeatureCollection', features: features });
       demandMap.fitBounds(boundsLayer.getBounds(), { padding: [24, 24] });
+    }
+  }
+
+  // ---- CUADRANTES dentro de "modo estado": 4 zonas (NO/NE/SO/SE) del estado
+  // activo (o de la zona fusionada, ej. CDMX+Edomex), para ver en qué zona
+  // enfocarse sin depender de los puntos/municipios sueltos. Reutiliza la
+  // misma clasificación por cuadrante que ya usa MAPA-02 (classifyEvent/
+  // quadrantRectBounds/QUADRANT_LABELS) sobre un "zoneBounds" calculado al
+  // vuelo (bbox real del/los polígono(s) del estado), no una zona fija de
+  // ciudad — por eso no reusa CITY_ZONE_BOUNDS, que es para ciudades.
+  function computeDemandStateQuadrants(estadoKey){
+    var features = getMergedStateFeatures(estadoKey);
+    if (!features.length) return null;
+    var bounds = L.geoJSON({ type: 'FeatureCollection', features: features }).getBounds();
+    var zoneBounds = {
+      center: { lat: (bounds.getNorth() + bounds.getSouth()) / 2, lng: (bounds.getEast() + bounds.getWest()) / 2 },
+      south: bounds.getSouth(), north: bounds.getNorth(),
+      west: bounds.getWest(), east: bounds.getEast()
+    };
+
+    var counts = { NW: 0, NE: 0, SW: 0, SE: 0 };
+    var outCount = 0;
+    var rows = demandPlottableRows.filter(function(r){ return demandRankingKey(r.estadoKey) === estadoKey; });
+    rows.forEach(function(r){
+      var q = classifyEvent(r, zoneBounds); // devuelve "NW1".."SE4" o "OUT" — solo nos interesa el cuadrante principal
+      if (q === 'OUT') outCount++;
+      else counts[q.slice(0, 2)]++;
+    });
+
+    var total = counts.NW + counts.NE + counts.SW + counts.SE;
+    return { zoneBounds: zoneBounds, counts: counts, total: total, outCount: outCount };
+  }
+
+  function renderDemandStateQuadrants(estadoKey){
+    if (demandQuadrantLayerGroup){ demandMap.removeLayer(demandQuadrantLayerGroup); demandQuadrantLayerGroup = null; }
+    var data = computeDemandStateQuadrants(estadoKey);
+    if (!data) return;
+
+    demandQuadrantLayerGroup = L.layerGroup();
+    var maxCount = Math.max(data.counts.NW, data.counts.NE, data.counts.SW, data.counts.SE, 1);
+
+    ['NW', 'NE', 'SW', 'SE'].forEach(function(mainKey){
+      var rectBounds = quadrantRectBounds(data.zoneBounds, mainKey);
+      var count = data.counts[mainKey];
+      var percentage = data.total > 0 ? (count / data.total * 100) : 0;
+      var intensity = count / maxCount;
+      var fillOpacity = 0.10 + intensity * 0.65;
+
+      var rect = L.rectangle(rectBounds, {
+        color: '#3b82f6', weight: 1, opacity: 0.4,
+        fillColor: '#3b82f6', fillOpacity: fillOpacity, interactive: false
+      });
+      demandQuadrantLayerGroup.addLayer(rect);
+
+      var center = L.latLngBounds(rectBounds).getCenter();
+      var label = L.marker(center, {
+        icon: L.divIcon({
+          className: '',
+          html:
+            '<div class="quad-label">' +
+              '<div class="quad-label-name-lg">' + QUADRANT_LABELS[mainKey] + '</div>' +
+              '<div class="quad-label-count-lg">' + count + ' SOLICITUD' + (count === 1 ? '' : 'ES') + '</div>' +
+              '<div class="quad-label-pct-lg">' + percentage.toFixed(0) + '% DEL ESTADO</div>' +
+            '</div>',
+          iconSize: [160, 68],
+          iconAnchor: [80, 34]
+        }),
+        interactive: false
+      });
+      demandQuadrantLayerGroup.addLayer(label);
+    });
+
+    demandQuadrantLayerGroup.addTo(demandMap);
+  }
+
+  function updateDemandQuadrantToggleLabel(){
+    var btn = document.getElementById('demandQuadrantToggle');
+    if (btn) btn.textContent = demandQuadrantMode ? '◱ Puntos' : '◱ Cuadrantes';
+  }
+
+  function toggleDemandQuadrantMode(){
+    if (!demandActiveStateKey) return;
+    demandQuadrantMode = !demandQuadrantMode;
+    updateDemandQuadrantToggleLabel();
+    if (demandQuadrantMode){
+      if (demandStateModeGroupCovered && demandMap.hasLayer(demandStateModeGroupCovered)) demandMap.removeLayer(demandStateModeGroupCovered);
+      if (demandStateModeGroupUncovered && demandMap.hasLayer(demandStateModeGroupUncovered)) demandMap.removeLayer(demandStateModeGroupUncovered);
+      renderDemandStateQuadrants(demandActiveStateKey);
+    } else {
+      if (demandQuadrantLayerGroup){ demandMap.removeLayer(demandQuadrantLayerGroup); demandQuadrantLayerGroup = null; }
+      if (demandStateModeGroupCovered) demandStateModeGroupCovered.addTo(demandMap);
+      if (demandStateModeGroupUncovered) demandStateModeGroupUncovered.addTo(demandMap);
     }
   }
 
@@ -3315,6 +3417,7 @@
       onAdd: function(){
         var div = L.DomUtil.create('div', 'demand-state-banner');
         div.innerHTML = '<span class="demand-state-banner-label" id="demandStateBannerLabel"></span>' +
+          '<button type="button" class="demand-state-banner-exit" id="demandQuadrantToggle">◱ Cuadrantes</button>' +
           '<button type="button" class="demand-state-banner-exit" id="demandStateBannerExit">✕ Volver a México</button>';
         L.DomEvent.disableClickPropagation(div);
         L.DomEvent.disableScrollPropagation(div);
@@ -3324,6 +3427,7 @@
     demandStateBannerControl = new DemandStateBanner();
     demandStateBannerControl.addTo(demandMap);
     document.getElementById('demandStateBannerExit').addEventListener('click', exitDemandStateMode);
+    document.getElementById('demandQuadrantToggle').addEventListener('click', toggleDemandQuadrantMode);
 
     demandMap.on('zoomend', applyDemandZoomLayer);
   }
