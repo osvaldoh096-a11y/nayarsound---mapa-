@@ -1500,7 +1500,11 @@
   // no por letra: así agregar o mover columnas en la hoja (como TIPO SONIDO o
   // FECHA ANTICIPO) ya no rompe el mapa. El rango es amplio a propósito; si un
   // nombre se repite (p. ej. FECHA en la tabla de rechazados) se toma el primero.
-  var DATA_RANGE  = 'A12:W5000';
+  // Sin número de fila final: Google interpreta A12:W como "hasta la última
+  // fila con datos", así que no hay techo que se pueda rebasar conforme crezca
+  // la hoja (antes decía ...W5000 — si AGENDA llegaba a esa fila, lo de más
+  // allá se perdía sin aviso).
+  var DATA_RANGE  = 'A12:W';
   // Respaldo si algún encabezado no se encuentra: posiciones actuales en A12:W
   // (B=FECHA ANTICIPO, C=SONIDO DE, D=CIUDAD, E=DJ, F=TIPO SONIDO, G=FECHA,
   //  I=INICIO DEL EVENTO, J=TOT.HORAS, S=COORDENADAS, T=BLOQUEADO).
@@ -1523,7 +1527,7 @@
   // (V = FACTURA de la agenda, W = columna vacía de separación); se lee con margen
   // y por nombre de encabezado (FECHA, ESTADO, MUNICIPIO, FECHA NEGADA,
   // COORDENADAS), para que mover columnas no la rompa.
-  var DEMAND_RANGE = 'X12:AI5000';
+  var DEMAND_RANGE = 'X12:AI'; // sin techo de fila, mismo motivo que DATA_RANGE
 
   // ---- Hoja externa de ventas/pagos (otro spreadsheet), para GENERADO/PAGADO/GANANCIA ----
   // Misma técnica de conexión (gviz JSONP público, sin backend ni login) contra un
@@ -1536,7 +1540,7 @@
   // nombre de encabezado sería ambiguo — el usuario confirmó cada letra directamente.
   var VENTAS_SHEET_ID   = '1wMaqW1iCiL8Lv4u-6Txd_m662xSmjzqzcXB_NzYK0qg';
   var VENTAS_SHEET_NAME = 'AGENDA Y VENTAS';
-  var VENTAS_RANGE = 'A1:P5000';
+  var VENTAS_RANGE = 'A1:P'; // sin techo de fila, mismo motivo que DATA_RANGE
   var VENTAS_DJ_COL_IDX        = 3;  // D — nombre del DJ
   var VENTAS_CIUDAD_COL_IDX    = 2;  // C
   var VENTAS_FECHA_COL_IDX     = 4;  // E
@@ -1557,7 +1561,7 @@
   // nuevas ahí no requiere tocar este código.
   var DJS_SHEET_ID   = SHEET_ID;
   var DJS_SHEET_NAME = 'DATA';
-  var DJS_RANGE      = 'P3:R5000';
+  var DJS_RANGE      = 'P3:R'; // sin techo de fila, mismo motivo que DATA_RANGE
   var DJ_CITY_COL_IDX  = 0; // P
   var DJ_NAME_COL_IDX  = 1; // Q
   var DJ_COORD_COL_IDX = 2; // R
