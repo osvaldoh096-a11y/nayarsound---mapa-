@@ -439,6 +439,21 @@ test('Por cobrar: estima con el pago promedio de cada DJ y resta el anticipo', (
   assert.equal(ene.estimado, 1600);
 });
 
+test('Restante del mes: eventos por realizar de este mes con total + gasolina − anticipo − DJ promedio', () => {
+  const hoy = idxDesdeYMD(2026, 12, 21);
+  const ev = (dj, idx, total, anticipo, gas, pago, realizado) =>
+    ({ dj, ciudad: 'GUADALAJARA', sonido: 'OSVALDO', fecha: idx + 25569, idx, total, anticipo, gas, pagoDj: pago, realizado });
+  const regs = [
+    ev('LEE', idxDesdeYMD(2026, 12, 5), 3000, 0, 200, 1600, 'SI'),            // realizado: no entra
+    ev('LEE', idxDesdeYMD(2026, 12, 26), 3200, 500, 200, '', 'NO'),           // 3200 + 200 − 500 − 1600 = 1300
+    ev('', idxDesdeYMD(2026, 12, 31), 2000, 0, 0, '', 'NO'),                  // sin DJ: ciudad 1600 → 400
+    ev('LEE', idxDesdeYMD(2027, 1, 3), 9000, 0, 0, '', 'NO'),                 // enero: no entra
+  ];
+  const [dic] = proyeccionCobros(regs, hoy, 0, 0);
+  assert.equal(dic.m, 12); assert.equal(dic.eventos, 2);
+  assert.equal(dic.estimado, 1300); assert.equal(dic.estimadoSinDj, 400);
+});
+
 test('Créditos: el SALDO PENDIENTE del banco (capital) manda en el reparto capital / interés', async () => {
   const { crearPrestamo } = await import('../js/sindicato.js');
   const hoyIdx = idxDesdeYMD(2026, 12, 3);

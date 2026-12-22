@@ -1157,3 +1157,5 @@ summary.int-inicio-cab::-webkit-details-marker { display: none; }
 /* Pagos fijos sin anotar (renta, internet, celular) */
 .alerta-fijos .af-fila { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
 .alerta-fijos .af-fila + .af-fila { border-top: 1px solid var(--borde); }
+
+.ns-restante{display:block;margin-top:6px;color:var(--tinta-2)}

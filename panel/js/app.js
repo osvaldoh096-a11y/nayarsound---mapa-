@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612220424';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612220424';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612220424';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612220424';
-import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico } from './modelo.js?v=202612220424';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612220457';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612220457';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612220457';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612220457';
+import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico } from './modelo.js?v=202612220457';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612220424';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612220424';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612220424';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612220424';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612220424';
-import { fuentesDemo } from './demo.js?v=202612220424';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612220424';
-import { agendaDinero } from './agenda.js?v=202612220424';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612220424';
-import { leerCashflow } from './dashprestamos.js?v=202612220424';
-import { icono } from './iconos.js?v=202612220424';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612220424';
+} from './fechas.js?v=202612220457';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612220457';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612220457';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612220457';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612220457';
+import { fuentesDemo } from './demo.js?v=202612220457';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612220457';
+import { agendaDinero } from './agenda.js?v=202612220457';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612220457';
+import { leerCashflow } from './dashprestamos.js?v=202612220457';
+import { icono } from './iconos.js?v=202612220457';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612220457';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -1328,7 +1328,7 @@ function vistaNayarsound(m) {
   <h1 class="titulo-vista">NayarSound</h1>
   ${alertaSinDj(m)}
   ${tarjetaGasto()}
-  <div class="pf">${operacionNs(ns.operacion, m)}</div>
+  <div class="pf">${operacionNs(ns.operacion, m, ns.restanteMes)}</div>
   <div class="rejilla-ns">
     ${tarjetaAgenda(ns.agenda, m.hoy.idx)}
     ${tarjetaDeuda(ns.deuda)}
@@ -1397,7 +1397,14 @@ function tarjetaEntregaSemanal(es) {
   </article>`;
 }
 
-function operacionNs(op, m) {
+/** «≈ $X por recibir de N eventos por realizar»: total + gasolina − anticipo − pago promedio del DJ (REG-NS-06). */
+function lineaRestante(r) {
+  if (!r?.eventos) return '';
+  const sinDj = r.sinDj.length ? ` · ${r.sinDj.length} sin DJ` : '';
+  return `<span class="ns-restante" title="Total + gasolina − anticipo − pago promedio de cada DJ">≈ <b>${din(r.estimado + r.estimadoSinDj, 0)}</b> por recibir de ${cuenta(r.eventos)} ${r.eventos === 1 ? 'evento' : 'eventos'} por realizar${sinDj}</span>`;
+}
+
+function operacionNs(op, m, resto) {
   if (!op) return '';
   const { anterior: a, actual: c, proximo: p } = op;
   const kpi = (color, etiqueta, valor, sub) => `<article class="tarjeta pf-kpi pf-c-${color}">
@@ -1406,7 +1413,7 @@ function operacionNs(op, m) {
   const promedio = c.realizados ? c.gananciaPersonal / c.realizados : null;
   const kpis = `<section class="pf-kpis ns-kpis">
     ${kpi('azul', `Eventos de ${MESES[c.m - 1].toLowerCase()}`, esc(cuenta(c.eventos)), `${cuenta(c.realizados)} realizados · ${cuenta(c.agendados)} por realizar ${cambio(c.eventos, a.eventos)}`)}
-    ${kpi('verde', 'Tu ganancia del mes', cifraDoble(c.gananciaPersonal), promedio !== null ? `${din(promedio, 0)} por evento realizado` : 'Aún sin eventos realizados')}
+    ${kpi('verde', 'Tu ganancia del mes', cifraDoble(c.gananciaPersonal), `${promedio !== null ? `${din(promedio, 0)} por evento realizado` : 'Aún sin eventos realizados'}${lineaRestante(resto)}`)}
     ${kpi('ambar', `Agendados ${MESES[p.m - 1].toLowerCase()}`, esc(cuenta(p.eventos)), `${din(p.generado, 0)} por cobrar en eventos`)}
   </section>`;
 

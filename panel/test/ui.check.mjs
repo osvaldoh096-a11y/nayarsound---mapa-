@@ -184,6 +184,7 @@ try {
     }
     if (capturas) await pagina.locator(".ns-entrega").screenshot({ path: `${capturas}/ns-entrega.png` });
     revisar(/Entregar a Osvaldo/.test(await texto(pagina, '.ns-entrega')) && await pagina.locator('.ns-entrega .pm-fila').count() === 4, 'NayarSound: «Entregar a Osvaldo» de las últimas 4 semanas');
+    revisar(/≈ \$[\d,]+ por recibir de \d+ eventos? por realizar/.test(await texto(pagina, '.pf-c-verde .ns-restante')), 'NayarSound: «Tu ganancia del mes» muestra lo aproximado por recibir de los eventos por realizar');
     revisar(/\d+ eventos?\s*\$/.test(await texto(pagina, '.ns-entrega .pm-fila')) && await pagina.locator('.ns-entrega .pm-fila .ns-entrega-n').count() === 4, 'NayarSound: «Entregar a Osvaldo» muestra los eventos realizados de cada semana junto al monto');
     if (!rutaSnapshot) {
       // Cobros de eventos: primero a quien le falta anotar el pago al DJ, luego más días.

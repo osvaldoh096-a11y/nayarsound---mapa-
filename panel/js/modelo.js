@@ -7,17 +7,17 @@
 
 import {
   normalizar, idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, inferirFecha, etiquetaMes, leerEtiquetaMes, horaDesdeFraccion, fechaLarga,
-} from './fechas.js?v=202612220424';
-import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612220424';
+} from './fechas.js?v=202612220457';
+import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612220457';
 import {
   textoBajoEncabezado, tablaPorEncabezados, buscarFilaEncabezado, inicioRango, urlHoja,
   numeroCelda, letraColumna,
-} from './sheets.js?v=202612220424';
-import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612220424';
-import { leerDashboardPrestamos } from './dashprestamos.js?v=202612220424';
-import { modeloST } from './st.js?v=202612220424';
-import { modeloOperacion } from './nsops.js?v=202612220424';
-import { dinero } from './formato.js?v=202612220424';
+} from './sheets.js?v=202612220457';
+import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612220457';
+import { leerDashboardPrestamos } from './dashprestamos.js?v=202612220457';
+import { modeloST } from './st.js?v=202612220457';
+import { modeloOperacion } from './nsops.js?v=202612220457';
+import { dinero } from './formato.js?v=202612220457';
 
 export const URGENCIAS = ['vencido', 'hoy', 'proximo', 'sin-fecha', 'aviso'];
 const RANGO_URGENCIA = Object.fromEntries(URGENCIAS.map((u, i) => [u, i]));
@@ -215,7 +215,7 @@ function textoDeudaDesde(eventos) {
  * ese DJ por evento (últimos 3 meses; si no, su histórico; si no, el de la ciudad).
  * Los eventos sin DJ (vacío o «BUSCAR») se estiman con el promedio de la ciudad.
  */
-export function proyeccionCobros(registros, hoyIdx, meses = 2) {
+export function proyeccionCobros(registros, hoyIdx, meses = 2, desde = 1) {
   const pagado = (r) => normalizar(r.realizado) === 'SI' && typeof r.pagoDj === 'number' && r.pagoDj > 1 && r.idx !== null && r.idx <= hoyIdx;
   const prom = (lista) => (lista.length ? lista.reduce((t, x) => t + x, 0) / lista.length : null);
   const recientes = new Map(); const todos = new Map(); const ciudad = new Map();
@@ -234,7 +234,7 @@ export function proyeccionCobros(registros, hoyIdx, meses = 2) {
   };
   const { y, m } = ymdDesdeIdx(hoyIdx);
   const salida = [];
-  for (let k = 1; k <= meses; k++) {
+  for (let k = desde; k <= meses; k++) {
     const mm = m - 1 + k; const yy = y + Math.floor(mm / 12); const mes = (mm % 12) + 1;
     const ini = idxDesdeYMD(yy, mes, 1); const fin = idxDesdeYMD(mes === 12 ? yy + 1 : yy, mes === 12 ? 1 : mes + 1, 1) - 1;
     const eventos = registros.filter((r) => r.idx !== null && r.idx >= ini && r.idx <= fin && normalizar(r.realizado) !== 'SI' && typeof r.total === 'number');
@@ -632,6 +632,8 @@ export function modeloNayarsound({ nayarsound, agenda }, hoyIdx, minuto = null) 
   salida.operacion = modeloOperacion(ventas?.registros ?? [], dashboard, hoyIdx);
   salida.pagosDj = leerPagosDj(nayarsound, ventas, hoyIdx);
   salida.proyeccion = ventas ? proyeccionCobros(ventas.registros, hoyIdx) : null;
+  // Lo que falta recibir este mes de los eventos por realizar (misma regla REG-NS-06).
+  salida.restanteMes = ventas ? proyeccionCobros(ventas.registros, hoyIdx, 0, 0)[0] : null;
   const destinoPago = salida.pagosDj.disponible && ventas?.columnas?.llave && !nayarsound.demo
     ? { archivo: nayarsound.id, pestana: 'PAGOS DJ', columnas: ventas.columnas } : null;
   salida.pagosDj.destino = destinoPago;
