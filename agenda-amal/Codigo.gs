@@ -12,6 +12,7 @@
 const CONFIG = {
   TABLA: 'TABLA AGENDA', // nombre de la tabla de eventos
   DIAS_ATRAS: 7,         // días ya pasados que la lista puede mostrar
+  DIAS_DJ: 180,          // para saber qué DJs trabajan en cada ciudad: eventos desde hace estos días
   ID_HOJA: '',           // vacío = la hoja donde está instalado; en un proyecto aparte, el ID de AMAL AGENDA
   // La página se descarga de GitHub cada vez que se abre: así los cambios llegan solos,
   // sin pegar código ni publicar otra versión. Si GitHub no responde, se usa el archivo Index.
@@ -318,8 +319,28 @@ function respuesta_(t) {
     colPrimera: letra_(t.c0 + 1),
     colUltima: letra_(t.c0 + t.nCols),
     totalEventos: t.eventos.filter(function (e) { return !e.vacia; }).length,
+    djsPorCiudad: djsPorCiudad_(t, hoy),
     leido: Utilities.formatDate(new Date(), t.tz, 'HH:mm'),
   };
+}
+
+/** Qué DJs trabajan en cada ciudad (por sus eventos recientes y futuros): { CIUDAD: { DJ: eventos } }. */
+function djsPorCiudad_(t, hoy) {
+  const desde = hoy - CONFIG.DIAS_DJ;
+  const canonico = function (clave, v) {
+    const op = (t.listas[clave] || []).find(function (o) { return normal_(o.valor) === normal_(v); });
+    return op ? op.valor : '';
+  };
+  const out = {};
+  t.eventos.forEach(function (e) {
+    if (e.vacia || typeof e.fecha !== 'number' || e.fecha < desde) return;
+    const ciudad = canonico('ciudad', e.ciudad);
+    const dj = canonico('dj', e.dj);
+    if (!ciudad || !dj) return;
+    out[ciudad] = out[ciudad] || {};
+    out[ciudad][dj] = (out[ciudad][dj] || 0) + 1;
+  });
+  return out;
 }
 
 /* ------------------------------------------------------------------ */

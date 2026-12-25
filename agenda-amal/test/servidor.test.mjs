@@ -257,6 +257,19 @@ test('la página de GitHub es la misma que la del repositorio', () => {
   assert.ok(Buffer.byteLength(html) < 100 * 1024, 'cabe en la caché de Apps Script (100 KB)');
 });
 
+test('DJs por ciudad: los que trabajaron ahí en los últimos meses o tienen eventos', () => {
+  const h = crearHoja({ eventos: [
+    eventoEjemplo(-400, { CIUDAD: 'TEPIC', DJ: 'DJ TRES' }), // hace más de 6 meses: ya no cuenta
+    eventoEjemplo(-20, { CIUDAD: 'TEPIC', DJ: ' dj dos ' }),
+    eventoEjemplo(-3, { CIUDAD: 'TEPIC', DJ: 'DJ DOS' }),
+    eventoEjemplo(5, { CIUDAD: 'LEON', DJ: 'DJ UNO' }),
+    eventoEjemplo(9, { CIUDAD: 'LEON', DJ: 'NO ESTÁ EN LA LISTA' }),
+    eventoEjemplo(30, { CIUDAD: 'GUADALAJARA', DJ: '' }),
+  ] });
+  const d = h.llamar('obtenerDatos');
+  assert.deepEqual(d.djsPorCiudad, { TEPIC: { 'DJ DOS': 2 }, LEON: { 'DJ UNO': 1 } });
+});
+
 test('fechas: serial de la hoja', () => {
   assert.equal(SERIAL('2026-12-25'), 46381);
 });

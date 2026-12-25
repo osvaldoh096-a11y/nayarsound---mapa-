@@ -89,7 +89,19 @@ assert.equal(await page.locator('td.c-dia').first().getAttribute('rowspan'), '2'
 // Listas en orden alfabético
 assert.deepEqual(await page.locator('select[name=dj] option').allTextContents(), ['— Elige DJ —', 'BUSCAR', 'DJ DOS', 'DJ TRES', 'DJ UNO']);
 assert.deepEqual(await page.locator('select[name=tipoEvento] option').allTextContents(), ['— Sin especificar —', 'BODA', 'CUMPLEAÑOS', 'POSADA', 'XV']);
-assert.deepEqual(await page.locator('[data-chips=ciudad] .chip').allTextContents(), ['GUADALAJARA', 'LEON', 'MONTERREY', 'TEPIC']);
+// Monterrey está en pausa: no sale para agendar ni en el filtro (no tiene eventos)
+assert.deepEqual(await page.locator('[data-chips=ciudad] .chip:visible').allTextContents(), ['GUADALAJARA', 'LEON', 'TEPIC']);
+assert.equal(await page.locator('#filtroCiudad .chip', { hasText: 'MONTERREY' }).count(), 0);
+// Horas extra no se piden al agendar (se anotan al terminar el evento)
+assert.equal(await page.locator('[data-campo=horasExtra]').isVisible(), false);
+assert.equal(await page.locator('#km').count(), 0);
+// Al elegir ciudad, el DJ viene de los que trabajan ahí
+const opcionesDj = () => page.locator('select[name=dj] option').allTextContents();
+async function elegirDj(p, nombre) {
+  const hay = await p.locator('select[name=dj] option', { hasText: nombre }).count();
+  if (!hay) await p.selectOption('select[name=dj]', '__todos');
+  await p.selectOption('select[name=dj]', nombre);
+}
 
 // Recordatorios: mismo texto que la fórmula de la hoja
 const rec = decodeURIComponent((await page.locator('#lnkWhatsRec').getAttribute('href')).split('text=')[1]);
@@ -161,6 +173,7 @@ assert.equal(await verSonido(), true);
 assert.equal(await page.inputValue('input[name=sonidoDe]'), '', 'en Tepic lo elige ella');
 await page.click('[data-chips=sonidoDe] .chip[data-valor="PAUL"]');
 await page.click('[data-chips=ciudad] .chip[data-valor="LEON"]');
+assert.deepEqual(await opcionesDj(), ['— Elige DJ —', 'DJ TRES', 'DJ UNO', 'BUSCAR', 'Ver todos los DJs…']);
 assert.equal(await verSonido(), false);
 assert.equal(await page.inputValue('input[name=sonidoDe]'), 'OSVALDO');
 assert.match(await page.locator('#ocupados').textContent(), /Ese día en LEON: DJ UNO/);
@@ -171,13 +184,22 @@ await page.fill('input[name=nombre]', 'Nueva Clienta');
 await page.fill('input[name=telefono]', '477 555 1234');
 await page.fill('textarea[name=musica]', 'Banda, cumbias y pop');
 await page.click('[data-chips=tipoSonido] .chip[data-valor="ALIEN"]');
+await page.selectOption('select[name=dj]', 'DJ UNO');
+await page.click('[data-chips=ciudad] .chip[data-valor="GUADALAJARA"]');
+assert.equal(await page.inputValue('select[name=dj]'), 'DJ UNO', 'DJ UNO también trabaja en Guadalajara');
+await page.click('[data-chips=ciudad] .chip[data-valor="LEON"]');
+await page.selectOption('select[name=dj]', 'DJ TRES');
+await page.click('[data-chips=ciudad] .chip[data-valor="GUADALAJARA"]');
+assert.equal(await page.inputValue('select[name=dj]'), '', 'DJ TRES no trabaja en Guadalajara: se quita');
+await page.click('[data-chips=ciudad] .chip[data-valor="LEON"]');
+await page.selectOption('select[name=dj]', '__todos');
+assert.deepEqual(await opcionesDj(), ['— Elige DJ —', 'BUSCAR', 'DJ DOS', 'DJ TRES', 'DJ UNO']);
 await page.selectOption('select[name=dj]', 'DJ DOS');
 await page.fill('input[name=total]', '4000');
 await page.fill('input[name=anticipo]', '1500');
 assert.equal(await page.inputValue('input[name=fechaAnticipo]'), '25 diciembre 2026'); // se llena sola con hoy
 assert.match(await page.locator('#resta').textContent(), /2,500/);
-await page.fill('#km', '33');
-assert.equal(await page.inputValue('input[name=gasolina]'), '350');
+await page.fill('input[name=gasolina]', '350');
 if (CAPTURAS) await page.locator('#panelForm').screenshot({ path: path.join(CAPTURAS, 'agenda-formulario.png') });
 await page.click('#btnGuardar');
 await page.waitForFunction(() => /Evento guardado/.test(document.querySelector('#toast').textContent));
@@ -203,6 +225,11 @@ await page.locator('tr.evento', { hasText: 'Sofía Ficticia' }).locator('td.c-co
 assert.match(await page.locator('#tituloForm').textContent(), /Editar evento/);
 assert.equal(await page.inputValue('input[name=nombre]'), 'Sofía Ficticia');
 assert.equal(await verSonido(), false); // Guadalajara
+assert.equal(await page.locator('[data-campo=horasExtra]').isVisible(), false, 'evento futuro: sin horas extra');
+await page.locator('tr.evento', { hasText: 'Luis Prueba' }).locator('[data-editar]').click();
+assert.equal(await page.locator('[data-campo=horasExtra]').isVisible(), true, 'evento de hoy: ya se anotan');
+assert.equal(await page.inputValue('select[name=horasExtra]'), '1');
+assert.equal(await page.inputValue('select[name=dj]'), 'DJ TRES');
 await page.locator('tr.evento', { hasText: 'Pedro Muestra' }).locator('[data-editar]').click();
 assert.equal(await page.inputValue('input[name=nombre]'), 'Pedro Muestra');
 assert.equal(await verSonido(), true); // Tepic: se ve y conserva JORGE
@@ -211,7 +238,8 @@ assert.equal(await page.locator('tr.en-edicion').count(), 1);
 assert.equal(await page.inputValue('select[name=dj]'), 'BUSCAR');
 assert.equal(await page.inputValue('input[name=inicio]'), '18:00');
 assert.equal(await page.inputValue('input[name=fecha]'), '29 diciembre 2026');
-await page.selectOption('select[name=dj]', 'DJ UNO');
+assert.deepEqual(await opcionesDj(), ['— Elige DJ —', 'DJ DOS', 'DJ UNO', 'BUSCAR', 'Ver todos los DJs…']); // Tepic
+await elegirDj(page, 'DJ UNO');
 await page.fill('input[name=anticipo]', '2000');
 if (CAPTURAS) await page.locator('#panelForm').screenshot({ path: path.join(CAPTURAS, 'agenda-editar.png') });
 await page.click('#btnGuardar');
@@ -229,7 +257,7 @@ await page.fill('input[name=fecha]', '40 junio');
 await page.click('[data-chips=ciudad] .chip[data-valor="TEPIC"]');
 await page.fill('input[name=inicio]', '17:00');
 await page.click('[data-chips=sonidoDe] .chip[data-valor="OSVALDO"]');
-await page.selectOption('select[name=dj]', 'DJ UNO');
+await elegirDj(page, 'DJ UNO');
 await page.fill('input[name=telefono]', '3110000000');
 await page.fill('input[name=total]', '2500');
 await page.click('#btnGuardar');

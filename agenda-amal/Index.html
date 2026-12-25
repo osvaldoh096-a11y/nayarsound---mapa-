@@ -258,7 +258,7 @@
         <div class="campo w-auto" data-campo="sonidoDe"><span>Sonido de <b>*</b></span><div class="chips" data-chips="sonidoDe"></div><input type="hidden" name="sonidoDe"></div>
         <div class="campo w-auto" data-campo="tipoSonido"><span>Tipo sonido</span><div class="chips" data-chips="tipoSonido" data-opcional="1"></div><input type="hidden" name="tipoSonido"></div>
         <label class="campo w-sel" data-campo="dj"><span>DJ <b>*</b></span><select name="dj"></select></label>
-        <label class="campo w-dinero" data-campo="horasExtra"><span>Horas extra</span><select name="horasExtra"></select></label>
+        <label class="campo w-dinero" data-campo="horasExtra" title="Se anotan al terminar el evento"><span>Horas extra</span><select name="horasExtra"></select></label>
         <div class="campo w-auto"><span>&nbsp;</span>
           <div class="grupo">
             <label class="toggle"><input type="checkbox" name="factura"><span>Factura</span></label>
@@ -279,7 +279,6 @@
         <label class="campo w-dinero" data-campo="total"><span>Total <b>*</b></span><input type="number" name="total" min="0" step="any" inputmode="decimal"></label>
         <label class="campo w-dinero" data-campo="anticipo"><span>Anticipo</span><input type="number" name="anticipo" min="0" step="any" inputmode="decimal"></label>
         <label class="campo w-fecha" data-campo="fechaAnticipo"><span>Fecha anticipo<em id="vistaAnticipo"></em></span><input type="text" name="fechaAnticipo" placeholder="ej. hoy" autocomplete="off"></label>
-        <label class="campo w-km"><span>Km</span><input type="number" id="km" min="0" step="any" inputmode="decimal" placeholder="0"></label>
         <label class="campo w-dinero" data-campo="gasolina"><span>Gasolina</span><input type="number" name="gasolina" min="0" step="any" inputmode="decimal"></label>
         <div class="campo w-dinero"><span>Resta</span><b id="resta" class="resta">$0</b></div>
         <div class="botones">
@@ -595,8 +594,73 @@
       ponerChip(clave, b.getAttribute('data-valor'));
       quitarError(clave);
       if (clave === 'sonidoDe') S.sonidoAuto = false;
-      if (clave === 'ciudad') { ajustarSonidoDe(); revisarOcupados(); }
+      if (clave === 'ciudad') {
+        S.djTodos = false;
+        ajustarSonidoDe();
+        // Si el DJ elegido no trabaja en la nueva ciudad, se quita para no agendarlo por error.
+        var dj = form.elements.dj.value;
+        var deCiudad = djsDeCiudad(form.elements.ciudad.value);
+        armarDj(dj && (esDjGeneral(dj) || deCiudad[normal(dj)] || !Object.keys(deCiudad).length) ? dj : '');
+        revisarOcupados();
+      }
     });
+  }
+
+  // Ciudades donde por ahora no se trabaja: no salen para agendar (sí si un evento ya las tiene).
+  var CIUDADES_PAUSADAS = ['MONTERREY', 'QUERETARO'];
+  function pausada(c) { return CIUDADES_PAUSADAS.indexOf(normal(c)) >= 0; }
+
+  // DJs por ciudad: los que han trabajado ahí (lo calcula el servidor con los eventos recientes).
+  var VER_TODOS = '__todos';
+  function esDjGeneral(v) { return /BUSCAR|VENDIDO|SONIDO SOLO/.test(normal(v)); }
+  function djsDeCiudad(ciudad) {
+    var mapa = S.datos.djsPorCiudad;
+    if (!mapa) { // servidor anterior: con los eventos que ya llegaron
+      mapa = {};
+      S.datos.eventos.forEach(function (e) {
+        if (!e.ciudad || !e.dj) return;
+        var c = normal(e.ciudad);
+        mapa[c] = mapa[c] || {};
+        mapa[c][e.dj] = 1;
+      });
+    }
+    var out = {};
+    Object.keys(mapa).forEach(function (c) {
+      if (normal(c) !== normal(ciudad)) return;
+      Object.keys(mapa[c]).forEach(function (d) { out[normal(d)] = true; });
+    });
+    return out;
+  }
+  function opcionesDj(lista) {
+    return lista.map(function (o) { return '<option value="' + esc(o.valor) + '">' + esc(o.valor) + '</option>'; }).join('');
+  }
+  function armarDj(incluir) {
+    var sel = form.elements.dj;
+    var actual = incluir !== undefined ? incluir : (sel.value === VER_TODOS ? '' : sel.value);
+    var ciudad = form.elements.ciudad.value;
+    var lista = S.datos.listas.dj || [];
+    var deCiudad = ciudad && !S.djTodos ? djsDeCiudad(ciudad) : null;
+    var propios = deCiudad ? lista.filter(function (o) {
+      return !esDjGeneral(o.valor) && (deCiudad[normal(o.valor)] || (actual && normal(o.valor) === normal(actual)));
+    }) : [];
+    var html = '<option value="">— Elige DJ —</option>';
+    if (!deCiudad || !propios.length) {
+      html += opcionesDj(lista);
+    } else {
+      html += '<optgroup label="DJs de ' + esc(ciudad) + '">' + opcionesDj(propios) + '</optgroup>' +
+        '<optgroup label="Otros">' + opcionesDj(lista.filter(function (o) { return esDjGeneral(o.valor); })) +
+        '<option value="' + VER_TODOS + '">Ver todos los DJs…</option></optgroup>';
+    }
+    sel.innerHTML = html;
+    sel.value = actual;
+    if (sel.value !== actual) sel.value = '';
+    pintarSelect('dj');
+  }
+
+  // Horas extra: se anotan al terminar el evento (para medir lo que contratan con cada DJ).
+  function ajustarHorasExtra() {
+    var ver = !!S.edicion && (S.edicion.fecha <= S.datos.hoy || Number(form.elements.horasExtra.value) > 0);
+    form.querySelector('[data-campo="horasExtra"]').hidden = !ver;
   }
 
   // «Sonido de» solo se pregunta en Tepic (ahí hay sonido de socios); en las demás ciudades todo el sonido es de OSVALDO.
@@ -622,13 +686,14 @@
       var v = b.getAttribute('data-valor');
       var activo = normal(v) === normal(valor || '');
       b.classList.toggle('activo', activo);
+      if (clave === 'ciudad') b.hidden = pausada(v) && !activo;
       var o = v ? opcion(clave, v) : null;
       b.style.cssText = activo && o && o.fondo ? 'background:' + o.fondo + ';color:' + (o.texto || '#000') + ';border-color:' + o.fondo : '';
     });
   }
 
   function armarListas() {
-    armarSelect('dj', 'dj', '— Elige DJ —');
+    armarDj();
     armarSelect('tipoEvento', 'tipoEvento', '— Sin especificar —');
     armarSelect('horasExtra', 'horasExtra', 'Ninguna');
     armarChips('ciudad');
@@ -652,7 +717,9 @@
     S.edicion = null;
     ['ciudad', 'sonidoDe', 'tipoSonido'].forEach(function (k) { ponerChip(k, ''); });
     S.sonidoAuto = false;
+    S.djTodos = false;
     ajustarSonidoDe();
+    armarDj();
     form.elements.horas.value = '5';
     pintarSelect('dj');
     $('tituloForm').innerHTML = 'Agendar evento';
@@ -665,11 +732,12 @@
     calcularResta();
     revisarOcupados();
     marcarEdicion();
+    ajustarHorasExtra();
   }
 
   function llenarForm(ev) {
     limpiarForm();
-    S.edicion = { fila: ev.fila, huella: ev.huella };
+    S.edicion = { fila: ev.fila, huella: ev.huella, fecha: Math.floor(num(ev.fecha)) };
     var f = form.elements;
     f.fecha.value = typeof ev.fecha === 'number' ? textoFechaCampo(ev.fecha) : '';
     f.inicio.value = inputHora(ev.inicio);
@@ -680,7 +748,6 @@
     f.domicilio.value = ev.domicilio;
     f.coordenadas.value = ev.coordenadas;
     f.musica.value = ev.musica;
-    f.dj.value = (opcion('dj', ev.dj) || {}).valor || '';
     f.horasExtra.value = ev.horasExtra === '' ? '' : String(ev.horasExtra);
     f.factura.checked = normal(ev.factura) === 'SI';
     f.bloqueado.checked = normal(ev.bloqueado) === 'SI';
@@ -692,6 +759,8 @@
     ponerChip('sonidoDe', (opcion('sonidoDe', ev.sonidoDe) || {}).valor || '');
     S.sonidoAuto = false;
     ajustarSonidoDe();
+    armarDj((opcion('dj', ev.dj) || {}).valor || '');
+    ajustarHorasExtra();
     ponerChip('tipoSonido', (opcion('tipoSonido', ev.tipoSonido) || {}).valor || '');
     pintarSelect('dj');
     $('tituloForm').innerHTML = 'Editar evento<span class="editando">' + esc(textoDiaCorto(ev.fecha)) +
@@ -732,6 +801,11 @@
   function quitarError(k) {
     var c = form.querySelector('[data-campo="' + k + '"]');
     if (c) c.classList.remove('error');
+    cerrarErroresSiListo();
+  }
+  // Cuando ya se corrigió todo lo marcado, el aviso rojo se quita solo.
+  function cerrarErroresSiListo() {
+    if (!form.querySelector('.campo.error')) $('errores').hidden = true;
   }
   function marcarError(k) {
     var el = form.querySelector('[data-campo="' + k + '"]');
@@ -984,6 +1058,9 @@
   function pintarFiltroCiudad() {
     var html = '<button type="button" class="chip" data-valor="">TODAS</button>';
     (S.datos.listas.ciudad || []).forEach(function (o) {
+      // Las ciudades en pausa solo salen si hay eventos en ellas.
+      if (pausada(o.valor) && normal(o.valor) !== normal(S.ciudad) &&
+        !S.datos.eventos.some(function (e) { return normal(e.ciudad) === normal(o.valor); })) return;
       html += '<button type="button" class="chip" data-valor="' + esc(o.valor) + '"><i' +
         (o.fondo ? ' style="background:' + o.fondo + '"' : '') + '></i>' + esc(o.valor) + '</button>';
     });
@@ -1127,7 +1204,15 @@
       if (r.serial) el.value = textoFechaCampo(r.serial);
     });
   });
-  form.elements.dj.addEventListener('change', function () { pintarSelect('dj'); });
+  form.elements.dj.addEventListener('change', function () {
+    if (this.value === VER_TODOS) {
+      S.djTodos = true;
+      armarDj();
+      try { this.showPicker(); } catch (e) { this.focus(); }
+      return;
+    }
+    pintarSelect('dj');
+  });
   form.elements.musica.addEventListener('input', ajustarMusica);
   form.addEventListener('input', function (ev) {
     var c = ev.target.closest('.campo');
@@ -1135,10 +1220,7 @@
   });
   form.addEventListener('change', function (ev) {
     var c = ev.target.closest('.campo');
-    if (c) c.classList.remove('error');
-  });
-  $('km').addEventListener('input', function () {
-    form.elements.gasolina.value = $('km').value === '' ? '' : gasPorKm($('km').value);
+    if (c && c.classList.contains('error')) { c.classList.remove('error'); cerrarErroresSiListo(); }
   });
   $('gasKm').addEventListener('input', function () {
     $('gasCobrar').textContent = dinero.format(gasPorKm($('gasKm').value));
