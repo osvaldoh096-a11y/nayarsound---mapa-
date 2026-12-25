@@ -582,7 +582,15 @@
     });
   }
 
+  // Colores que solo cambian aquí; la hoja se queda igual. TONY va en azul, como los DJs de Tepic.
+  var COLORES_APP = { dj: { TONY: { fondo: '#1c4587', texto: '#ffffff' } } };
   function ordenarListas(listas) {
+    Object.keys(COLORES_APP).forEach(function (k) {
+      (listas[k] || []).forEach(function (o) {
+        var c = COLORES_APP[k][normal(o.valor)];
+        if (c) { o.fondo = c.fondo; o.texto = c.texto; }
+      });
+    });
     Object.keys(listas).forEach(function (k) {
       listas[k] = listas[k].slice().sort(k === 'horasExtra'
         ? function (a, b) { return Number(a.valor) - Number(b.valor); }
@@ -1019,7 +1027,7 @@
       html += '<div><div class="rec-tit">' + esc(textoDiaCorto(r.dia).toUpperCase()) + etq + ' <span class="n">· ' + r.n + '</span></div>';
       if (!r.ciudades.length) html += '<div class="rec-linea gris">Sin DJ</div>';
       r.ciudades.forEach(function (c) {
-        html += '<div class="rec-linea">' + chipColor('ciudad', c.ciudad, c.ciudad || 'SIN CIUDAD') +
+        html += '<div class="rec-linea" title="' + esc(c.ciudad || 'Sin ciudad') + '">' +
           c.djs.map(function (x) { return chipColor('dj', x.dj, x.dj + (x.n > 1 ? ' (' + x.n + ')' : '')); }).join('') + '</div>';
       });
       html += '</div>';

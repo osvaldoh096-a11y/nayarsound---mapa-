@@ -83,6 +83,11 @@ assert.equal(await page.locator('tr.evento', { hasText: 'Evento Lejano' }).locat
 // SONIDO: solo el tipo (MACKIE/ALIEN); «Sonido de» no se muestra en la tabla
 assert.equal(await page.locator('tr.evento', { hasText: 'Pedro Muestra' }).locator('td.c-sonido').textContent(), 'ALIEN');
 assert.equal(await page.locator('tr.evento', { hasText: 'Pedro Muestra' }).locator('.pill', { hasText: 'JORGE' }).count(), 0);
+// TONY va en azul (solo en la app; en la hoja es lila)
+await elegirDj(page, 'TONY');
+assert.equal(await page.locator('select[name=dj]').evaluate((s) => s.style.background || getComputedStyle(s).backgroundColor), 'rgb(28, 69, 135)');
+await elegirDj(page, '');
+
 // Sin columna AVISOS: lo que falta se ve en su columna
 assert.equal(await page.locator('.tabla thead th', { hasText: 'AVISOS' }).count(), 0);
 const filaDe = (nombre) => page.locator('tr.evento', { hasText: nombre });
@@ -108,7 +113,7 @@ const fondos = await page.locator('td.c-dia').evaluateAll((tds) => tds.map((td) 
 assert.deepEqual(fondos, ['rgb(0, 0, 0)', 'rgb(111, 168, 220)', 'rgb(111, 168, 220)', 'rgb(153, 0, 255)', 'rgb(201, 218, 248)', 'rgb(164, 194, 244)']);
 
 // Listas en orden alfabético
-assert.deepEqual(await page.locator('select[name=dj] option').allTextContents(), ['—', 'BUSCAR', 'DJ DOS', 'DJ TRES', 'DJ UNO']);
+assert.deepEqual(await page.locator('select[name=dj] option').allTextContents(), ['—', 'BUSCAR', 'DJ DOS', 'DJ TRES', 'DJ UNO', 'TONY']);
 assert.deepEqual(await page.locator('select[name=tipoEvento] option').allTextContents(), ['—', 'BODA', 'CUMPLEAÑOS', 'POSADA', 'XV']);
 // Monterrey está en pausa: no sale para agendar ni en el filtro (no tiene eventos)
 assert.deepEqual(await page.locator('[data-chips=ciudad] .chip:visible').allTextContents(), ['GUADALAJARA', 'LEON', 'TEPIC']);
@@ -133,6 +138,10 @@ await page.click('#btnCopiarRec');
 const rec = await page.evaluate(() => window.__copiado);
 assert.equal(rec, '📅 *HOY VIERNES 25 DE DICIEMBRE*\n\n📌 2 EVENTOS\n🟣 GUADALAJARA: DJ UNO\n🟠 LEON: DJ TRES\n\n' +
   '📅 *MAÑANA SÁBADO 26 DE DICIEMBRE*\n\n📌 1 EVENTO\n🟠 LEON: DJ UNO');
+
+// Recordatorios en pantalla: sin la ciudad (se distingue por el color de cada DJ), un renglón por ciudad
+assert.deepEqual(await page.locator('#recordatorios .rec-linea').allTextContents(), ['DJ UNO', 'DJ TRES', 'DJ UNO']);
+assert.equal(await page.locator('#recordatorios .pill', { hasText: /GUADALAJARA|LEON/ }).count(), 0);
 
 // Ya no hay cotizador de gas arriba
 assert.equal(await page.locator('#gasKm, .b-gas').count(), 0);
@@ -253,7 +262,7 @@ await page.click('[data-chips=ciudad] .chip[data-valor="GUADALAJARA"]');
 assert.equal(await page.inputValue('select[name=dj]'), '', 'DJ TRES no trabaja en Guadalajara: se quita');
 await page.click('[data-chips=ciudad] .chip[data-valor="LEON"]');
 await page.selectOption('select[name=dj]', '__todos');
-assert.deepEqual(await opcionesDj(), ['—', 'BUSCAR', 'DJ DOS', 'DJ TRES', 'DJ UNO']);
+assert.deepEqual(await opcionesDj(), ['—', 'BUSCAR', 'DJ DOS', 'DJ TRES', 'DJ UNO', 'TONY']);
 await page.selectOption('select[name=dj]', 'DJ DOS');
 await page.fill('input[name=total]', '4000');
 await page.fill('input[name=anticipo]', '1500');

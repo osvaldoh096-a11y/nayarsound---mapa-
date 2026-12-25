@@ -18,7 +18,7 @@ const COLOR = (r, g, b) => ({ rgbColor: { red: r, green: g, blue: b } });
 const LISTAS = {
   'SONIDO DE': [['OSVALDO', COLOR(0.42, 0.05, 0.68)], ['JORGE', COLOR(0.12, 0.37, 1)], ['PAUL', COLOR(0.18, 0.45, 0.84)]],
   CIUDAD: [['TEPIC', COLOR(0.12, 0.37, 1)], ['GUADALAJARA', COLOR(0.42, 0.05, 0.68)], ['LEON', COLOR(1, 0.91, 0.29)], ['MONTERREY', COLOR(0.07, 0.45, 0.29)]],
-  DJ: [['DJ UNO'], ['DJ DOS'], ['DJ TRES'], ['BUSCAR', COLOR(0.69, 0.01, 0.01)]],
+  DJ: [['DJ UNO'], ['DJ DOS'], ['DJ TRES'], ['BUSCAR', COLOR(0.69, 0.01, 0.01)], ['TONY', COLOR(0.9, 0.81, 0.95)]],
   'TIPO SONIDO': [['ALIEN'], ['MACKIE']],
   'TIPO EVENTO': [['BODA'], ['XV'], ['CUMPLEAÑOS'], ['POSADA']],
   'Horas Extra': [['1'], ['2'], ['3']],
