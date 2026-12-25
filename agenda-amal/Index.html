@@ -164,9 +164,10 @@
   @media (max-width: 1599px) { .col-opcional { display: none; } }
   /* Fecha como hoja de agenda: número grande + día y mes */
   .c-dia { vertical-align: top !important; background: #fbf8f1; border-right: 1px solid var(--line); padding: 6px 8px !important; }
-  .dia-hoja { display: flex; align-items: center; gap: 6px; }
-  .dia-num { font-family: var(--titulo); font-size: 21px; font-weight: 700; line-height: 1; min-width: 24px; text-align: right; }
-  .dia-txt { display: flex; flex-direction: column; font-family: var(--mono); font-size: 9.5px; letter-spacing: .06em; line-height: 1.25; color: inherit; text-transform: uppercase; }
+  .dia-hoja { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+  .dia-num { font-family: var(--titulo); font-size: 22px; font-weight: 700; line-height: 1; }
+  .dia-mes { font-family: var(--titulo); font-size: 18px; font-weight: 700; line-height: 1; text-transform: uppercase; letter-spacing: .02em; }
+  .dia-txt { display: flex; align-items: center; gap: 5px; margin-top: 4px; font-family: var(--mono); font-size: 9.5px; letter-spacing: .06em; line-height: 1.25; color: inherit; text-transform: uppercase; }
   .c-dia .etq, .c-dia .etq.manana { background: #fff; color: #111; }
   .etq { display: inline-block; font-family: var(--mono); font-size: 9.5px; letter-spacing: .06em; padding: 1px 5px; border-radius: 4px; color: #fff; background: var(--naranja); font-weight: 600; }
   .etq.manana { background: var(--acento); }
@@ -1196,9 +1197,10 @@
         : dia === d.hoy + 1 ? '<span class="etq manana">MAÑANA</span>'
         : '<span>' + esc(DIAS[fd.getUTCDay()].slice(0, 3)) + '</span>';
       var col = colorFecha(dia, nDia || 0);
-      celdaDia = '<td class="c-dia" rowspan="' + primeroDelDia + '" style="background:' + col[0] + ';color:' + col[1] + '" title="' + esc(textoDiaLargo(dia)) + '"><div class="dia-hoja">' +
-        '<span class="dia-num">' + fd.getUTCDate() + '</span><span class="dia-txt">' + semana +
-        '<span>' + esc(MESES_C[fd.getUTCMonth()]) + (fd.getUTCFullYear() !== anioHoy() ? ' ' + fd.getUTCFullYear() : '') + '</span></span></div></td>';
+      // Día y mes en grande («25 DIC»); abajo el día de la semana (o HOY/MAÑANA) y el año si no es este.
+      celdaDia = '<td class="c-dia" rowspan="' + primeroDelDia + '" style="background:' + col[0] + ';color:' + col[1] + '" title="' + esc(textoDiaLargo(dia)) + '">' +
+        '<div class="dia-hoja"><span class="dia-num">' + fd.getUTCDate() + '</span><span class="dia-mes">' + esc(MESES_C[fd.getUTCMonth()]) + '</span></div>' +
+        '<div class="dia-txt">' + semana + (fd.getUTCFullYear() !== anioHoy() ? '<span>' + fd.getUTCFullYear() + '</span>' : '') + '</div></td>';
     }
     var hora = hora24(e.inicio);
     var fin = esNumero(e.inicio) && esNumero(e.horas) ? hora24(e.inicio + e.horas / 24) : '';

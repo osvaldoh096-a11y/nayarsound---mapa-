@@ -89,6 +89,8 @@ await page.setViewportSize({ width: 1280, height: 900 });
 assert.match(await page.locator('#lnkHoja').getAttribute('href'), /#gid=0$/);
 assert.match(await page.locator('tr.evento .pill', { hasText: 'LEON' }).first().getAttribute('style'), /background:#ffe84a/);
 assert.equal(await page.locator('td.c-dia').first().getAttribute('rowspan'), '2'); // hoy hay 2 eventos
+// El mes va en grande junto al día
+assert.deepEqual(await page.locator('td.c-dia .dia-hoja').allTextContents(), ['25dic', '26dic', '29dic', '6ene', '3feb']);
 // Fechas con los colores de la hoja: hoy negro, este mes azul, mes siguiente morado, después franjas azules
 const fondos = await page.locator('td.c-dia').evaluateAll((tds) => tds.map((td) => getComputedStyle(td).backgroundColor));
 assert.deepEqual(fondos, ['rgb(0, 0, 0)', 'rgb(111, 168, 220)', 'rgb(111, 168, 220)', 'rgb(153, 0, 255)', 'rgb(201, 218, 248)']);
