@@ -63,6 +63,7 @@
   .btn-acento:hover { background: var(--acento-osc); border-color: var(--acento-osc); color: #fff; }
   .btn[disabled], .btn.apagado { opacity: .45; cursor: default; pointer-events: none; }
   .btn-chico { padding: 4px 8px; font-size: 10px; }
+  .btn-icono { padding: 4px 7px; line-height: 0; }
 
   main { padding: 14px 18px 60px; max-width: 1800px; margin: 0 auto; }
   .badge { font-family: var(--mono); font-size: 10px; letter-spacing: .05em; color: var(--suave); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 3px 7px; font-weight: 500; }
@@ -1162,6 +1163,9 @@
     marcarEdicion();
   }
 
+  // Ícono de copiar: un cuadro sobre otro.
+  var ICONO_COPIAR = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
   function filaEvento(e, primeroDelDia) {
     var d = S.datos;
     var dia = Math.floor(e.fecha);
@@ -1230,7 +1234,7 @@
       '<td class="c-avisos">' + avisos.map(function (a) { return '<span class="aviso" title="' + esc(a[1]) + '">' + esc(a[0]) + '</span>'; }).join('') + marcas + '</td>' +
       '<td><span class="acc-fila">' +
         '<button type="button" class="btn btn-chico" title="Editar" data-editar="' + e.fila + '">✎</button>' +
-        '<button type="button" class="btn btn-chico" title="Resumen para el DJ" data-dj="' + e.fila + '">DJ</button>' +
+        '<button type="button" class="btn btn-chico btn-icono" title="Copiar resumen para el DJ" aria-label="Copiar resumen para el DJ" data-dj="' + e.fila + '">' + ICONO_COPIAR + '</button>' +
         '<a class="btn btn-chico" target="_blank" rel="noopener" title="Ver en la hoja" href="' + esc(enlaceHoja) + '">↗</a>' +
       '</span></td>' +
     '</tr>';
