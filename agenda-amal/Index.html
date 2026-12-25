@@ -166,7 +166,8 @@
   .c-dia { vertical-align: top !important; background: #fbf8f1; border-right: 1px solid var(--line); padding: 6px 8px !important; }
   .dia-hoja { display: flex; align-items: center; gap: 6px; }
   .dia-num { font-family: var(--titulo); font-size: 21px; font-weight: 700; line-height: 1; min-width: 24px; text-align: right; }
-  .dia-txt { display: flex; flex-direction: column; font-family: var(--mono); font-size: 9.5px; letter-spacing: .06em; line-height: 1.25; color: var(--muted); text-transform: uppercase; }
+  .dia-txt { display: flex; flex-direction: column; font-family: var(--mono); font-size: 9.5px; letter-spacing: .06em; line-height: 1.25; color: inherit; text-transform: uppercase; }
+  .c-dia .etq, .c-dia .etq.manana { background: #fff; color: #111; }
   .etq { display: inline-block; font-family: var(--mono); font-size: 9.5px; letter-spacing: .06em; padding: 1px 5px; border-radius: 4px; color: #fff; background: var(--naranja); font-weight: 600; }
   .etq.manana { background: var(--acento); }
   .pill { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: 700; letter-spacing: 0; border: 1px solid var(--line2); color: var(--suave); background: #fff; }
@@ -1154,9 +1155,11 @@
     var diaAnterior = null;
     var porDia = {};
     evs.forEach(function (e) { var k = Math.floor(e.fecha); porDia[k] = (porDia[k] || 0) + 1; });
+    var nDia = -1;
     evs.forEach(function (e) {
       var dia = Math.floor(e.fecha);
-      html += filaEvento(e, dia !== diaAnterior ? porDia[dia] : 0);
+      if (dia !== diaAnterior) nDia++;
+      html += filaEvento(e, dia !== diaAnterior ? porDia[dia] : 0, nDia);
       diaAnterior = dia;
     });
     $('lista').innerHTML = html;
@@ -1166,7 +1169,20 @@
   // Ícono de copiar: un cuadro sobre otro.
   var ICONO_COPIAR = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
     '<rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
-  function filaEvento(e, primeroDelDia) {
+  // Mismos colores que el formato condicional de la columna FECHA en la hoja.
+  function colorFecha(dia, nDia) {
+    var hoy = S.datos.hoy;
+    if (dia === hoy) return ['#000000', '#ffffff'];
+    if (dia < hoy) return ['#999999', '#ffffff'];
+    var f = fechaDeSerial(dia), h = fechaDeSerial(hoy);
+    var mes = f.getUTCFullYear() * 12 + f.getUTCMonth();
+    var mesHoy = h.getUTCFullYear() * 12 + h.getUTCMonth();
+    if (mes === mesHoy) return ['#6fa8dc', '#ffffff'];
+    if (mes === mesHoy + 1) return ['#9900ff', '#ffffff'];
+    return [nDia % 2 ? '#a4c2f4' : '#c9daf8', '#1f2633']; // después: las franjas azules de la tabla
+  }
+
+  function filaEvento(e, primeroDelDia, nDia) {
     var d = S.datos;
     var dia = Math.floor(e.fecha);
     var realizado = normal(e.realizado) === 'SI';
@@ -1179,7 +1195,8 @@
       var semana = dia === d.hoy ? '<span class="etq">HOY</span>'
         : dia === d.hoy + 1 ? '<span class="etq manana">MAÑANA</span>'
         : '<span>' + esc(DIAS[fd.getUTCDay()].slice(0, 3)) + '</span>';
-      celdaDia = '<td class="c-dia" rowspan="' + primeroDelDia + '" title="' + esc(textoDiaLargo(dia)) + '"><div class="dia-hoja">' +
+      var col = colorFecha(dia, nDia || 0);
+      celdaDia = '<td class="c-dia" rowspan="' + primeroDelDia + '" style="background:' + col[0] + ';color:' + col[1] + '" title="' + esc(textoDiaLargo(dia)) + '"><div class="dia-hoja">' +
         '<span class="dia-num">' + fd.getUTCDate() + '</span><span class="dia-txt">' + semana +
         '<span>' + esc(MESES_C[fd.getUTCMonth()]) + (fd.getUTCFullYear() !== anioHoy() ? ' ' + fd.getUTCFullYear() : '') + '</span></span></div></td>';
     }

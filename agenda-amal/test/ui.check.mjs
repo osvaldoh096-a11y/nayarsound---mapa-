@@ -89,6 +89,9 @@ await page.setViewportSize({ width: 1280, height: 900 });
 assert.match(await page.locator('#lnkHoja').getAttribute('href'), /#gid=0$/);
 assert.match(await page.locator('tr.evento .pill', { hasText: 'LEON' }).first().getAttribute('style'), /background:#ffe84a/);
 assert.equal(await page.locator('td.c-dia').first().getAttribute('rowspan'), '2'); // hoy hay 2 eventos
+// Fechas con los colores de la hoja: hoy negro, este mes azul, mes siguiente morado, después franjas azules
+const fondos = await page.locator('td.c-dia').evaluateAll((tds) => tds.map((td) => getComputedStyle(td).backgroundColor));
+assert.deepEqual(fondos, ['rgb(0, 0, 0)', 'rgb(111, 168, 220)', 'rgb(111, 168, 220)', 'rgb(153, 0, 255)', 'rgb(201, 218, 248)']);
 
 // Listas en orden alfabético
 assert.deepEqual(await page.locator('select[name=dj] option').allTextContents(), ['— Elige DJ —', 'BUSCAR', 'DJ DOS', 'DJ TRES', 'DJ UNO']);
@@ -152,6 +155,7 @@ if (CAPTURAS) await page.screenshot({ path: path.join(CAPTURAS, 'agenda-escritor
 
 // 2) Ver últimos 7 días agrega el de hace 3 días
 await page.check('#verPasados');
+assert.equal(await page.locator('td.c-dia').first().evaluate((td) => getComputedStyle(td).backgroundColor), 'rgb(153, 153, 153)'); // pasado: gris
 assert.equal(await page.locator('tr.evento').count(), 7);
 await page.uncheck('#verPasados');
 
