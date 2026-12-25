@@ -38,7 +38,7 @@
   a:hover { text-decoration: underline; }
   h2, h3 { margin: 0; font-family: var(--titulo); font-weight: 700; letter-spacing: .03em; text-transform: uppercase; }
   h2 { font-size: 14px; }
-  h3 { font-size: 12px; color: var(--suave); }
+  h3 { font-size: 12px; color: var(--text); }
   [hidden] { display: none !important; }
 
   /* Barra superior */
@@ -51,11 +51,11 @@
   .brand { font-family: var(--titulo); font-weight: 700; font-size: 16px; letter-spacing: .02em; white-space: nowrap; }
   .brand span { color: var(--acento); }
   .tag-seccion { font-family: var(--mono); font-size: 11px; letter-spacing: .06em; color: var(--acento); background: #e8efff; border-radius: 6px; padding: 5px 10px; font-weight: 600; }
-  .leido { font-family: var(--mono); font-size: 11px; color: var(--muted); letter-spacing: .04em; }
+  .leido { font-family: var(--mono); font-size: 11px; color: var(--text); letter-spacing: .04em; }
 
   .btn {
     display: inline-flex; align-items: center; gap: 6px; appearance: none; background: var(--panel);
-    border: 1px solid var(--line2); border-radius: 6px; color: var(--suave); font-family: var(--mono);
+    border: 1px solid var(--line2); border-radius: 6px; color: var(--text); font-family: var(--mono);
     font-size: 11px; font-weight: 500; letter-spacing: .05em; padding: 7px 11px; cursor: pointer; white-space: nowrap; text-decoration: none;
   }
   .btn:hover { color: var(--text); border-color: var(--suave); text-decoration: none; }
@@ -66,7 +66,7 @@
   .btn-icono { padding: 4px 7px; line-height: 0; }
 
   main { padding: 14px 18px 60px; max-width: 1800px; margin: 0 auto; }
-  .badge { font-family: var(--mono); font-size: 10px; letter-spacing: .05em; color: var(--suave); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 3px 7px; font-weight: 500; }
+  .badge { font-family: var(--mono); font-size: 10px; letter-spacing: .05em; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 3px 7px; font-weight: 500; }
 
   /* Bloques de arriba (como en la hoja) */
   .bloques { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(300px, 1.1fr); gap: 12px; margin-bottom: 12px; }
@@ -74,7 +74,7 @@
   .b-dj { background: var(--menta); border-color: var(--menta-borde); }
   .dj-sel { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   .dj-sel label { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-  .dj-sel span { font-family: var(--mono); font-size: 9.5px; letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+  .dj-sel span { font-family: var(--mono); font-size: 9.5px; letter-spacing: .08em; color: var(--text); text-transform: uppercase; }
   .dj-sel select { height: 28px; font-size: 12px; padding: 0 6px; background: #fff; font-weight: 600; }
   .b-rec { background: var(--nota); border-color: var(--nota-borde); }
   .bloque-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
@@ -85,7 +85,7 @@
   .rec { position: absolute; inset: 0; overflow: auto; display: flex; flex-direction: column; font-size: 12px; text-align: center; }
   .rec-dentro { margin: auto 0; display: flex; flex-direction: column; gap: 10px; padding: 2px 0; }
   .rec-tit { font-family: var(--titulo); letter-spacing: .03em; font-weight: 700; }
-  .rec-tit .n { color: var(--muted); font-weight: 500; font-family: var(--sans); }
+  .rec-tit .n { color: var(--text); font-weight: 500; font-family: var(--sans); }
   .rec-tit .etq { margin: 0 0 0 6px; }
   .rec-linea { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: center; margin-top: 4px; }
 
@@ -98,7 +98,7 @@
   #form { margin-top: 10px; }
   .fila { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: flex-end; margin-bottom: 8px; }
   .campo { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-  .campo > span { font-family: var(--mono); font-size: 10px; letter-spacing: .08em; color: var(--muted); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .campo > span { font-family: var(--mono); font-size: 10px; letter-spacing: .08em; color: var(--text); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .campo > span b { color: var(--naranja); }
   .campo > span em { font-style: normal; color: var(--acento); margin-left: 4px; font-weight: 600; }
   .campo > span em.mal { color: var(--naranja); }
@@ -117,7 +117,7 @@
   .chips { display: flex; flex-wrap: wrap; gap: 4px; border-radius: 6px; border: 1px solid transparent; }
   .chip {
     display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; background: var(--panel);
-    border: 1px solid var(--line2); border-radius: 6px; color: var(--suave); font-family: var(--sans);
+    border: 1px solid var(--line2); border-radius: 6px; color: var(--text); font-family: var(--sans);
     font-size: 12px; font-weight: 600; letter-spacing: .02em; cursor: pointer; white-space: nowrap;
   }
   .chip:hover { color: var(--text); border-color: var(--suave); }
@@ -126,7 +126,7 @@
   .chip.activo i { box-shadow: 0 0 0 2px rgba(255,255,255,.9); }
   .toggle { position: relative; display: inline-flex; }
   .toggle input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-  .toggle span { display: inline-flex; align-items: center; height: 32px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 6px; background: var(--panel); font-family: var(--mono); font-size: 11px; letter-spacing: .05em; color: var(--suave); text-transform: uppercase; white-space: nowrap; }
+  .toggle span { display: inline-flex; align-items: center; height: 32px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 6px; background: var(--panel); font-family: var(--mono); font-size: 11px; letter-spacing: .05em; color: var(--text); text-transform: uppercase; white-space: nowrap; }
   .toggle input:checked + span { color: var(--amarillo); border-color: var(--nota-borde); background: var(--nota); font-weight: 600; }
   .toggle input:focus-visible + span { outline: 2px solid var(--acento); }
   .grupo { display: flex; gap: 4px; }
@@ -139,11 +139,11 @@
   .lista-barra { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-bottom: 8px; }
   .lista-barra input[type=search] { flex: 1 1 220px; max-width: 360px; background: var(--panel); }
   .lista-barra .chip { height: 30px; }
-  .filtro-mes { width: auto; height: 30px; background: var(--panel); font-family: var(--mono); font-size: 11px; letter-spacing: .05em; color: var(--suave); text-transform: uppercase; cursor: pointer; }
+  .filtro-mes { width: auto; height: 30px; background: var(--panel); font-family: var(--mono); font-size: 11px; letter-spacing: .05em; color: var(--text); text-transform: uppercase; cursor: pointer; }
   .filtro-mes.activo { color: #fff; background: var(--acento); border-color: var(--acento); font-weight: 600; }
   .tabla-caja { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: var(--sombra); }
   .tabla { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 12px; }
-  .tabla th { background: #faf7f0; color: var(--muted); font-family: var(--mono); font-weight: 500; font-size: 10px; letter-spacing: .06em; text-align: left; padding: 8px 5px; border-bottom: 2px solid var(--line); white-space: nowrap; }
+  .tabla th { background: #faf7f0; color: var(--text); font-family: var(--mono); font-weight: 500; font-size: 10px; letter-spacing: .06em; text-align: left; padding: 8px 5px; border-bottom: 2px solid var(--line); white-space: nowrap; }
   .tabla td { padding: 6px 4px; border-bottom: 1px solid var(--regla); white-space: nowrap; vertical-align: middle; }
   .tabla tr.evento { cursor: pointer; }
   .tabla tr.evento:hover td:not(.c-dia) { background: #f6f9ff; --fondo: #f6f9ff; }
@@ -252,7 +252,6 @@
         <h3>Datos para DJ</h3>
         <span class="acc">
           <button type="button" id="btnCopiarDj" class="btn btn-chico" disabled>COPIAR</button>
-          <a id="lnkWhatsDj" class="btn btn-chico apagado" href="#" target="_blank" rel="noopener">WHATSAPP ↗</a>
         </span>
       </div>
       <div class="dj-sel">
@@ -267,7 +266,6 @@
         <h3>Recordatorios</h3>
         <span class="acc">
           <button type="button" id="btnCopiarRec" class="btn btn-chico">COPIAR</button>
-          <a id="lnkWhatsRec" class="btn btn-chico" href="#" target="_blank" rel="noopener">WHATSAPP ↗</a>
         </span>
       </div>
       <div class="rec-caja"><div id="recordatorios" class="rec"></div></div>
@@ -1033,7 +1031,6 @@
     });
     S.recTexto = textos.length ? textos.join('\n\n') : '😴 No hay eventos en los próximos días';
     $('recordatorios').innerHTML = '<div class="rec-dentro">' + (html || '<div class="gris">😴 No hay eventos en los próximos días</div>') + '</div>';
-    $('lnkWhatsRec').href = 'https://wa.me/?text=' + encodeURIComponent(S.recTexto);
   }
 
   /* ---------- datos para DJ (mismo texto que la hoja) ---------- */
@@ -1145,9 +1142,6 @@
     S.djTexto = e1 ? textoParaDj(e1) : '';
     $('textoDj').textContent = S.djTexto || 'No hay eventos pendientes.';
     $('btnCopiarDj').disabled = !S.djTexto;
-    var wa = $('lnkWhatsDj');
-    wa.classList.toggle('apagado', !S.djTexto);
-    wa.href = S.djTexto ? 'https://wa.me/?text=' + encodeURIComponent(S.djTexto) : '#';
   }
   function prepararDj(e) {
     pintarSelectoresDj({ ciudad: e.ciudad, dj: e.dj, dia: Math.floor(e.fecha) });

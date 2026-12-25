@@ -125,7 +125,12 @@ async function elegirDj(p, nombre) {
 }
 
 // Recordatorios: mismo texto que la fórmula de la hoja
-const rec = decodeURIComponent((await page.locator('#lnkWhatsRec').getAttribute('href')).split('text=')[1]);
+// (se lee con el botón COPIAR; ya no hay botones de WhatsApp)
+assert.equal(await page.locator('#lnkWhatsDj, #lnkWhatsRec, .bloque a[href*="wa.me"]').count(), 0);
+await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true,
+  value: { writeText: (texto) => { window.__copiado = texto; return Promise.resolve(); } } }));
+await page.click('#btnCopiarRec');
+const rec = await page.evaluate(() => window.__copiado);
 assert.equal(rec, '📅 *HOY VIERNES 25 DE DICIEMBRE*\n\n📌 2 EVENTOS\n🟣 GUADALAJARA: DJ UNO\n🟠 LEON: DJ TRES\n\n' +
   '📅 *MAÑANA SÁBADO 26 DE DICIEMBRE*\n\n📌 1 EVENTO\n🟠 LEON: DJ UNO');
 
