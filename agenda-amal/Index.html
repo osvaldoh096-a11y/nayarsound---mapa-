@@ -50,7 +50,6 @@
   .izq, .der { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .brand { font-family: var(--titulo); font-weight: 700; font-size: 16px; letter-spacing: .02em; white-space: nowrap; }
   .brand span { color: var(--acento); }
-  .tag-seccion { font-family: var(--mono); font-size: 11px; letter-spacing: .06em; color: var(--acento); background: #e8efff; border-radius: 6px; padding: 5px 10px; font-weight: 600; }
   .leido { font-family: var(--mono); font-size: 11px; color: var(--text); letter-spacing: .04em; }
 
   .btn {
@@ -73,9 +72,7 @@
   .bloque { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--sombra); }
   .b-dj { background: var(--menta); border-color: var(--menta-borde); }
   .dj-sel { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-  .dj-sel label { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-  .dj-sel span { font-family: var(--mono); font-size: 9.5px; letter-spacing: .08em; color: var(--text); text-transform: uppercase; }
-  .dj-sel select { height: 28px; font-size: 12px; padding: 0 6px; background: #fff; font-weight: 600; }
+  .dj-sel select { min-width: 0; height: 28px; font-size: 12px; padding: 0 6px; background: #fff; font-weight: 600; }
   .b-rec { background: var(--nota); border-color: var(--nota-borde); }
   .bloque-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   .bloque-cab .acc { display: flex; gap: 6px; }
@@ -233,33 +230,32 @@
 <header class="barra">
   <div class="izq">
     <span class="brand">NAYAR<span>SOUND</span></span>
-    <span class="tag-seccion">AGENDA</span>
     <span id="leido" class="leido"></span>
   </div>
   <div class="der">
-    <button type="button" id="btnActualizar" class="btn">↻ ACTUALIZAR</button>
-    <a id="lnkHoja" class="btn" href="#" target="_blank" rel="noopener">HOJA COMPLETA ↗</a>
+    <button type="button" id="btnActualizar" class="btn" title="Actualizar" aria-label="Actualizar">↻</button>
+    <a id="lnkHoja" class="btn" href="#" target="_blank" rel="noopener">HOJA ↗</a>
   </div>
 </header>
 
 <main>
-  <div id="cargando" class="cargando">CARGANDO AGENDA…</div>
+  <div id="cargando" class="cargando">CARGANDO…</div>
   <div id="errorCarga" class="errores" hidden></div>
 
   <section id="bloques" class="bloques" hidden>
     <div class="bloque b-dj">
       <div class="bloque-cab">
-        <h3>Datos para DJ</h3>
+        <h3>DJ</h3>
         <span class="acc">
           <button type="button" id="btnCopiarDj" class="btn btn-chico" disabled>COPIAR</button>
         </span>
       </div>
       <div class="dj-sel">
-        <label><span>Ciudad</span><select id="djCiudad"></select></label>
-        <label><span>DJ</span><select id="djNombre"></select></label>
-        <label><span>Fecha</span><select id="djFecha"></select></label>
+        <select id="djCiudad" aria-label="Ciudad"></select>
+        <select id="djNombre" aria-label="DJ"></select>
+        <select id="djFecha" aria-label="Fecha"></select>
       </div>
-      <pre id="textoDj" class="texto-wa">No hay eventos pendientes.</pre>
+      <pre id="textoDj" class="texto-wa">Sin eventos.</pre>
     </div>
     <div class="bloque b-rec">
       <div class="bloque-cab">
@@ -274,24 +270,24 @@
 
   <section class="panel" id="panelForm" hidden>
     <div class="panel-cabeza">
-      <h2 id="tituloForm">Agendar evento</h2>
+      <h2 id="tituloForm">Agendar</h2>
       <span id="ocupados" class="ocupados"></span>
-      <button type="button" id="btnMostrarForm" class="btn btn-acento">＋ NUEVO EVENTO</button>
+      <button type="button" id="btnMostrarForm" class="btn btn-acento">＋ NUEVO</button>
     </div>
 
     <form id="form" novalidate hidden>
       <div class="fila">
-        <label class="campo w-fecha" data-campo="fecha"><span>Fecha <b>*</b><em id="vistaFecha"></em></span><input type="text" name="fecha" placeholder="ej. 5 junio" autocomplete="off"></label>
+        <label class="campo w-fecha" data-campo="fecha"><span>Fecha <b>*</b><em id="vistaFecha"></em></span><input type="text" name="fecha" placeholder="5 junio" autocomplete="off"></label>
         <label class="campo w-hora" data-campo="inicio"><span>Inicio <b>*</b></span><input type="time" name="inicio"></label>
         <label class="campo w-num" data-campo="horas"><span>Horas <b>*</b></span><input type="number" name="horas" min="0" step="0.5" inputmode="decimal"></label>
         <div class="campo w-auto" data-campo="ciudad"><span>Ciudad <b>*</b></span><div class="chips" data-chips="ciudad"></div><input type="hidden" name="ciudad"></div>
-        <label class="campo w-sel" data-campo="tipoEvento"><span>Tipo de evento</span><select name="tipoEvento"></select></label>
+        <label class="campo w-sel" data-campo="tipoEvento"><span>Evento</span><select name="tipoEvento"></select></label>
       </div>
       <div class="fila">
         <div class="campo w-auto" data-campo="sonidoDe"><span>Sonido de <b>*</b></span><div class="chips" data-chips="sonidoDe"></div><input type="hidden" name="sonidoDe"></div>
-        <div class="campo w-auto" data-campo="tipoSonido"><span>Tipo sonido</span><div class="chips" data-chips="tipoSonido" data-opcional="1"></div><input type="hidden" name="tipoSonido"></div>
+        <div class="campo w-auto" data-campo="tipoSonido"><span>Sonido</span><div class="chips" data-chips="tipoSonido" data-opcional="1"></div><input type="hidden" name="tipoSonido"></div>
         <label class="campo w-sel" data-campo="dj"><span>DJ <b>*</b></span><select name="dj"></select></label>
-        <label class="campo w-dinero" data-campo="horasExtra" title="Se anotan al terminar el evento"><span>Horas extra</span><select name="horasExtra"></select></label>
+        <label class="campo w-dinero" data-campo="horasExtra" title="Se anotan al terminar el evento"><span>Extra</span><select name="horasExtra"></select></label>
         <div class="campo w-auto"><span>&nbsp;</span>
           <div class="grupo">
             <label class="toggle"><input type="checkbox" name="factura"><span>Factura</span></label>
@@ -300,23 +296,23 @@
         </div>
       </div>
       <div class="fila">
-        <label class="campo w-txt" data-campo="nombre"><span>Nombre del cliente</span><input type="text" name="nombre" autocomplete="off"></label>
-        <label class="campo w-tel" data-campo="telefono"><span>Teléfono <b>*</b></span><input type="tel" name="telefono" inputmode="tel" autocomplete="off" placeholder="10 dígitos"></label>
-        <label class="campo w-ancho" data-campo="domicilio"><span>Domicilio o link de Maps</span><input type="text" name="domicilio" autocomplete="off"></label>
+        <label class="campo w-txt" data-campo="nombre"><span>Cliente</span><input type="text" name="nombre" autocomplete="off"></label>
+        <label class="campo w-tel" data-campo="telefono"><span>Teléfono <b>*</b></span><input type="tel" name="telefono" inputmode="tel" autocomplete="off"></label>
+        <label class="campo w-ancho" data-campo="domicilio"><span>Domicilio</span><input type="text" name="domicilio" autocomplete="off"></label>
         <label class="campo w-coord" data-campo="coordenadas"><span>Coordenadas</span><input type="text" name="coordenadas" autocomplete="off" placeholder="21.12, -101.64"></label>
       </div>
       <div class="fila">
-        <label class="campo w-todo" data-campo="musica"><span>Tipo de música / detalles</span><textarea name="musica" rows="1" placeholder="Música que quieren, lo que no quieren, detalles del evento…"></textarea></label>
+        <label class="campo w-todo" data-campo="musica"><span>Música</span><textarea name="musica" rows="1"></textarea></label>
       </div>
       <div class="fila">
         <label class="campo w-dinero" data-campo="total"><span>Total <b>*</b></span><input type="number" name="total" min="0" step="any" inputmode="decimal"></label>
         <label class="campo w-dinero" data-campo="anticipo"><span>Anticipo</span><input type="number" name="anticipo" min="0" step="any" inputmode="decimal"></label>
-        <label class="campo w-fecha" data-campo="fechaAnticipo"><span>Fecha anticipo<em id="vistaAnticipo"></em></span><input type="text" name="fechaAnticipo" placeholder="ej. hoy" autocomplete="off"></label>
-        <label class="campo w-dinero" data-campo="gasolina"><span>Gasolina</span><input type="number" name="gasolina" min="0" step="any" inputmode="decimal"></label>
+        <label class="campo w-fecha" data-campo="fechaAnticipo"><span>Fecha anticipo<em id="vistaAnticipo"></em></span><input type="text" name="fechaAnticipo" placeholder="hoy" autocomplete="off"></label>
+        <label class="campo w-dinero" data-campo="gasolina"><span>Gas</span><input type="number" name="gasolina" min="0" step="any" inputmode="decimal"></label>
         <div class="campo w-dinero"><span>Resta</span><b id="resta" class="resta">$0</b></div>
         <div class="botones">
           <button type="button" id="btnCancelar" class="btn">CANCELAR</button>
-          <button type="submit" id="btnGuardar" class="btn btn-acento">GUARDAR EVENTO</button>
+          <button type="submit" id="btnGuardar" class="btn btn-acento">GUARDAR</button>
         </div>
       </div>
       <div id="errores" class="errores" hidden></div>
@@ -325,19 +321,19 @@
 
   <section id="panelLista" hidden>
     <div class="lista-barra">
-      <h2>Próximos eventos</h2>
+      <h2>Eventos</h2>
       <span id="conteo" class="badge"></span>
-      <input type="search" id="buscar" placeholder="Buscar cliente, teléfono, DJ, domicilio…">
+      <input type="search" id="buscar" placeholder="Buscar">
       <div class="chips" id="filtroCiudad"></div>
       <select id="filtroMes" class="filtro-mes" aria-label="Mes"></select>
-      <label class="toggle"><input type="checkbox" id="verPasados"><span id="txtPasados">Últimos días</span></label>
+      <label class="toggle"><input type="checkbox" id="verPasados"><span id="txtPasados">Pasados</span></label>
     </div>
     <div class="tabla-caja">
       <table class="tabla">
         <thead>
           <tr>
-            <th class="f1">FECHA</th><th class="f2">HORARIO</th><th class="f3">CIUDAD</th><th class="f4">DJ</th><th>SONIDO</th>
-            <th>EVENTO</th><th>CLIENTE</th><th>TELÉFONO</th><th>UBICACIÓN</th><th class="col-opcional">MÚSICA</th>
+            <th class="f1">FECHA</th><th class="f2">HORA</th><th class="f3">CIUDAD</th><th class="f4">DJ</th><th>SONIDO</th>
+            <th>EVENTO</th><th>CLIENTE</th><th>TEL.</th><th>LUGAR</th><th class="col-opcional">MÚSICA</th>
             <th class="c-num">TOTAL</th><th class="c-num">ANT.</th><th class="c-num">GAS</th><th class="c-num">RESTA</th>
             <th></th>
           </tr>
@@ -576,12 +572,12 @@
     }, function (msg) {
       $('cargando').hidden = true;
       if (!S.datos) {
-        $('errorCarga').textContent = 'No pude leer la agenda: ' + msg;
+        $('errorCarga').textContent = 'Error: ' + msg;
         $('errorCarga').hidden = false;
       } else if (silencioso) {
-        $('leido').textContent = 'SIN CONEXIÓN · ÚLTIMA ' + S.datos.leido;
+        $('leido').textContent = 'SIN CONEXIÓN · ' + S.datos.leido;
       } else {
-        toast('No pude actualizar: ' + msg);
+        toast('Sin conexión: ' + msg);
       }
     });
   }
@@ -597,7 +593,7 @@
   function recibir(d) {
     var primera = !S.datos;
     S.ultimaCarga = Date.now();
-    $('leido').textContent = 'ACTUALIZADO ' + d.leido + (d.versionServidor ? ' · V' + d.versionServidor : '');
+    $('leido').textContent = d.leido + (d.versionServidor ? ' · V' + d.versionServidor : '');
     // Si nada cambió desde la última lectura, no se vuelve a dibujar (la PC vieja lo agradece).
     var huella = JSON.stringify([d.hoy, d.eventos, d.listas]);
     if (!primera && huella === S.huellaDatos) return;
@@ -605,7 +601,6 @@
     ordenarListas(d.listas);
     S.datos = d;
     $('lnkHoja').href = d.url + '#gid=' + d.gid;
-    $('txtPasados').textContent = 'Últimos ' + d.diasAtras + ' días';
     if (primera) {
       armarListas();
       $('bloques').hidden = false;
@@ -701,13 +696,13 @@
     var propios = deCiudad ? lista.filter(function (o) {
       return !esDjGeneral(o.valor) && (deCiudad[normal(o.valor)] || (actual && normal(o.valor) === normal(actual)));
     }) : [];
-    var html = '<option value="">— Elige DJ —</option>';
+    var html = '<option value="">—</option>';
     if (!deCiudad || !propios.length) {
       html += opcionesDj(lista);
     } else {
-      html += '<optgroup label="DJs de ' + esc(ciudad) + '">' + opcionesDj(propios) + '</optgroup>' +
+      html += '<optgroup label="' + esc(ciudad) + '">' + opcionesDj(propios) + '</optgroup>' +
         '<optgroup label="Otros">' + opcionesDj(lista.filter(function (o) { return esDjGeneral(o.valor); })) +
-        '<option value="' + VER_TODOS + '">Ver todos los DJs…</option></optgroup>';
+        '<option value="' + VER_TODOS + '">Todos…</option></optgroup>';
     }
     sel.innerHTML = html;
     sel.value = actual;
@@ -752,8 +747,8 @@
 
   function armarListas() {
     armarDj();
-    armarSelect('tipoEvento', 'tipoEvento', '— Sin especificar —');
-    armarSelect('horasExtra', 'horasExtra', 'Ninguna');
+    armarSelect('tipoEvento', 'tipoEvento', '—');
+    armarSelect('horasExtra', 'horasExtra', '—');
     armarChips('ciudad');
     armarChips('sonidoDe');
     armarChips('tipoSonido');
@@ -780,8 +775,8 @@
     armarDj();
     form.elements.horas.value = '5';
     pintarSelect('dj');
-    $('tituloForm').innerHTML = 'Agendar evento';
-    $('btnGuardar').textContent = 'GUARDAR EVENTO';
+    $('tituloForm').innerHTML = 'Agendar';
+    $('btnGuardar').textContent = 'GUARDAR';
     $('errores').hidden = true;
     Array.prototype.forEach.call(form.querySelectorAll('.campo.error'), function (c) { c.classList.remove('error'); });
     vistaFecha('fecha');
@@ -821,9 +816,9 @@
     ajustarHorasExtra();
     ponerChip('tipoSonido', (opcion('tipoSonido', ev.tipoSonido) || {}).valor || '');
     pintarSelect('dj');
-    $('tituloForm').innerHTML = 'Editar evento<span class="editando">' + esc(textoDiaCorto(ev.fecha)) +
+    $('tituloForm').innerHTML = 'Editar<span class="editando">' + esc(textoDiaCorto(ev.fecha)) +
       (ev.nombre ? ' · ' + esc(ev.nombre) : '') + '</span>';
-    $('btnGuardar').textContent = 'GUARDAR CAMBIOS';
+    $('btnGuardar').textContent = 'GUARDAR';
     vistaFecha('fecha');
     vistaFecha('fechaAnticipo');
     mostrarForm(true);
@@ -876,7 +871,7 @@
     var ob = S.datos.obligatorios || {};
     fechasMalas.forEach(function (k) {
       marcarError(k);
-      errores.push((k === 'fecha' ? 'Fecha del evento' : 'Fecha del anticipo') + ': no la entiendo. Escribe por ejemplo «5 junio» o «5/6/2027».');
+      errores.push((k === 'fecha' ? 'Fecha' : 'Fecha anticipo') + ' no válida (ej. 5 junio).');
     });
     Object.keys(ob).forEach(function (k) {
       if ((c[k] === '' || c[k] === false) && fechasMalas.indexOf(k) < 0) {
@@ -888,12 +883,12 @@
     if (c.telefono && /^[\d\s()+.\-]+$/.test(c.telefono)) {
       var d = digitos(c.telefono);
       if (d.length < 7 || d.length > 15) {
-        errores.push('Teléfono: revisa que esté completo.');
+        errores.push('Teléfono incompleto.');
         marcarError('telefono');
       }
     }
     if (c.anticipo !== '' && c.total !== '' && Number(c.anticipo) > Number(c.total)) {
-      errores.push('El anticipo es mayor que el total.');
+      errores.push('Anticipo mayor al total.');
     }
     return errores;
   }
@@ -920,7 +915,7 @@
     var repetido = S.datos.eventos.some(function (e) {
       return (!S.edicion || e.fila !== S.edicion.fila) && Math.floor(e.fecha) === dia && tel && digitos(e.telefono) === tel;
     });
-    if (repetido && !window.confirm('Ya hay un evento de este teléfono ese mismo día. ¿Guardar de todos modos?')) return;
+    if (repetido && !window.confirm('Ese teléfono ya tiene evento ese día. ¿Guardar?')) return;
 
     var btn = $('btnGuardar');
     var textoBtn = btn.textContent;
@@ -943,7 +938,7 @@
       $('buscar').value = '';
       limpiarForm();
       recibir(r.datos);
-      toast(r.aviso || (eraEdicion ? 'Cambios guardados ✅' : 'Evento guardado ✅'));
+      toast(r.aviso || 'Guardado ✅');
       var el = document.querySelector('tr.resaltado');
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, function (msg) {
@@ -970,16 +965,16 @@
     var mismos = S.datos.eventos.filter(function (e) {
       return Math.floor(e.fecha) === r.serial && (!S.edicion || e.fila !== S.edicion.fila);
     });
-    if (!mismos.length) { cont.innerHTML = 'Ese día no hay otros eventos.'; return; }
+    if (!mismos.length) { cont.innerHTML = 'Día libre.'; return; }
     var enCiudad = ciudad ? mismos.filter(function (e) { return normal(e.ciudad) === normal(ciudad); }) : mismos;
     var partes = enCiudad.map(function (e) {
       return '<b>' + esc(e.dj || 'Sin DJ') + '</b> ' + esc(textoHora(e.inicio)) +
-        (e.sonidoDe ? ' (sonido de ' + esc(e.sonidoDe) + ')' : '');
+        (e.sonidoDe ? ' (' + esc(e.sonidoDe) + ')' : '');
     });
     var otras = mismos.length - enCiudad.length;
-    cont.innerHTML = (ciudad ? 'Ese día en ' + esc(ciudad) + ': ' : 'Ese día: ') +
-      (partes.length ? partes.join(' · ') : 'nada') +
-      (otras ? ' <span class="gris">(+' + otras + ' en otras ciudades)</span>' : '');
+    cont.innerHTML = (ciudad ? esc(ciudad) + ': ' : '') +
+      (partes.length ? partes.join(' · ') : '—') +
+      (otras ? ' <span class="gris">(+' + otras + ' otras ciudades)</span>' : '');
   }
 
   /* ---------- recordatorios (mismo texto que la hoja) ---------- */
@@ -1021,8 +1016,8 @@
       textos.push(t);
 
       var etq = i === 0 ? '<span class="etq">HOY</span>' : i === 1 ? '<span class="etq manana">MAÑANA</span>' : '';
-      html += '<div><div class="rec-tit">' + esc(fecha) + etq + ' <span class="n">· ' + r.n + (r.n === 1 ? ' EVENTO' : ' EVENTOS') + '</span></div>';
-      if (!r.ciudades.length) html += '<div class="rec-linea gris">Sin DJ asignado</div>';
+      html += '<div><div class="rec-tit">' + esc(textoDiaCorto(r.dia).toUpperCase()) + etq + ' <span class="n">· ' + r.n + '</span></div>';
+      if (!r.ciudades.length) html += '<div class="rec-linea gris">Sin DJ</div>';
       r.ciudades.forEach(function (c) {
         html += '<div class="rec-linea">' + chipColor('ciudad', c.ciudad, c.ciudad || 'SIN CIUDAD') +
           c.djs.map(function (x) { return chipColor('dj', x.dj, x.dj + (x.n > 1 ? ' (' + x.n + ')' : '')); }).join('') + '</div>';
@@ -1030,7 +1025,7 @@
       html += '</div>';
     });
     S.recTexto = textos.length ? textos.join('\n\n') : '😴 No hay eventos en los próximos días';
-    $('recordatorios').innerHTML = '<div class="rec-dentro">' + (html || '<div class="gris">😴 No hay eventos en los próximos días</div>') + '</div>';
+    $('recordatorios').innerHTML = '<div class="rec-dentro">' + (html || '<div class="gris">Sin eventos.</div>') + '</div>';
   }
 
   /* ---------- datos para DJ (mismo texto que la hoja) ---------- */
@@ -1140,13 +1135,12 @@
     try { localStorage.setItem(CLAVE_SEL_DJ, JSON.stringify(S.selDj)); } catch (e) { /* sin almacenamiento local */ }
     var e1 = delDj.filter(function (e) { return Math.floor(e.fecha) === dia; })[0];
     S.djTexto = e1 ? textoParaDj(e1) : '';
-    $('textoDj').textContent = S.djTexto || 'No hay eventos pendientes.';
+    $('textoDj').textContent = S.djTexto || 'Sin eventos.';
     $('btnCopiarDj').disabled = !S.djTexto;
   }
   function prepararDj(e) {
     pintarSelectoresDj({ ciudad: e.ciudad, dj: e.dj, dia: Math.floor(e.fecha) });
-    copiar(S.djTexto, function () { toast('Resumen para ' + e.dj + ' copiado ✅'); },
-      function () { toast('Resumen listo arriba en «Datos para DJ»'); });
+    copiar(S.djTexto, function () { toast('Copiado ✅'); }, function () { toast('Listo arriba'); });
   }
 
   /* ---------- tabla ---------- */
@@ -1176,7 +1170,7 @@
     var cuenta = {};
     base.forEach(function (e) { var k = claveMes(e.fecha); cuenta[k] = (cuenta[k] || 0) + 1; });
     if (S.mes && !cuenta[S.mes]) cuenta[S.mes] = 0; // el mes elegido no desaparece si cambias de ciudad
-    var html = '<option value="">Todos los meses</option>' + Object.keys(cuenta).sort().map(function (k) {
+    var html = '<option value="">Mes</option>' + Object.keys(cuenta).sort().map(function (k) {
       return '<option value="' + k + '">' + esc(textoMes(k)) + ' (' + cuenta[k] + ')</option>';
     }).join('');
     var sel = $('filtroMes');
@@ -1205,9 +1199,9 @@
       return Math.floor(a.fecha) - Math.floor(b.fecha) || (minutos(a.inicio) || 0) - (minutos(b.inicio) || 0) || a.fila - b.fila;
     });
 
-    $('conteo').textContent = evs.length + (evs.length === 1 ? ' EVENTO' : ' EVENTOS');
+    $('conteo').textContent = evs.length;
     if (!evs.length) {
-      $('lista').innerHTML = '<tr><td class="vacio" colspan="' + COLUMNAS + '">No hay eventos con estos filtros.</td></tr>';
+      $('lista').innerHTML = '<tr><td class="vacio" colspan="' + COLUMNAS + '">Sin eventos.</td></tr>';
       return;
     }
     var html = '';
@@ -1310,7 +1304,7 @@
 
     return '<tr class="' + clases + '" data-fila="' + e.fila + '">' +
       celdaDia +
-      '<td class="c-hora f2" title="' + esc(esNumero(e.horas) ? e.horas + ' horas' : '') + '">' + (horario ? horarioHtml(horario) : '<span class="falta">sin hora</span>') +
+      '<td class="c-hora f2" title="' + esc(esNumero(e.horas) ? e.horas + ' horas' : '') + '">' + (horario ? horarioHtml(horario) : '<span class="falta">falta</span>') +
         (extra ? '<span class="marca-si" style="margin:0 0 0 4px">' + esc(extra) + '</span>' : '') + '</td>' +
       '<td class="f3">' + chipColor('ciudad', e.ciudad, undefined, ciudadCorta(e.ciudad)) + '</td>' +
       '<td class="c-dj f4">' + dj + '</td>' +
@@ -1377,10 +1371,10 @@
   $('djNombre').addEventListener('change', function () { S.selDj.dj = this.value; S.selDj.dia = ''; pintarSelectoresDj(); });
   $('djFecha').addEventListener('change', function () { S.selDj.dia = Number(this.value); pintarSelectoresDj(); });
   $('btnCopiarDj').addEventListener('click', function () {
-    copiar(S.djTexto, function () { toast('Copiado ✅'); }, function () { toast('No pude copiar: selecciónalo y copia con Ctrl+C'); });
+    copiar(S.djTexto, function () { toast('Copiado ✅'); }, function () { toast('No se pudo copiar'); });
   });
   $('btnCopiarRec').addEventListener('click', function () {
-    copiar(S.recTexto, function () { toast('Recordatorios copiados ✅'); }, function () { toast('No pude copiar'); });
+    copiar(S.recTexto, function () { toast('Copiado ✅'); }, function () { toast('No se pudo copiar'); });
   });
   $('buscar').addEventListener('input', function () { S.buscar = this.value; pintarLista(); });
   // Volver a medir las columnas fijas si cambia el ancho (pantalla girada, letra que terminó de cargar…).
