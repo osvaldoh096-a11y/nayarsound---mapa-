@@ -168,10 +168,10 @@
   .tabla tr.en-edicion td:not(.c-dia) { background: var(--nota); --fondo: var(--nota); }
   .c-num { text-align: right; font-family: var(--mono); font-size: 11.5px; }
   .c-hora { font-family: var(--mono); font-size: 11.5px; }
-  .c-corto { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+  .c-cliente .nombre { display: inline-block; max-width: 120px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+  .c-cliente .marca-si { margin: 0 0 0 4px; vertical-align: middle; }
   .c-evento { max-width: 88px; overflow: hidden; text-overflow: ellipsis; }
   .c-lugar { max-width: 90px; overflow: hidden; text-overflow: ellipsis; }
-  .c-avisos { white-space: normal !important; min-width: 80px; max-width: 125px; line-height: 1.8; }
   .c-sonido .pill { min-width: 58px; text-align: center; }
   .c-musica { max-width: 200px; overflow: hidden; text-overflow: ellipsis; color: var(--suave); }
   @media (max-width: 1599px) { .col-opcional { display: none; } }
@@ -188,7 +188,6 @@
   .resta-celda { color: var(--naranja); font-weight: 600; }
   .gris { color: var(--muted); }
   .falta { color: var(--naranja); }
-  .aviso { display: inline-block; font-size: 10.5px; font-weight: 600; color: var(--naranja); background: #fff1ea; border: 1px solid #f5c2a8; border-radius: 4px; padding: 0 6px; margin-right: 4px; }
   .marca-si { display: inline-block; font-size: 10.5px; font-weight: 600; color: var(--amarillo); background: var(--nota); border: 1px solid var(--nota-borde); border-radius: 4px; padding: 0 6px; margin-right: 4px; }
   .acc-fila { display: flex; gap: 4px; }
   .vacio { text-align: center; color: var(--muted); padding: 26px !important; }
@@ -342,7 +341,7 @@
             <th class="f1">FECHA</th><th class="f2">HORARIO</th><th class="f3">CIUDAD</th><th class="f4">DJ</th><th>SONIDO</th>
             <th>EVENTO</th><th>CLIENTE</th><th>TELÉFONO</th><th>UBICACIÓN</th><th class="col-opcional">MÚSICA</th>
             <th class="c-num">TOTAL</th><th class="c-num">ANT.</th><th class="c-num">GAS</th><th class="c-num">RESTA</th>
-            <th>AVISOS</th><th></th>
+            <th></th>
           </tr>
         </thead>
         <tbody id="lista"></tbody>
@@ -366,7 +365,7 @@
   var CAMPOS = ['fecha', 'inicio', 'horas', 'tipoEvento', 'ciudad', 'nombre', 'telefono', 'domicilio', 'coordenadas',
     'musica', 'sonidoDe', 'tipoSonido', 'dj', 'horasExtra', 'factura', 'bloqueado', 'total', 'anticipo',
     'fechaAnticipo', 'gasolina'];
-  var COLUMNAS = 16;
+  var COLUMNAS = 15;
 
   function $(id) { return document.getElementById(id); }
   var form = $('form');
@@ -1302,17 +1301,15 @@
     }
     if (dom && !/^https?:\/\//i.test(dom)) lugar.push('<span title="' + esc(dom) + '">' + esc(dom) + '</span>');
 
-    var avisos = [];
-    if (!realizado) {
-      if (!e.dj || normal(e.dj) === 'BUSCAR') avisos.push(['Buscar DJ', 'Falta asignar DJ']);
-      if (!esNumero(e.inicio)) avisos.push(['Sin hora', 'Falta la hora de inicio']);
-      if (!esNumero(e.total)) avisos.push(['Sin total', 'Falta el total del evento']);
-      if (normal(e.ciudad) === 'GUADALAJARA' && !esNumero(e.gasolina)) avisos.push(['Sin gas', 'Falta la gasolina (Guadalajara)']);
-    }
+    // Lo que falta se ve en su propia columna: sin DJ → BUSCAR en DJ; sin total o sin gas (GDL) → «falta».
+    var falta = function (titulo) { return '<span class="falta" title="' + esc(titulo) + '">falta</span>'; };
+    var dj = e.dj ? chipColor('dj', e.dj) : realizado ? '' : chipColor('dj', 'BUSCAR');
+    var total = esNumero(e.total) ? dinero.format(e.total) : realizado ? '' : falta('Falta el total del evento');
+    var gas = esNumero(e.gasolina) && e.gasolina > 0 ? dinero.format(e.gasolina)
+      : !realizado && normal(e.ciudad) === 'GUADALAJARA' && !esNumero(e.gasolina) ? falta('Falta la gasolina (Guadalajara)') : '';
     var marcas = '';
     if (normal(e.factura) === 'SI') marcas += '<span class="marca-si">FACTURA</span>';
     if (normal(e.bloqueado) === 'SI') marcas += '<span class="marca-si">BLOQ.</span>';
-    if (realizado) marcas += '<span class="marca-si">HECHO</span>';
 
     var resta = esNumero(e.total) ? Math.max(e.total - num(e.anticipo), 0) : null;
     var enlaceHoja = d.url + '#gid=' + d.gid + '&range=' + d.colPrimera + e.fila + ':' + d.colUltima + e.fila;
@@ -1322,18 +1319,17 @@
       '<td class="c-hora f2" title="' + esc(esNumero(e.horas) ? e.horas + ' horas' : '') + '">' + (horario ? horarioHtml(horario) : '<span class="falta">sin hora</span>') +
         (extra ? '<span class="marca-si" style="margin:0 0 0 4px">' + esc(extra) + '</span>' : '') + '</td>' +
       '<td class="f3">' + chipColor('ciudad', e.ciudad, undefined, ciudadCorta(e.ciudad)) + '</td>' +
-      '<td class="c-dj f4">' + chipColor('dj', e.dj) + '</td>' +
+      '<td class="c-dj f4">' + dj + '</td>' +
       '<td class="c-sonido">' + (chipColor('tipoSonido', e.tipoSonido) || '<span class="gris">—</span>') + '</td>' +
       '<td class="c-evento" title="' + esc(e.tipoEvento) + '">' + esc(e.tipoEvento) + '</td>' +
-      '<td class="c-corto" title="' + esc(e.nombre) + '">' + esc(e.nombre) + '</td>' +
+      '<td class="c-cliente" title="' + esc(e.nombre) + '"><span class="nombre">' + esc(e.nombre) + '</span>' + marcas + '</td>' +
       '<td>' + tel + '</td>' +
       '<td class="c-lugar">' + lugar.join(' ') + '</td>' +
       '<td class="c-musica col-opcional" title="' + esc(e.musica) + '">' + esc(String(e.musica).replace(/\s+/g, ' ')) + '</td>' +
-      '<td class="c-num">' + (esNumero(e.total) ? dinero.format(e.total) : '') + '</td>' +
+      '<td class="c-num">' + total + '</td>' +
       '<td class="c-num">' + (esNumero(e.anticipo) ? dinero.format(e.anticipo) : '') + '</td>' +
-      '<td class="c-num">' + (esNumero(e.gasolina) && e.gasolina > 0 ? dinero.format(e.gasolina) : '') + '</td>' +
+      '<td class="c-num">' + gas + '</td>' +
       '<td class="c-num resta-celda">' + (resta === null ? '' : dinero.format(resta)) + '</td>' +
-      '<td class="c-avisos">' + avisos.map(function (a) { return '<span class="aviso" title="' + esc(a[1]) + '">' + esc(a[0]) + '</span>'; }).join('') + marcas + '</td>' +
       '<td><span class="acc-fila">' +
         '<button type="button" class="btn btn-chico" title="Editar" data-editar="' + e.fila + '">✎</button>' +
         '<button type="button" class="btn btn-chico btn-icono" title="Copiar resumen para el DJ" aria-label="Copiar resumen para el DJ" data-dj="' + e.fila + '">' + ICONO_COPIAR + '</button>' +

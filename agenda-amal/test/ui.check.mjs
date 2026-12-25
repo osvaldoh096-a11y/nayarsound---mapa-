@@ -31,6 +31,7 @@ const h = crearHoja({
     eventoEjemplo(4, { CIUDAD: 'TEPIC', DJ: 'BUSCAR', 'SONIDO DE': 'JORGE', 'TIPO SONIDO': 'ALIEN', 'NOMBRE CLIENTE': 'Pedro Muestra', COORDENADAS: '21.48, -104.89' }),
     eventoEjemplo(12, { CIUDAD: 'GUADALAJARA', DJ: 'DJ DOS', 'NOMBRE CLIENTE': 'Sofía Ficticia', GASOLINA: 600, 'TIPO EVENTO': 'POSADA' }),
     eventoEjemplo(40, { 'NOMBRE CLIENTE': 'Evento Lejano', ANTICIPO: '', 'INICIO DEL EVENTO': 22 / 24, 'TOT.HORAS': 8 }),
+    eventoEjemplo(70, { DJ: '', 'NOMBRE CLIENTE': 'Sin DJ Aún' }), // León, sin DJ
   ],
 });
 
@@ -70,8 +71,8 @@ async function pagina(opciones) {
 const page = await pagina({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: CAPTURAS ? 2 : 1 });
 
 // 1) Tabla: desde hoy (6 eventos), con HOY/MAÑANA, avisos y colores de la hoja
-assert.equal(await page.locator('tr.evento').count(), 6);
-assert.match(await page.locator('#conteo').textContent(), /6 EVENTOS/);
+assert.equal(await page.locator('tr.evento').count(), 7);
+assert.match(await page.locator('#conteo').textContent(), /7 EVENTOS/);
 assert.match(await page.locator('#leido').textContent(), /^ACTUALIZADO \d\d:\d\d · V\d+$/);
 assert.equal(await page.locator('td.c-dia .etq', { hasText: 'HOY' }).count(), 1);
 assert.equal(await page.locator('td.c-dia .etq', { hasText: 'MAÑANA' }).count(), 1);
@@ -82,8 +83,15 @@ assert.equal(await page.locator('tr.evento', { hasText: 'Evento Lejano' }).locat
 // SONIDO: solo el tipo (MACKIE/ALIEN); «Sonido de» no se muestra en la tabla
 assert.equal(await page.locator('tr.evento', { hasText: 'Pedro Muestra' }).locator('td.c-sonido').textContent(), 'ALIEN');
 assert.equal(await page.locator('tr.evento', { hasText: 'Pedro Muestra' }).locator('.pill', { hasText: 'JORGE' }).count(), 0);
-assert.ok(await page.locator('.aviso', { hasText: 'Buscar DJ' }).count() >= 1);
-assert.ok(await page.locator('.aviso', { hasText: 'Sin gas' }).count() >= 1);
+// Sin columna AVISOS: lo que falta se ve en su columna
+assert.equal(await page.locator('.tabla thead th', { hasText: 'AVISOS' }).count(), 0);
+const filaDe = (nombre) => page.locator('tr.evento', { hasText: nombre });
+assert.equal(await filaDe('Sin DJ Aún').locator('td.c-dj').textContent(), 'BUSCAR'); // sin DJ → BUSCAR, con el color de la hoja
+assert.equal(await filaDe('Sin DJ Aún').locator('td.c-dj .pill').evaluate((p) => getComputedStyle(p).backgroundColor),
+  await filaDe('Pedro Muestra').locator('td.c-dj .pill').evaluate((p) => getComputedStyle(p).backgroundColor));
+assert.equal(await filaDe('Ana Ejemplo').locator('td.c-num').nth(2).textContent(), 'falta'); // GDL sin gasolina
+assert.equal(await filaDe('Luis Prueba').locator('td.c-num').nth(2).textContent(), ''); // León no necesita gas
+assert.equal(await filaDe('Luis Prueba').locator('td.c-cliente .marca-si').textContent(), 'FACTURA');
 // En 1366 px (PC vieja) la tabla cabe sin moverse de lado
 await page.setViewportSize({ width: 1349, height: 768 }); // 1366 menos la barra de desplazamiento de Windows
 const caja = await page.locator('.tabla-caja').evaluate((el) => [el.scrollWidth, el.clientWidth]);
@@ -94,10 +102,10 @@ assert.match(await page.locator('tr.evento .pill', { hasText: 'LEON' }).first().
 assert.equal(await page.locator('td.c-dia').first().getAttribute('rowspan'), '2'); // hoy hay 2 eventos
 // El mes va en grande junto al día
 assert.deepEqual((await page.locator('.tabla thead th').allTextContents()).slice(0, 5), ['FECHA', 'HORARIO', 'CIUDAD', 'DJ', 'SONIDO']);
-assert.deepEqual(await page.locator('td.c-dia .dia-hoja').allTextContents(), ['25dic', '26dic', '29dic', '6ene', '3feb']);
+assert.deepEqual(await page.locator('td.c-dia .dia-hoja').allTextContents(), ['25dic', '26dic', '29dic', '6ene', '3feb', '5mar']);
 // Fechas con los colores de la hoja: hoy negro, este mes azul, mes siguiente morado, después franjas azules
 const fondos = await page.locator('td.c-dia').evaluateAll((tds) => tds.map((td) => getComputedStyle(td).backgroundColor));
-assert.deepEqual(fondos, ['rgb(0, 0, 0)', 'rgb(111, 168, 220)', 'rgb(111, 168, 220)', 'rgb(153, 0, 255)', 'rgb(201, 218, 248)']);
+assert.deepEqual(fondos, ['rgb(0, 0, 0)', 'rgb(111, 168, 220)', 'rgb(111, 168, 220)', 'rgb(153, 0, 255)', 'rgb(201, 218, 248)', 'rgb(164, 194, 244)']);
 
 // Listas en orden alfabético
 assert.deepEqual(await page.locator('select[name=dj] option').allTextContents(), ['— Elige DJ —', 'BUSCAR', 'DJ DOS', 'DJ TRES', 'DJ UNO']);
@@ -161,12 +169,12 @@ if (CAPTURAS) await page.screenshot({ path: path.join(CAPTURAS, 'agenda-escritor
 // 2) Ver últimos 7 días agrega el de hace 3 días
 await page.check('#verPasados');
 assert.equal(await page.locator('td.c-dia').first().evaluate((td) => getComputedStyle(td).backgroundColor), 'rgb(153, 153, 153)'); // pasado: gris
-assert.equal(await page.locator('tr.evento').count(), 7);
+assert.equal(await page.locator('tr.evento').count(), 8);
 await page.uncheck('#verPasados');
 
 // 2b) Filtro por mes: solo los meses con eventos, con cuántos hay
 const meses = () => page.locator('#filtroMes option').allTextContents();
-assert.deepEqual(await meses(), ['Todos los meses', 'DICIEMBRE (4)', 'ENERO 2027 (1)', 'FEBRERO 2027 (1)']);
+assert.deepEqual(await meses(), ['Todos los meses', 'DICIEMBRE (4)', 'ENERO 2027 (1)', 'FEBRERO 2027 (1)', 'MARZO 2027 (1)']);
 await page.selectOption('#filtroMes', '2027-01');
 assert.deepEqual(await page.locator('tr.evento td.c-dia .dia-hoja').allTextContents(), ['6ene']);
 assert.match(await page.locator('#conteo').textContent(), /^1 EVENTO$/);
@@ -177,16 +185,16 @@ assert.equal(await page.locator('#filtroMes').inputValue(), '2027-01');
 assert.equal(await page.locator('tr.evento').count(), 0);
 await page.click('#filtroCiudad .chip[data-valor=""]');
 await page.selectOption('#filtroMes', '');
-assert.equal(await page.locator('tr.evento').count(), 6);
+assert.equal(await page.locator('tr.evento').count(), 7);
 
 // 3) Filtro por ciudad y búsqueda
 await page.click('#filtroCiudad .chip[data-valor="LEON"]');
-assert.equal(await page.locator('tr.evento').count(), 3);
+assert.equal(await page.locator('tr.evento').count(), 4);
 await page.click('#filtroCiudad .chip[data-valor=""]');
 await page.fill('#buscar', 'sofia');
 assert.equal(await page.locator('tr.evento').count(), 1);
 await page.fill('#buscar', '');
-assert.equal(await page.locator('tr.evento').count(), 6);
+assert.equal(await page.locator('tr.evento').count(), 7);
 
 // 4) Guardar vacío: errores, sin llamar al servidor
 const escriturasAntes = h.registro.escrituras;
@@ -250,7 +258,7 @@ await page.fill('input[name=gasolina]', '350');
 if (CAPTURAS) await page.locator('#panelForm').screenshot({ path: path.join(CAPTURAS, 'agenda-formulario.png') });
 await page.click('#btnGuardar');
 await page.waitForFunction(() => /Evento guardado/.test(document.querySelector('#toast').textContent));
-assert.equal(await page.locator('tr.evento').count(), 7);
+assert.equal(await page.locator('tr.evento').count(), 8);
 assert.equal(await page.locator('tr.evento.resaltado').count(), 1);
 assert.match(await page.locator('tr.evento.resaltado').textContent(), /Nueva Clienta/);
 // En la hoja simulada quedó en orden: después del de mañana (fila 17) → fila 18
@@ -262,13 +270,13 @@ assert.equal(fila['SONIDO DE'], 'OSVALDO');
 assert.equal(fila.GASOLINA, 350);
 assert.equal(fila['FECHA ANTICIPO'], HOY);
 assert.equal(fila.ANTICIPO, 1500);
-assert.equal(h.tabla.range.endRowIndex, 21);
+assert.equal(h.tabla.range.endRowIndex, 22);
 // El formulario quedó limpio para el siguiente
 assert.equal(await page.inputValue('input[name=nombre]'), '');
 assert.equal(await page.locator('#tituloForm').textContent(), 'Agendar evento');
 
 // 7) Editar con el botón y con clic en la fila
-await page.locator('tr.evento', { hasText: 'Sofía Ficticia' }).locator('td.c-corto').first().click();
+await page.locator('tr.evento', { hasText: 'Sofía Ficticia' }).locator('td.c-cliente').first().click();
 assert.match(await page.locator('#tituloForm').textContent(), /Editar evento/);
 assert.equal(await page.inputValue('input[name=nombre]'), 'Sofía Ficticia');
 assert.equal(await verSonido(), false); // Guadalajara
@@ -295,8 +303,8 @@ const pedro = [...Array(8).keys()].map((i) => h.fila(13 + i)).find((f) => f['NOM
 assert.equal(pedro.DJ, 'DJ UNO');
 assert.equal(pedro.ANTICIPO, 2000);
 assert.equal(pedro.FECHA, HOY + 4);
-assert.equal(h.tabla.range.endRowIndex, 21); // editar no agrega filas
-assert.equal(await page.locator('tr.evento').count(), 7);
+assert.equal(h.tabla.range.endRowIndex, 22); // editar no agrega filas
+assert.equal(await page.locator('tr.evento').count(), 8);
 
 // 8) Fecha que no se entiende y error del servidor
 await page.click('#btnCancelar');
