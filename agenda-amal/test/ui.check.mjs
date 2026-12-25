@@ -76,6 +76,9 @@ assert.match(await page.locator('#leido').textContent(), /^ACTUALIZADO \d\d:\d\d
 assert.equal(await page.locator('td.c-dia .etq', { hasText: 'HOY' }).count(), 1);
 assert.equal(await page.locator('td.c-dia .etq', { hasText: 'MAÑANA' }).count(), 1);
 assert.match(await page.locator('tr.evento', { hasText: 'Luis Prueba' }).textContent(), /15:00–20:00 \+1h/);
+// SONIDO: solo el tipo (MACKIE/ALIEN); «Sonido de» no se muestra en la tabla
+assert.equal(await page.locator('tr.evento', { hasText: 'Pedro Muestra' }).locator('td.c-sonido').textContent(), 'ALIEN');
+assert.equal(await page.locator('tr.evento', { hasText: 'Pedro Muestra' }).locator('.pill', { hasText: 'JORGE' }).count(), 0);
 assert.ok(await page.locator('.aviso', { hasText: 'Buscar DJ' }).count() >= 1);
 assert.ok(await page.locator('.aviso', { hasText: 'Sin gas' }).count() >= 1);
 // En 1366 px (PC vieja) la tabla cabe sin moverse de lado

@@ -158,7 +158,7 @@
   .c-evento { max-width: 88px; overflow: hidden; text-overflow: ellipsis; }
   .c-lugar { max-width: 90px; overflow: hidden; text-overflow: ellipsis; }
   .c-avisos { white-space: normal !important; min-width: 80px; max-width: 125px; line-height: 1.8; }
-  .tipo-son { font-size: 10.5px; }
+  .c-sonido .pill { min-width: 58px; text-align: center; }
   .c-musica { max-width: 200px; overflow: hidden; text-overflow: ellipsis; color: var(--suave); }
   @media (max-width: 1599px) { .col-opcional { display: none; } }
   /* Fecha como hoja de agenda: número grande + día y mes */
@@ -314,7 +314,7 @@
       <table class="tabla">
         <thead>
           <tr>
-            <th>FECHA</th><th>HORARIO</th><th>CIUDAD</th><th>SONIDO DE</th><th>DJ</th>
+            <th>FECHA</th><th>HORARIO</th><th>CIUDAD</th><th>SONIDO</th><th>DJ</th>
             <th>EVENTO</th><th>CLIENTE</th><th>TELÉFONO</th><th>UBICACIÓN</th><th class="col-opcional">MÚSICA</th>
             <th class="c-num">TOTAL</th><th class="c-num">ANT.</th><th class="c-num">GAS</th><th class="c-num">RESTA</th>
             <th>AVISOS</th><th></th>
@@ -1216,7 +1216,7 @@
       '<td class="c-hora" title="' + esc(esNumero(e.horas) ? e.horas + ' horas' : '') + '">' + (hora ? esc(hora) + (fin ? '<span class="gris">–' + esc(fin) + '</span>' : '') : '<span class="falta">sin hora</span>') +
         (extra ? '<span class="marca-si" style="margin:0 0 0 4px">' + esc(extra) + '</span>' : '') + '</td>' +
       '<td>' + chipColor('ciudad', e.ciudad) + '</td>' +
-      '<td>' + chipColor('sonidoDe', e.sonidoDe) + (e.tipoSonido ? ' <span class="gris tipo-son">' + esc(e.tipoSonido) + '</span>' : '') + '</td>' +
+      '<td class="c-sonido">' + (chipColor('tipoSonido', e.tipoSonido) || '<span class="gris">—</span>') + '</td>' +
       '<td>' + chipColor('dj', e.dj) + '</td>' +
       '<td class="c-evento" title="' + esc(e.tipoEvento) + '">' + esc(e.tipoEvento) + '</td>' +
       '<td class="c-corto" title="' + esc(e.nombre) + '">' + esc(e.nombre) + '</td>' +
