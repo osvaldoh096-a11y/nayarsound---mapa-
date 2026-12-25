@@ -46,7 +46,7 @@ Se actualiza solo: no hay que pegar nada ni publicar otra versión.
 
 - **La página (`Index.html`)** se descarga de este repositorio cada vez que se abre (`URL_PAGINA`).
 - **El servidor (`Codigo.gs`)** también (`URL_SERVIDOR`). La copia instalada en Apps Script usa la de GitHub solo si su `VERSION_SERVIDOR` es más nueva; si GitHub no responde o el código trae errores, sigue con la suya.
-- Lo descargado se guarda 5 minutos (`MINUTOS_CACHE`), así que un cambio tarda unos 10 minutos en llegar.
+- Lo descargado se guarda 1 minuto (`MINUTOS_CACHE`), así que un cambio tarda uno o dos minutos en llegar.
 - Arriba, junto a "ACTUALIZADO", se ve la versión del servidor que está corriendo (por ejemplo `V3`).
 - El código descargado corre con los mismos permisos que la copia instalada; no puede pedir otros. Si un cambio necesitara un permiso nuevo, habría que pegar `Codigo.gs` otra vez y publicar una versión nueva.
 - Quien pueda modificar este repositorio puede cambiar lo que corre en la agenda.
@@ -63,7 +63,7 @@ Al inicio de `Codigo.gs`:
 | `ID_HOJA` | Vacío: usa la hoja donde está instalado. Se puede poner el ID de otra hoja. |
 | `URL_PAGINA` | De dónde se descarga la página. Vacío: usa siempre el archivo `Index` del proyecto. |
 | `URL_SERVIDOR` | De dónde se descarga el servidor. Vacío: usa siempre la copia instalada. |
-| `MINUTOS_CACHE` | Cuánto tiempo se reutiliza la página descargada (5). |
+| `MINUTOS_CACHE` | Cuánto tiempo se reutiliza lo descargado, página y servidor (1). |
 | `OBLIGATORIOS` | Qué campos son obligatorios y su nombre en los mensajes. |
 
 Las listas (ciudades, DJs, sonido, tipo de evento, horas extra) y sus colores se leen de los desplegables de la tabla. Si agregas un DJ en la hoja, aparece solo en la página en unos 2 minutos.

@@ -11,7 +11,7 @@
 
 // Versión de este archivo. SÚBELA EN CADA CAMBIO: la copia instalada en Apps Script
 // descarga este archivo de GitHub y lo usa solo si su versión es más nueva que la suya.
-const VERSION_SERVIDOR = 2;
+const VERSION_SERVIDOR = 3;
 
 const CONFIG = {
   TABLA: 'TABLA AGENDA', // nombre de la tabla de eventos
@@ -25,7 +25,7 @@ const CONFIG = {
   // El servidor también se actualiza solo: se descarga de aquí. Si GitHub no responde o el
   // código trae errores, se usa la copia instalada. Vacío = usar siempre la copia instalada.
   URL_SERVIDOR: 'https://raw.githubusercontent.com/osvaldoh096-a11y/nayarsound---mapa-/claude/elegant-pascal-2veuyu/agenda-amal/Codigo.gs',
-  MINUTOS_CACHE: 5,      // cuánto tiempo se reutiliza lo descargado (página y servidor)
+  MINUTOS_CACHE: 1,      // cuánto tiempo se reutiliza lo descargado (página y servidor)
 };
 // Cuando este código corre descargado de GitHub, la copia instalada le pasa el ID de la hoja.
 if (typeof AJUSTES_INSTALADOS !== 'undefined' && AJUSTES_INSTALADOS) CONFIG.ID_HOJA = AJUSTES_INSTALADOS.ID_HOJA;
@@ -112,8 +112,7 @@ function paginaHtml_() {
   const guardada = cache.get('pagina');
   if (guardada) return guardada;
   try {
-    const r = UrlFetchApp.fetch(CONFIG.URL_PAGINA, { muteHttpExceptions: true, followRedirects: true });
-    const html = r.getResponseCode() === 200 ? r.getContentText('UTF-8') : '';
+    const html = descargar_(CONFIG.URL_PAGINA);
     // Solo se usa si de verdad es esta página (no una página de error).
     if (html.indexOf('id="panelForm"') >= 0 && html.indexOf('google.script.run') >= 0) {
       try { cache.put('pagina', html, CONFIG.MINUTOS_CACHE * 60); } catch (e) { /* demasiado grande para la caché */ }
@@ -121,6 +120,13 @@ function paginaHtml_() {
     }
   } catch (e) { /* sin conexión con GitHub: se usa el respaldo */ }
   return respaldo();
+}
+
+/** Descarga un archivo de GitHub. «?v=minuto» evita la copia de 5 minutos que guarda GitHub. */
+function descargar_(url) {
+  const r = UrlFetchApp.fetch(url + (url.indexOf('?') < 0 ? '?' : '&') + 'v=' + Math.floor(Date.now() / 60000),
+    { muteHttpExceptions: true, followRedirects: true });
+  return r.getResponseCode() === 200 ? r.getContentText('UTF-8') : '';
 }
 
 function onOpen() {
@@ -174,8 +180,7 @@ function servidorRemoto_() {
     const cache = CacheService.getScriptCache();
     let codigo = cache.get('servidor');
     if (codigo === null) {
-      const r = UrlFetchApp.fetch(CONFIG.URL_SERVIDOR, { muteHttpExceptions: true, followRedirects: true });
-      codigo = r.getResponseCode() === 200 ? r.getContentText('UTF-8') : '-';
+      codigo = descargar_(CONFIG.URL_SERVIDOR) || '-';
       try { cache.put('servidor', codigo, CONFIG.MINUTOS_CACHE * 60); } catch (e) { /* demasiado grande para la caché */ }
     }
     const v = /const VERSION_SERVIDOR = (\d+);/.exec(codigo);

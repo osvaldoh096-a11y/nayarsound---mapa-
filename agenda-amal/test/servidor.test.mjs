@@ -306,7 +306,7 @@ test('servidor desde GitHub: usa la versión más nueva y le pasa el ID de la ho
   assert.equal(d.eventos.length, 5);
   assert.equal(h.llamar('servidor', 'idHoja'), 'ID_INSTALADO');
   assert.equal(g.descargas, 1, 'la copia descargada no vuelve a descargar');
-  assert.match(g.urls[0], /^https:\/\/raw\.githubusercontent\.com\/.+\/agenda-amal\/Codigo\.gs$/);
+  assert.match(g.urls[0], /^https:\/\/raw\.githubusercontent\.com\/.+\/agenda-amal\/Codigo\.gs\?v=\d+$/); // ?v= evita la copia vieja de GitHub
   // Guardar también pasa por la versión nueva
   const r = h.llamar('guardarEvento', nuevo());
   assert.equal(r.ok, true);
