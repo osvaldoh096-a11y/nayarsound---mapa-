@@ -2,9 +2,11 @@
 
 Es una página sencilla para agendar y editar eventos sin abrir la hoja completa. Los datos siguen guardándose en la hoja **AMAL AGENDA**, en la tabla `TABLA AGENDA`; la página no crea otra base de datos.
 
-- **Arriba:** un formulario para agendar un evento con todos sus datos (fecha, hora, ciudad, cliente, DJ, sonido y pagos).
-- **Abajo:** los eventos de hoy en adelante, agrupados por día. Hay un buscador, filtro por ciudad y la opción de ver los últimos 7 días. Cada evento tiene **Editar** y **Ver en hoja**.
-- **Arriba a la derecha:** **Abrir hoja completa**, para entrar a la hoja cuando haga falta.
+- **Arriba:** los bloques de la hoja: Cotizador de gas, Datos para DJ y Recordatorios, con el mismo texto que arman sus fórmulas, listo para copiar o mandar por WhatsApp.
+- **En medio:** un formulario para agendar un evento con todos sus datos. La fecha se puede escribir con palabras ("5 junio", "mañana").
+- **Abajo:** una tabla como la de la hoja, con los eventos de hoy en adelante y los colores de ciudades y DJs. Hay buscador, filtro por ciudad y la opción de ver los últimos 7 días. Clic en un evento para editarlo.
+- **Arriba a la derecha:** **Hoja completa**, para entrar a la hoja cuando haga falta.
+- **Se actualiza sola:** vuelve a leer la hoja cada 2 minutos mientras está abierta (y al regresar a la pestaña), sin borrar lo que se esté escribiendo.
 
 ## Qué hace con la hoja
 
@@ -40,7 +42,9 @@ La página corre con la cuenta de quien la abre. Solo funciona para quien ya ten
 
 ### Cuando cambie el código
 
-En Apps Script, pega el código nuevo y entra a **Implementar > Administrar implementaciones > ✏️ > Versión: Nueva versión > Implementar**. La URL no cambia.
+- **La página (`Index.html`) se actualiza sola.** Cada vez que se abre, Apps Script la descarga de este repositorio (`URL_PAGINA`, al inicio de `Codigo.gs`), así que los cambios llegan en unos 10 minutos sin pegar nada ni publicar otra versión. Si GitHub no responde, usa el archivo `Index` del proyecto como respaldo.
+- **El servidor (`Codigo.gs`) no.** Si cambia, pégalo en Apps Script y entra a **Implementar > Administrar implementaciones > ✏️ > Versión: Nueva versión > Implementar**. La URL no cambia.
+- La primera vez después de agregar `URL_PAGINA`, Google pide un permiso nuevo ("conectarse a un servicio externo"), a ti y a Amal: es para descargar la página.
 
 ## Ajustes
 
@@ -50,9 +54,11 @@ Al inicio de `Codigo.gs`:
 |---|---|
 | `DIAS_ATRAS` | Cuántos días hacia atrás muestra "Ver últimos días" (7). |
 | `ID_HOJA` | Vacío: usa la hoja donde está instalado. Se puede poner el ID de otra hoja. |
+| `URL_PAGINA` | De dónde se descarga la página. Vacío: usa siempre el archivo `Index` del proyecto. |
+| `MINUTOS_CACHE` | Cuánto tiempo se reutiliza la página descargada (5). |
 | `OBLIGATORIOS` | Qué campos son obligatorios y su nombre en los mensajes. |
 
-Las listas (ciudades, DJs, sonido, tipo de evento, horas extra) y sus colores se leen de los desplegables de la tabla. Si agregas un DJ en la hoja, aparece solo en la página al **Actualizar**.
+Las listas (ciudades, DJs, sonido, tipo de evento, horas extra) y sus colores se leen de los desplegables de la tabla. Si agregas un DJ en la hoja, aparece solo en la página en unos 2 minutos.
 
 ## Pruebas (con datos inventados, sin tocar la hoja real)
 

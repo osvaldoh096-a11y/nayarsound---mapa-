@@ -13,6 +13,11 @@ const CONFIG = {
   TABLA: 'TABLA AGENDA', // nombre de la tabla de eventos
   DIAS_ATRAS: 7,         // días ya pasados que la lista puede mostrar
   ID_HOJA: '',           // vacío = la hoja donde está instalado; en un proyecto aparte, el ID de AMAL AGENDA
+  // La página se descarga de GitHub cada vez que se abre: así los cambios llegan solos,
+  // sin pegar código ni publicar otra versión. Si GitHub no responde, se usa el archivo Index.
+  // Vacío = usar siempre el archivo Index de este proyecto.
+  URL_PAGINA: 'https://raw.githubusercontent.com/osvaldoh096-a11y/nayarsound---mapa-/claude/elegant-pascal-2veuyu/agenda-amal/Index.html',
+  MINUTOS_CACHE: 5,      // cuánto tiempo se reutiliza la página descargada
 };
 
 // Campos que la interfaz escribe: clave → nombre de la columna en la tabla.
@@ -84,9 +89,28 @@ const MAX_TEXTO = 5000;
 /* ------------------------------------------------------------------ */
 
 function doGet() {
-  return HtmlService.createHtmlOutputFromFile('Index')
+  return HtmlService.createHtmlOutput(paginaHtml_())
     .setTitle('Agenda NayarSound')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/** HTML de la página: la versión más reciente de GitHub, o el archivo Index como respaldo. */
+function paginaHtml_() {
+  const respaldo = function () { return HtmlService.createHtmlOutputFromFile('Index').getContent(); };
+  if (!CONFIG.URL_PAGINA) return respaldo();
+  const cache = CacheService.getScriptCache();
+  const guardada = cache.get('pagina');
+  if (guardada) return guardada;
+  try {
+    const r = UrlFetchApp.fetch(CONFIG.URL_PAGINA, { muteHttpExceptions: true, followRedirects: true });
+    const html = r.getResponseCode() === 200 ? r.getContentText('UTF-8') : '';
+    // Solo se usa si de verdad es esta página (no una página de error).
+    if (html.indexOf('id="panelForm"') >= 0 && html.indexOf('google.script.run') >= 0) {
+      try { cache.put('pagina', html, CONFIG.MINUTOS_CACHE * 60); } catch (e) { /* demasiado grande para la caché */ }
+      return html;
+    }
+  } catch (e) { /* sin conexión con GitHub: se usa el respaldo */ }
+  return respaldo();
 }
 
 function onOpen() {

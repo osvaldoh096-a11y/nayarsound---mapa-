@@ -321,7 +321,8 @@
 (function () {
   'use strict';
 
-  var S = { datos: null, edicion: null, ciudad: '', buscar: '', verPasados: false, resaltar: null, ultimaCarga: 0, djTexto: '', recTexto: '' };
+  var S = { datos: null, edicion: null, ciudad: '', buscar: '', verPasados: false, resaltar: null, ultimaCarga: 0, djTexto: '', recTexto: '', pedido: 0, aplicado: 0, guardando: false };
+  var MINUTOS_AUTO = 2; // cada cuánto se vuelve a leer la hoja sola
   var DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   var MESES_C = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -508,15 +509,21 @@
   /* ---------- carga ---------- */
   function cargar(silencioso) {
     if (!silencioso) $('cargando').hidden = false;
+    var mio = ++S.pedido;
     llamar('obtenerDatos', undefined, function (d) {
       $('cargando').hidden = true;
       $('errorCarga').hidden = true;
+      // Si mientras tanto llegó algo más nuevo (por ejemplo, al guardar), se ignora esta respuesta.
+      if (mio < S.aplicado) return;
+      S.aplicado = mio;
       recibir(d);
     }, function (msg) {
       $('cargando').hidden = true;
       if (!S.datos) {
         $('errorCarga').textContent = 'No pude leer la agenda: ' + msg;
         $('errorCarga').hidden = false;
+      } else if (silencioso) {
+        $('leido').textContent = 'SIN CONEXIÓN · ÚLTIMA ' + S.datos.leido;
       } else {
         toast('No pude actualizar: ' + msg);
       }
@@ -533,10 +540,14 @@
 
   function recibir(d) {
     var primera = !S.datos;
-    ordenarListas(d.listas);
-    S.datos = d;
     S.ultimaCarga = Date.now();
     $('leido').textContent = 'ACTUALIZADO ' + d.leido;
+    // Si nada cambió desde la última lectura, no se vuelve a dibujar (la PC vieja lo agradece).
+    var huella = JSON.stringify([d.hoy, d.eventos, d.listas]);
+    if (!primera && huella === S.huellaDatos) return;
+    S.huellaDatos = huella;
+    ordenarListas(d.listas);
+    S.datos = d;
     $('lnkHoja').href = d.url + '#gid=' + d.gid;
     $('txtPasados').textContent = 'Últimos ' + d.diasAtras + ' días';
     if (primera) {
@@ -765,7 +776,11 @@
     var pedido = { campos: c };
     if (S.edicion) { pedido.fila = S.edicion.fila; pedido.huella = S.edicion.huella; }
     var eraEdicion = !!S.edicion;
+    var mio = ++S.pedido;
+    S.guardando = true;
     llamar('guardarEvento', pedido, function (r) {
+      S.guardando = false;
+      S.aplicado = Math.max(S.aplicado, mio);
       btn.disabled = false;
       btn.textContent = textoBtn;
       S.resaltar = r.huella;
@@ -779,6 +794,7 @@
       var el = document.querySelector('tr.resaltado');
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, function (msg) {
+      S.guardando = false;
       btn.disabled = false;
       btn.textContent = textoBtn;
       mostrarErrores(msg);
@@ -1134,11 +1150,14 @@
     if (e2) llenarForm(e2);
   });
   // Al volver a la pestaña después de un rato, actualiza la lista (si no se está capturando).
-  document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible' && S.datos && Date.now() - S.ultimaCarga > 3 * 60000 && !S.edicion) {
+  // La lista se actualiza sola: cada MINUTOS_AUTO con la página abierta y al volver a ella.
+  function autoActualizar() {
+    if (document.visibilityState === 'visible' && S.datos && !S.guardando && Date.now() - S.ultimaCarga >= MINUTOS_AUTO * 60000 - 5000) {
       cargar(true);
     }
-  });
+  }
+  setInterval(autoActualizar, 30000);
+  document.addEventListener('visibilitychange', autoActualizar);
 
   cargar(false);
 })();

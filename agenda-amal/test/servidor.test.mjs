@@ -1,6 +1,8 @@
 // Pruebas de Codigo.gs con una hoja simulada y datos inventados.
 // Ejecutar: node --test agenda-amal/test/
 import test from 'node:test';
+import fs from 'node:fs';
+import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { crearHoja, eventoEjemplo, HOY, SERIAL, HOY_ISO } from './simulador.mjs';
 
@@ -210,6 +212,49 @@ test('proyecto aparte sin ID de la hoja: mensaje claro', () => {
   const h = crearHoja({ eventos: BASE() });
   h.contexto.SpreadsheetApp.getActiveSpreadsheet = () => null;
   assert.throws(() => h.llamar('obtenerDatos'), /CONFIG\.ID_HOJA/);
+});
+
+test('la página se toma de GitHub; si falla, del archivo Index', () => {
+  const h = crearHoja({ eventos: BASE() });
+  const PAGINA = '<!DOCTYPE html><div id="panelForm"></div><script>google.script.run</script>';
+  let descargas = 0;
+  let respuesta = { codigo: 200, texto: PAGINA };
+  const guardado = {};
+  h.contexto.CacheService = { getScriptCache: () => ({ get: (k) => guardado[k] || null, put: (k, v) => { guardado[k] = v; } }) };
+  h.contexto.UrlFetchApp = {
+    fetch: () => {
+      descargas++;
+      if (respuesta === 'sin red') throw new Error('sin red');
+      return { getResponseCode: () => respuesta.codigo, getContentText: () => respuesta.texto };
+    },
+  };
+  h.contexto.HtmlService = { createHtmlOutputFromFile: (n) => ({ getContent: () => 'ARCHIVO ' + n }) };
+  const CONFIG = vm.runInContext('CONFIG', h.contexto);
+  assert.ok(CONFIG.URL_PAGINA.startsWith('https://raw.githubusercontent.com/'));
+
+  assert.equal(h.contexto.paginaHtml_(), PAGINA);
+  assert.equal(h.contexto.paginaHtml_(), PAGINA);
+  assert.equal(descargas, 1, 'la segunda vez sale de la caché');
+
+  delete guardado.pagina;
+  respuesta = { codigo: 404, texto: '404: Not Found' };
+  assert.equal(h.contexto.paginaHtml_(), 'ARCHIVO Index');
+  respuesta = { codigo: 200, texto: '<html>página de error</html>' };
+  assert.equal(h.contexto.paginaHtml_(), 'ARCHIVO Index', 'no usa algo que no es la agenda');
+  respuesta = 'sin red';
+  assert.equal(h.contexto.paginaHtml_(), 'ARCHIVO Index');
+  assert.equal(guardado.pagina, undefined, 'lo que falló no se guarda');
+
+  CONFIG.URL_PAGINA = '';
+  const antes = descargas;
+  assert.equal(h.contexto.paginaHtml_(), 'ARCHIVO Index');
+  assert.equal(descargas, antes, 'sin URL no descarga nada');
+});
+
+test('la página de GitHub es la misma que la del repositorio', () => {
+  const html = fs.readFileSync(new URL('../Index.html', import.meta.url), 'utf8');
+  assert.ok(html.includes('id="panelForm"') && html.includes('google.script.run'));
+  assert.ok(Buffer.byteLength(html) < 100 * 1024, 'cabe en la caché de Apps Script (100 KB)');
 });
 
 test('fechas: serial de la hoja', () => {

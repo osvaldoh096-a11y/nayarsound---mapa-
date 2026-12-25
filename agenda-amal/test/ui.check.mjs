@@ -232,6 +232,40 @@ await page.click('#btnGuardar');
 await page.waitForFunction(() => /Google Sheets API/.test(document.querySelector('#errores').textContent));
 h.contexto.Sheets = sheetsReal;
 
+// 8b) Se actualiza sola: alguien agrega un evento en la hoja y aparece sin tocar nada
+const auto = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+const pAuto = await auto.newPage();
+pAuto.on('pageerror', (e) => errores.push('pageerror: ' + e.message));
+let lecturas = 0;
+await pAuto.exposeFunction('__servidor', (fn, arg) => {
+  if (fn === 'obtenerDatos') lecturas++;
+  try { return { ok: h.llamar(fn, arg) }; } catch (e) { return { error: e.message }; }
+});
+await pAuto.addInitScript(() => {
+  function corredor(ok, falla) {
+    return new Proxy({}, { get(_, n) {
+      if (n === 'withSuccessHandler') return (f) => corredor(f, falla);
+      if (n === 'withFailureHandler') return (f) => corredor(ok, f);
+      return (arg) => { setTimeout(async () => { const r = await window.__servidor(n, arg); if (r.error) falla && falla(new Error(r.error)); else ok && ok(r.ok); }, 10); };
+    } });
+  }
+  window.google = { script: { run: corredor(null, null) } };
+});
+await pAuto.clock.install();
+await pAuto.goto(INDEX_CON_VIEWPORT);
+await pAuto.waitForSelector('.evento');
+const filasAntes = await pAuto.locator('tr.evento').count();
+await pAuto.fill('input[name=nombre]', 'Escribiendo algo');
+await pAuto.clock.fastForward('01:00');
+await pAuto.waitForTimeout(150);
+assert.equal(lecturas, 1, 'antes de 2 minutos no vuelve a leer');
+h.llamar('guardarEvento', { campos: { fecha: new Date(Date.UTC(1899, 11, 30) + (HOY + 3) * 864e5).toISOString().slice(0, 10), inicio: '18:00', horas: '5', ciudad: 'TEPIC', sonidoDe: 'OSVALDO', dj: 'DJ DOS', telefono: '3110000099', total: '2000', nombre: 'Agregado Por Otra' } });
+await pAuto.clock.fastForward('01:05');
+await pAuto.waitForSelector('tr.evento:has-text("Agregado Por Otra")');
+assert.equal(await pAuto.locator('tr.evento').count(), filasAntes + 1);
+assert.equal(await pAuto.inputValue('input[name=nombre]'), 'Escribiendo algo', 'no borra lo que se está escribiendo');
+await auto.close();
+
 // 9) Celular
 const movil = await pagina({ viewport: { width: 390, height: 844 }, deviceScaleFactor: CAPTURAS ? 2 : 1, isMobile: true, hasTouch: true });
 const anchoDoc = await movil.evaluate(() => document.documentElement.scrollWidth);
