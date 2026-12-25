@@ -9,6 +9,10 @@
  * Servicios > + > Google Sheets API > Agregar). Ver README.md.
  */
 
+// Versión de este archivo. SÚBELA EN CADA CAMBIO: la copia instalada en Apps Script
+// descarga este archivo de GitHub y lo usa solo si su versión es más nueva que la suya.
+const VERSION_SERVIDOR = 2;
+
 const CONFIG = {
   TABLA: 'TABLA AGENDA', // nombre de la tabla de eventos
   DIAS_ATRAS: 7,         // días ya pasados que la lista puede mostrar
@@ -18,8 +22,13 @@ const CONFIG = {
   // sin pegar código ni publicar otra versión. Si GitHub no responde, se usa el archivo Index.
   // Vacío = usar siempre el archivo Index de este proyecto.
   URL_PAGINA: 'https://raw.githubusercontent.com/osvaldoh096-a11y/nayarsound---mapa-/claude/elegant-pascal-2veuyu/agenda-amal/Index.html',
-  MINUTOS_CACHE: 5,      // cuánto tiempo se reutiliza la página descargada
+  // El servidor también se actualiza solo: se descarga de aquí. Si GitHub no responde o el
+  // código trae errores, se usa la copia instalada. Vacío = usar siempre la copia instalada.
+  URL_SERVIDOR: 'https://raw.githubusercontent.com/osvaldoh096-a11y/nayarsound---mapa-/claude/elegant-pascal-2veuyu/agenda-amal/Codigo.gs',
+  MINUTOS_CACHE: 5,      // cuánto tiempo se reutiliza lo descargado (página y servidor)
 };
+// Cuando este código corre descargado de GitHub, la copia instalada le pasa el ID de la hoja.
+if (typeof AJUSTES_INSTALADOS !== 'undefined' && AJUSTES_INSTALADOS) CONFIG.ID_HOJA = AJUSTES_INSTALADOS.ID_HOJA;
 
 // Campos que la interfaz escribe: clave → nombre de la columna en la tabla.
 const CAMPOS = {
@@ -90,7 +99,7 @@ const MAX_TEXTO = 5000;
 /* ------------------------------------------------------------------ */
 
 function doGet() {
-  return HtmlService.createHtmlOutput(paginaHtml_())
+  return HtmlService.createHtmlOutput(funcion_('pagina')())
     .setTitle('Agenda NayarSound')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
@@ -136,8 +145,51 @@ function abrirInterfaz() {
 /* Funciones que llama la interfaz                                     */
 /* ------------------------------------------------------------------ */
 
+// Lo que la página puede pedir. Cada entrada usa la versión más nueva del servidor (ver servidorRemoto_).
+function obtenerDatos() { return funcion_('obtenerDatos')(); }
+function guardarEvento(datos) { return funcion_('guardarEvento')(datos); }
+/** Para funciones nuevas sin pegar código: la página puede llamar servidor('nombre', dato). */
+function servidor(nombre, dato) { return funcion_(String(nombre))(dato); }
+
+const API_PUBLICA = { obtenerDatos: obtenerDatos_, guardarEvento: guardarEvento_, pagina: paginaHtml_ };
+
+function funcion_(nombre) {
+  const api = servidorRemoto_() || API_PUBLICA;
+  if (!Object.prototype.hasOwnProperty.call(api, nombre) || typeof api[nombre] !== 'function') {
+    throw new Error('El servidor no tiene la función «' + nombre + '». Recarga la página.');
+  }
+  return api[nombre];
+}
+
+/**
+ * El código de este archivo descargado de GitHub, si es una versión más nueva que la instalada.
+ * Corre con los mismos permisos que la copia instalada (no puede pedir otros).
+ */
+let remoto_;
+function servidorRemoto_() {
+  if (remoto_ !== undefined) return remoto_;
+  remoto_ = null;
+  if (typeof AJUSTES_INSTALADOS !== 'undefined' || !CONFIG.URL_SERVIDOR) return null; // ya es la copia descargada
+  try {
+    const cache = CacheService.getScriptCache();
+    let codigo = cache.get('servidor');
+    if (codigo === null) {
+      const r = UrlFetchApp.fetch(CONFIG.URL_SERVIDOR, { muteHttpExceptions: true, followRedirects: true });
+      codigo = r.getResponseCode() === 200 ? r.getContentText('UTF-8') : '-';
+      try { cache.put('servidor', codigo, CONFIG.MINUTOS_CACHE * 60); } catch (e) { /* demasiado grande para la caché */ }
+    }
+    const v = /const VERSION_SERVIDOR = (\d+);/.exec(codigo);
+    if (!v || Number(v[1]) <= VERSION_SERVIDOR) return null;
+    const api = new Function('AJUSTES_INSTALADOS', codigo + '\n;return API_PUBLICA;')({ ID_HOJA: CONFIG.ID_HOJA });
+    if (api && typeof api.obtenerDatos === 'function' && typeof api.guardarEvento === 'function') remoto_ = api;
+  } catch (e) {
+    console.warn('Uso la copia instalada del servidor: ' + e.message);
+  }
+  return remoto_;
+}
+
 /** Lista de eventos (desde hace DIAS_ATRAS días) y listas desplegables. */
-function obtenerDatos() {
+function obtenerDatos_() {
   return respuesta_(leer_());
 }
 
@@ -145,11 +197,12 @@ function obtenerDatos() {
  * Guarda un evento nuevo o editado.
  * datos = { fila?: número, huella?: texto, campos: { clave: valor } }
  */
-function guardarEvento(datos) {
+function guardarEvento_(datos) {
   if (!datos || typeof datos !== 'object' || !datos.campos || typeof datos.campos !== 'object') {
     throw new Error('No llegaron los datos del evento.');
   }
-  const candado = LockService.getDocumentLock();
+  // En un proyecto aparte (no dentro de la hoja) no hay candado de documento: se usa el del proyecto.
+  const candado = LockService.getDocumentLock() || LockService.getScriptLock();
   if (!candado.tryLock(30000)) {
     throw new Error('Alguien más está guardando en la hoja. Espera unos segundos y vuelve a intentar.');
   }
@@ -320,6 +373,7 @@ function respuesta_(t) {
     colUltima: letra_(t.c0 + t.nCols),
     totalEventos: t.eventos.filter(function (e) { return !e.vacia; }).length,
     djsPorCiudad: djsPorCiudad_(t, hoy),
+    versionServidor: VERSION_SERVIDOR,
     leido: Utilities.formatDate(new Date(), t.tz, 'HH:mm'),
   };
 }

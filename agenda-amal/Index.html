@@ -540,7 +540,7 @@
   function recibir(d) {
     var primera = !S.datos;
     S.ultimaCarga = Date.now();
-    $('leido').textContent = 'ACTUALIZADO ' + d.leido;
+    $('leido').textContent = 'ACTUALIZADO ' + d.leido + (d.versionServidor ? ' · V' + d.versionServidor : '');
     // Si nada cambió desde la última lectura, no se vuelve a dibujar (la PC vieja lo agradece).
     var huella = JSON.stringify([d.hoy, d.eventos, d.listas]);
     if (!primera && huella === S.huellaDatos) return;

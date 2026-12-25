@@ -72,6 +72,7 @@ const page = await pagina({ viewport: { width: 1280, height: 900 }, deviceScaleF
 // 1) Tabla: desde hoy (6 eventos), con HOY/MAÑANA, avisos y colores de la hoja
 assert.equal(await page.locator('tr.evento').count(), 6);
 assert.match(await page.locator('#conteo').textContent(), /6 EVENTOS/);
+assert.match(await page.locator('#leido').textContent(), /^ACTUALIZADO \d\d:\d\d · V\d+$/);
 assert.equal(await page.locator('td.c-dia .etq', { hasText: 'HOY' }).count(), 1);
 assert.equal(await page.locator('td.c-dia .etq', { hasText: 'MAÑANA' }).count(), 1);
 assert.match(await page.locator('tr.evento', { hasText: 'Luis Prueba' }).textContent(), /15:00–20:00 \+1h/);

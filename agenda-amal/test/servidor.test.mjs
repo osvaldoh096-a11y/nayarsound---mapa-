@@ -3,6 +3,7 @@
 import test from 'node:test';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { crearHoja, eventoEjemplo, HOY, SERIAL, HOY_ISO } from './simulador.mjs';
 
@@ -268,6 +269,107 @@ test('DJs por ciudad: los que trabajaron ahí en los últimos meses o tienen eve
   ] });
   const d = h.llamar('obtenerDatos');
   assert.deepEqual(d.djsPorCiudad, { TEPIC: { 'DJ DOS': 2 }, LEON: { 'DJ UNO': 1 } });
+});
+
+// ---- El servidor se actualiza solo desde GitHub ----
+const CODIGO = fs.readFileSync(new URL('../Codigo.gs', import.meta.url), 'utf8');
+const VERSION = Number(/const VERSION_SERVIDOR = (\d+);/.exec(CODIGO)[1]);
+const conVersion = (codigo, v) => codigo.replace(/const VERSION_SERVIDOR = \d+;/, `const VERSION_SERVIDOR = ${v};`);
+
+function conGithub(h, codigoRemoto) {
+  const r = { descargas: 0, urls: [], cache: {} };
+  h.contexto.CacheService = { getScriptCache: () => ({ get: (k) => (k in r.cache ? r.cache[k] : null), put: (k, v) => { r.cache[k] = v; } }) };
+  h.contexto.UrlFetchApp = {
+    fetch: (url) => {
+      r.descargas++;
+      r.urls.push(url);
+      if (codigoRemoto === 'sin red') throw new Error('sin red');
+      if (codigoRemoto === 404) return { getResponseCode: () => 404, getContentText: () => '404: Not Found' };
+      return { getResponseCode: () => 200, getContentText: () => codigoRemoto };
+    },
+  };
+  r.reiniciar = () => vm.runInContext('remoto_ = undefined;', h.contexto); // como una ejecución nueva de Apps Script
+  return r;
+}
+
+test('servidor desde GitHub: usa la versión más nueva y le pasa el ID de la hoja', () => {
+  const h = crearHoja({ eventos: BASE() });
+  vm.runInContext("CONFIG.ID_HOJA = 'ID_INSTALADO';", h.contexto);
+  h.contexto.SpreadsheetApp.openById = (id) => { assert.equal(id, 'ID_INSTALADO'); return h.contexto.SpreadsheetApp.getActiveSpreadsheet(); };
+  const remoto = conVersion(CODIGO, VERSION + 1)
+    .replace('return respuesta_(leer_());', 'const r = respuesta_(leer_()); r.desdeGithub = true; return r;')
+    .replace('const API_PUBLICA = {', 'const API_PUBLICA = { idHoja: function () { return CONFIG.ID_HOJA; }, ')
+    .replace('      ok: true,', '      ok: true, desdeGithub: true,');
+  const g = conGithub(h, remoto);
+  const d = h.llamar('obtenerDatos');
+  assert.equal(d.desdeGithub, true);
+  assert.equal(d.eventos.length, 5);
+  assert.equal(h.llamar('servidor', 'idHoja'), 'ID_INSTALADO');
+  assert.equal(g.descargas, 1, 'la copia descargada no vuelve a descargar');
+  assert.match(g.urls[0], /^https:\/\/raw\.githubusercontent\.com\/.+\/agenda-amal\/Codigo\.gs$/);
+  // Guardar también pasa por la versión nueva
+  const r = h.llamar('guardarEvento', nuevo());
+  assert.equal(r.ok, true);
+  assert.equal(r.desdeGithub, true);
+  // Ejecución nueva: sale de la caché, sin descargar otra vez
+  g.reiniciar();
+  assert.equal(h.llamar('obtenerDatos').desdeGithub, true);
+  assert.equal(g.descargas, 1);
+});
+
+test('servidor desde GitHub: si no es más nuevo, falla o trae errores, usa la copia instalada', () => {
+  const casos = [
+    ['misma versión', conVersion(CODIGO, VERSION).replace('return respuesta_(leer_());', 'throw new Error("no debía usarse");')],
+    ['versión vieja', conVersion(CODIGO, VERSION - 1).replace('return respuesta_(leer_());', 'throw new Error("no debía usarse");')],
+    ['error de sintaxis', conVersion(CODIGO, VERSION + 1) + '\nfunction roto( {'],
+    ['no es el servidor', `const VERSION_SERVIDOR = ${VERSION + 1};\nconst API_PUBLICA = {};`],
+    ['página de error', '<html>error</html>'],
+    ['no existe', 404],
+    ['sin red', 'sin red'],
+  ];
+  for (const [nombre, remoto] of casos) {
+    const h = crearHoja({ eventos: BASE() });
+    const g = conGithub(h, remoto);
+    const d = h.llamar('obtenerDatos');
+    assert.equal(d.desdeGithub, undefined, nombre);
+    assert.equal(d.eventos.length, 5, nombre);
+    assert.equal(h.llamar('guardarEvento', nuevo()).ok, true, nombre);
+    if (remoto === 404) { // lo que falló se recuerda unos minutos: no se descarga en cada clic
+      g.reiniciar();
+      h.llamar('obtenerDatos');
+      assert.equal(g.descargas, 1, nombre);
+    }
+  }
+});
+
+test('servidor: la página solo puede llamar funciones públicas', () => {
+  const h = crearHoja({ eventos: BASE() });
+  assert.equal(h.llamar('servidor', 'obtenerDatos').eventos.length, 5);
+  for (const n of ['leer_', 'eval', 'constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+    assert.throws(() => h.llamar('servidor', n), /no tiene la función/, n);
+  }
+});
+
+test('proyecto aparte: sin candado de documento usa el del proyecto', () => {
+  const h = crearHoja({ eventos: BASE() });
+  let usado = '';
+  h.contexto.LockService = {
+    getDocumentLock: () => null,
+    getScriptLock: () => ({ tryLock: () => { usado = 'proyecto'; return true; }, releaseLock() {} }),
+  };
+  assert.equal(h.llamar('guardarEvento', nuevo()).ok, true);
+  assert.equal(usado, 'proyecto');
+});
+
+test('cada cambio del servidor sube VERSION_SERVIDOR (si no, la copia instalada no lo usaría)', () => {
+  const guardado = JSON.parse(fs.readFileSync(new URL('./version-servidor.json', import.meta.url), 'utf8'));
+  const huella = createHash('sha256').update(CODIGO.replace(/const VERSION_SERVIDOR = \d+;/, '')).digest('hex');
+  if (huella !== guardado.huella) {
+    assert.ok(VERSION > guardado.version,
+      'Codigo.gs cambió: sube VERSION_SERVIDOR y luego actualiza test/version-servidor.json (node agenda-amal/test/version-servidor.mjs)');
+  } else {
+    assert.equal(VERSION, guardado.version);
+  }
 });
 
 test('fechas: serial de la hoja', () => {

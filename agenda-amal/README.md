@@ -42,9 +42,16 @@ La página corre con la cuenta de quien la abre. Solo funciona para quien ya ten
 
 ### Cuando cambie el código
 
-- **La página (`Index.html`) se actualiza sola.** Cada vez que se abre, Apps Script la descarga de este repositorio (`URL_PAGINA`, al inicio de `Codigo.gs`), así que los cambios llegan en unos 10 minutos sin pegar nada ni publicar otra versión. Si GitHub no responde, usa el archivo `Index` del proyecto como respaldo.
-- **El servidor (`Codigo.gs`) no.** Si cambia, pégalo en Apps Script y entra a **Implementar > Administrar implementaciones > ✏️ > Versión: Nueva versión > Implementar**. La URL no cambia.
-- La primera vez después de agregar `URL_PAGINA`, Google pide un permiso nuevo ("conectarse a un servicio externo"), a ti y a Amal: es para descargar la página.
+Se actualiza solo: no hay que pegar nada ni publicar otra versión.
+
+- **La página (`Index.html`)** se descarga de este repositorio cada vez que se abre (`URL_PAGINA`).
+- **El servidor (`Codigo.gs`)** también (`URL_SERVIDOR`). La copia instalada en Apps Script usa la de GitHub solo si su `VERSION_SERVIDOR` es más nueva; si GitHub no responde o el código trae errores, sigue con la suya.
+- Lo descargado se guarda 5 minutos (`MINUTOS_CACHE`), así que un cambio tarda unos 10 minutos en llegar.
+- Arriba, junto a "ACTUALIZADO", se ve la versión del servidor que está corriendo (por ejemplo `V3`).
+- El código descargado corre con los mismos permisos que la copia instalada; no puede pedir otros. Si un cambio necesitara un permiso nuevo, habría que pegar `Codigo.gs` otra vez y publicar una versión nueva.
+- Quien pueda modificar este repositorio puede cambiar lo que corre en la agenda.
+
+**Para quien cambie `Codigo.gs`:** sube `VERSION_SERVIDOR` y luego corre `node agenda-amal/test/version-servidor.mjs`. Las pruebas fallan si el código cambió y la versión no.
 
 ## Ajustes
 
@@ -55,6 +62,7 @@ Al inicio de `Codigo.gs`:
 | `DIAS_ATRAS` | Cuántos días hacia atrás muestra "Ver últimos días" (7). |
 | `ID_HOJA` | Vacío: usa la hoja donde está instalado. Se puede poner el ID de otra hoja. |
 | `URL_PAGINA` | De dónde se descarga la página. Vacío: usa siempre el archivo `Index` del proyecto. |
+| `URL_SERVIDOR` | De dónde se descarga el servidor. Vacío: usa siempre la copia instalada. |
 | `MINUTOS_CACHE` | Cuánto tiempo se reutiliza la página descargada (5). |
 | `OBLIGATORIOS` | Qué campos son obligatorios y su nombre en los mensajes. |
 
