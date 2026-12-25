@@ -69,29 +69,64 @@ async function pagina(opciones) {
 
 const page = await pagina({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: CAPTURAS ? 2 : 1 });
 
-// 1) Lista: desde hoy (6 eventos), agrupados por día, con avisos
-assert.equal(await page.locator('.evento').count(), 6);
-assert.match(await page.locator('#conteo').textContent(), /6 eventos/);
-assert.equal(await page.locator('.dia .etq', { hasText: 'Hoy' }).count(), 1);
-assert.equal(await page.locator('.dia .etq', { hasText: 'Mañana' }).count(), 1);
-assert.ok(await page.locator('.aviso', { hasText: 'DJ por buscar' }).count() >= 1);
-assert.ok(await page.locator('.aviso', { hasText: 'Sin gasolina' }).count() >= 1);
+// 1) Tabla: desde hoy (6 eventos), con HOY/MAÑANA, avisos y colores de la hoja
+assert.equal(await page.locator('tr.evento').count(), 6);
+assert.match(await page.locator('#conteo').textContent(), /6 EVENTOS/);
+assert.equal(await page.locator('td.c-dia .etq', { hasText: 'HOY' }).count(), 1);
+assert.equal(await page.locator('td.c-dia .etq', { hasText: 'MAÑANA' }).count(), 1);
+assert.match(await page.locator('tr.evento', { hasText: 'Luis Prueba' }).textContent(), /15:00–20:00 \+1h/);
+assert.ok(await page.locator('.aviso', { hasText: 'Buscar DJ' }).count() >= 1);
+assert.ok(await page.locator('.aviso', { hasText: 'Sin gas' }).count() >= 1);
+// En 1366 px (PC vieja) la tabla cabe sin moverse de lado
+await page.setViewportSize({ width: 1349, height: 768 }); // 1366 menos la barra de desplazamiento de Windows
+const caja = await page.locator('.tabla-caja').evaluate((el) => [el.scrollWidth, el.clientWidth]);
+assert.ok(caja[0] <= caja[1], 'la tabla cabe en una pantalla de 1366 px: ' + caja.join(' > '));
+await page.setViewportSize({ width: 1280, height: 900 });
 assert.match(await page.locator('#lnkHoja').getAttribute('href'), /#gid=0$/);
+assert.match(await page.locator('tr.evento .pill', { hasText: 'LEON' }).first().getAttribute('style'), /background:#ffe84a/);
+
+// Listas en orden alfabético
+assert.deepEqual(await page.locator('select[name=dj] option').allTextContents(), ['— Elige DJ —', 'BUSCAR', 'DJ DOS', 'DJ TRES', 'DJ UNO']);
+assert.deepEqual(await page.locator('select[name=tipoEvento] option').allTextContents(), ['— Sin especificar —', 'BODA', 'CUMPLEAÑOS', 'POSADA', 'XV']);
+assert.deepEqual(await page.locator('[data-chips=ciudad] .chip').allTextContents(), ['GUADALAJARA', 'LEON', 'MONTERREY', 'TEPIC']);
+
+// Recordatorios: mismo texto que la fórmula de la hoja
+const rec = decodeURIComponent((await page.locator('#lnkWhatsRec').getAttribute('href')).split('text=')[1]);
+assert.equal(rec, '📅 *HOY VIERNES 25 DE DICIEMBRE*\n\n📌 2 EVENTOS\n🟣 GUADALAJARA: DJ UNO\n🟠 LEON: DJ TRES\n\n' +
+  '📅 *MAÑANA SÁBADO 26 DE DICIEMBRE*\n\n📌 1 EVENTO\n🟠 LEON: DJ UNO');
+
+// Cotizador de gas
+await page.fill('#gasKm', '22');
+assert.match(await page.locator('#gasCobrar').textContent(), /\$200/);
+
+// Datos para DJ: evento de hoy (con cierre de servicio) y evento futuro
+await page.locator('tr.evento', { hasText: 'Luis Prueba' }).locator('[data-dj]').click();
+assert.equal(await page.locator('#textoDj').textContent(),
+  '🚨 *EVENTO HOY* 🚨\n\n1. 🎧 *DJ:* DJ TRES\n👤 *Cliente:* Luis Prueba\n📞 *Teléfono:* 4770000100\n' +
+  '📅 *Fecha:* viernes, 25-dic\n🎉 *Tipo:* BODA\n⏰ *Inicio:* 03:00 p.m.\n⏳ *Duración:* 5 h\n🏁 *Finaliza:* 08:00 p.m.\n\n' +
+  '📍 *Domicilio:*\nhttps://maps.example/x\n\n🎶 *Música:*\nMúsica variada\n\n━━━━━━━━━━━━━━━\n🧾 *CIERRE DE SERVICIO*\n\n' +
+  '🔊 *Total evento:* $3,000\n🏛️ *IVA (factura 16%):* $480\n💵 *Anticipo:* -$500\n\n💰 *A COBRAR:* *$2,980*');
+assert.equal(await page.locator('#tituloForm').textContent(), 'Agendar evento'); // el botón DJ no abre la edición
+await page.locator('tr.evento', { hasText: 'Marta Demo' }).locator('[data-dj]').click();
+assert.equal(await page.locator('#textoDj').textContent(),
+  '📌 *RESUMEN DE EVENTO FUTURO*\n\n1. 🎧 *DJ:* DJ UNO\n📅 *Fecha:* sábado, 26-dic\n⏰ *Inicio del evento:* 06:00 p.m.\n' +
+  '⏳ *Total horas:* 5 h\n🎉 *Tipo:* XV\n📍 *Domicilio:*\nhttps://maps.example/x\n\n🎶 *Música:*\nMúsica variada');
+await page.waitForSelector('#toast:not([hidden])');
 if (CAPTURAS) await page.screenshot({ path: path.join(CAPTURAS, 'agenda-escritorio.png'), fullPage: true });
 
 // 2) Ver últimos 7 días agrega el de hace 3 días
 await page.check('#verPasados');
-assert.equal(await page.locator('.evento').count(), 7);
+assert.equal(await page.locator('tr.evento').count(), 7);
 await page.uncheck('#verPasados');
 
 // 3) Filtro por ciudad y búsqueda
 await page.click('#filtroCiudad .chip[data-valor="LEON"]');
-assert.equal(await page.locator('.evento').count(), 3);
+assert.equal(await page.locator('tr.evento').count(), 3);
 await page.click('#filtroCiudad .chip[data-valor=""]');
 await page.fill('#buscar', 'sofia');
-assert.equal(await page.locator('.evento').count(), 1);
+assert.equal(await page.locator('tr.evento').count(), 1);
 await page.fill('#buscar', '');
-assert.equal(await page.locator('.evento').count(), 6);
+assert.equal(await page.locator('tr.evento').count(), 6);
 
 // 4) Guardar vacío: errores, sin llamar al servidor
 const escriturasAntes = h.registro.escrituras;
@@ -101,8 +136,23 @@ assert.match(await page.locator('#errores').textContent(), /Falta: Fecha del eve
 assert.equal(await page.locator('.campo.error').count(), 7);
 assert.equal(h.registro.escrituras, escriturasAntes);
 
-// 5) Evento nuevo
-await page.fill('input[name=fecha]', iso(1));
+// 5) Fecha escrita con palabras
+const vista = () => page.locator('#vistaFecha').textContent();
+await page.fill('input[name=fecha]', 'junio 5');
+assert.match(await vista(), /sáb 5 jun 2027/); // junio ya pasó este año → el próximo
+await page.fill('input[name=fecha]', '5 de junio de 2026');
+assert.match(await vista(), /vie 5 jun 2026/);
+await page.fill('input[name=fecha]', '5/6');
+assert.match(await vista(), /5 jun 2027/);
+await page.fill('input[name=fecha]', '31 junio');
+assert.equal(await vista(), '¿?');
+await page.fill('input[name=fecha]', 'mañana');
+assert.match(await vista(), /sáb 26 dic 2026/);
+await page.fill('input[name=fecha]', '26 dic');
+await page.press('input[name=fecha]', 'Tab');
+assert.equal(await page.inputValue('input[name=fecha]'), '26 diciembre 2026');
+
+// 6) Evento nuevo
 await page.click('[data-chips=ciudad] .chip[data-valor="LEON"]');
 assert.match(await page.locator('#ocupados').textContent(), /Ese día en LEON: DJ UNO/);
 await page.fill('input[name=inicio]', '20:00');
@@ -116,19 +166,16 @@ await page.click('[data-chips=tipoSonido] .chip[data-valor="ALIEN"]');
 await page.selectOption('select[name=dj]', 'DJ DOS');
 await page.fill('input[name=total]', '4000');
 await page.fill('input[name=anticipo]', '1500');
-assert.equal(await page.inputValue('input[name=fechaAnticipo]'), iso(0)); // se llena sola con hoy
+assert.equal(await page.inputValue('input[name=fechaAnticipo]'), '25 diciembre 2026'); // se llena sola con hoy
 assert.match(await page.locator('#resta').textContent(), /2,500/);
 await page.fill('#km', '33');
-assert.match(await page.locator('#gasCalc').textContent(), /350/);
-await page.click('#btnUsarGas');
 assert.equal(await page.inputValue('input[name=gasolina]'), '350');
 if (CAPTURAS) await page.locator('#panelForm').screenshot({ path: path.join(CAPTURAS, 'agenda-formulario.png') });
 await page.click('#btnGuardar');
-await page.waitForSelector('#toast:not([hidden])');
-assert.match(await page.locator('#toast').textContent(), /Evento guardado/);
-assert.equal(await page.locator('.evento').count(), 7);
-assert.equal(await page.locator('.evento.resaltado').count(), 1);
-assert.match(await page.locator('.evento.resaltado').textContent(), /Nueva Clienta/);
+await page.waitForFunction(() => /Evento guardado/.test(document.querySelector('#toast').textContent));
+assert.equal(await page.locator('tr.evento').count(), 7);
+assert.equal(await page.locator('tr.evento.resaltado').count(), 1);
+assert.match(await page.locator('tr.evento.resaltado').textContent(), /Nueva Clienta/);
 // En la hoja simulada quedó en orden: después del de mañana (fila 17) → fila 18
 const fila = h.fila(18);
 assert.equal(fila.FECHA, HOY + 1);
@@ -143,13 +190,16 @@ assert.equal(h.tabla.range.endRowIndex, 21);
 assert.equal(await page.inputValue('input[name=nombre]'), '');
 assert.equal(await page.locator('#tituloForm').textContent(), 'Agendar evento');
 
-// 6) Editar
-await page.locator('.evento', { hasText: 'Pedro Muestra' }).locator('[data-editar]').click();
+// 7) Editar con el botón y con clic en la fila
+await page.locator('tr.evento', { hasText: 'Sofía Ficticia' }).locator('td.c-corto').first().click();
 assert.match(await page.locator('#tituloForm').textContent(), /Editar evento/);
+assert.equal(await page.inputValue('input[name=nombre]'), 'Sofía Ficticia');
+await page.locator('tr.evento', { hasText: 'Pedro Muestra' }).locator('[data-editar]').click();
 assert.equal(await page.inputValue('input[name=nombre]'), 'Pedro Muestra');
+assert.equal(await page.locator('tr.en-edicion').count(), 1);
 assert.equal(await page.inputValue('select[name=dj]'), 'BUSCAR');
 assert.equal(await page.inputValue('input[name=inicio]'), '18:00');
-assert.equal(await page.inputValue('input[name=fecha]'), iso(4));
+assert.equal(await page.inputValue('input[name=fecha]'), '29 diciembre 2026');
 await page.selectOption('select[name=dj]', 'DJ UNO');
 await page.fill('input[name=anticipo]', '2000');
 if (CAPTURAS) await page.locator('#panelForm').screenshot({ path: path.join(CAPTURAS, 'agenda-editar.png') });
@@ -158,26 +208,30 @@ await page.waitForFunction(() => /Cambios guardados/.test(document.querySelector
 const pedro = [...Array(8).keys()].map((i) => h.fila(13 + i)).find((f) => f['NOMBRE CLIENTE'] === 'Pedro Muestra');
 assert.equal(pedro.DJ, 'DJ UNO');
 assert.equal(pedro.ANTICIPO, 2000);
+assert.equal(pedro.FECHA, HOY + 4);
 assert.equal(h.tabla.range.endRowIndex, 21); // editar no agrega filas
-assert.equal(await page.locator('.evento').count(), 7);
+assert.equal(await page.locator('tr.evento').count(), 7);
 
-// 7) Error del servidor se muestra en el formulario
+// 8) Fecha que no se entiende y error del servidor
 await page.click('#btnCancelar');
-await page.fill('input[name=fecha]', iso(3));
+await page.fill('input[name=fecha]', '40 junio');
 await page.click('[data-chips=ciudad] .chip[data-valor="TEPIC"]');
 await page.fill('input[name=inicio]', '17:00');
 await page.click('[data-chips=sonidoDe] .chip[data-valor="OSVALDO"]');
 await page.selectOption('select[name=dj]', 'DJ UNO');
 await page.fill('input[name=telefono]', '3110000000');
 await page.fill('input[name=total]', '2500');
+await page.click('#btnGuardar');
+await page.waitForSelector('#errores:not([hidden])');
+assert.match(await page.locator('#errores').textContent(), /Fecha del evento: no la entiendo/);
+await page.fill('input[name=fecha]', '3 enero');
 const sheetsReal = h.contexto.Sheets;
 h.contexto.Sheets = undefined; // simula que falta activar el servicio
 await page.click('#btnGuardar');
-await page.waitForSelector('#errores:not([hidden])');
-assert.match(await page.locator('#errores').textContent(), /Google Sheets API/);
+await page.waitForFunction(() => /Google Sheets API/.test(document.querySelector('#errores').textContent));
 h.contexto.Sheets = sheetsReal;
 
-// 8) Celular
+// 9) Celular
 const movil = await pagina({ viewport: { width: 390, height: 844 }, deviceScaleFactor: CAPTURAS ? 2 : 1, isMobile: true, hasTouch: true });
 const anchoDoc = await movil.evaluate(() => document.documentElement.scrollWidth);
 assert.ok(anchoDoc <= 390, 'sin desbordes horizontales en celular: ' + anchoDoc);
