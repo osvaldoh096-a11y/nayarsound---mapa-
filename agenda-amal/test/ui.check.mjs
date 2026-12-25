@@ -178,6 +178,26 @@ assert.equal(await page.locator('#textoDj').textContent(),
   '📌 *RESUMEN DE EVENTO FUTURO*\n\n1. 🎧 *DJ:* DJ UNO\n📅 *Fecha:* sábado, 26-dic\n⏰ *Inicio del evento:* 06:00 p.m.\n' +
   '⏳ *Total horas:* 5 h\n🎉 *Tipo:* XV\n📍 *Domicilio:*\nhttps://maps.example/x\n\n🎶 *Música:*\nMúsica variada');
 await page.waitForSelector('#toast:not([hidden])');
+
+// Clic en un DJ de Recordatorios: copia su resumen de ese día y ciudad (DJ UNO hoy en GDL ≠ DJ UNO mañana en LEON)
+const djsRec = page.locator('#recordatorios .rec-dj');
+assert.equal(await djsRec.count(), 3);
+await page.evaluate(() => { window.__copiado = ''; });
+await djsRec.nth(1).click(); // DJ TRES, hoy, LEON
+await page.waitForFunction(() => window.__copiado);
+assert.match(await page.evaluate(() => window.__copiado), /^🚨 \*EVENTO HOY\* 🚨\n\n1\. 🎧 \*DJ:\* DJ TRES\n👤 \*Cliente:\* Luis Prueba/);
+assert.equal(await page.evaluate(() => window.__copiado), await page.locator('#textoDj').textContent());
+await page.waitForFunction(() => /DJ TRES copiado/.test(document.querySelector('#toast').textContent));
+await page.evaluate(() => { window.__copiado = ''; });
+await djsRec.nth(0).click(); // DJ UNO, hoy, GDL
+await page.waitForFunction(() => window.__copiado);
+assert.match(await page.evaluate(() => window.__copiado), /Ana Ejemplo|3110000001/);
+assert.equal(await page.inputValue('#djCiudad'), 'GUADALAJARA');
+await page.evaluate(() => { window.__copiado = ''; });
+await djsRec.nth(2).click(); // DJ UNO, mañana, LEON
+await page.waitForFunction(() => window.__copiado);
+assert.match(await page.evaluate(() => window.__copiado), /^📌 \*RESUMEN DE EVENTO FUTURO\*\n\n1\. 🎧 \*DJ:\* DJ UNO\n📅 \*Fecha:\* sábado, 26-dic/);
+assert.equal(await page.locator('#tituloForm').textContent(), 'Agendar'); // no abre la edición
 if (CAPTURAS) await page.screenshot({ path: path.join(CAPTURAS, 'agenda-escritorio.png'), fullPage: true });
 
 // 2) Ver últimos 7 días agrega el de hace 3 días

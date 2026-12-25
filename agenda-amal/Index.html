@@ -87,6 +87,12 @@
   .rec-tit .n { color: var(--text); font-weight: 500; font-family: var(--sans); }
   .rec-tit .etq { margin: 0 0 0 6px; }
   .rec-linea { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: center; margin-top: 4px; }
+  /* Cada DJ es un botón: copia su resumen de ese día */
+  .rec-dj { appearance: none; background: none; border: 0; padding: 0; margin: 0; font: inherit; line-height: inherit; color: inherit; cursor: pointer; display: inline-flex; border-radius: 6px; -webkit-tap-highlight-color: transparent; }
+  .rec-dj .pill { transition: transform .08s, filter .08s; }
+  .rec-dj:hover .pill { filter: brightness(1.08); }
+  .rec-dj:active .pill { transform: scale(.94); }
+  .rec-dj:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 
   /* Formulario */
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; box-shadow: var(--sombra); border-top: 4px solid var(--acento); }
@@ -1064,7 +1070,12 @@
       if (!r.ciudades.length) html += '<div class="rec-linea gris">Sin DJ</div>';
       r.ciudades.forEach(function (c) {
         html += '<div class="rec-linea" title="' + esc(c.ciudad || 'Sin ciudad') + '">' +
-          c.djs.map(function (x) { return chipColor('dj', x.dj, x.dj + (x.n > 1 ? ' (' + x.n + ')' : '')); }).join('') + '</div>';
+          c.djs.map(function (x) {
+            var pill = chipColor('dj', x.dj, x.dj + (x.n > 1 ? ' (' + x.n + ')' : ''));
+            if (!c.ciudad) return pill; // sin ciudad no hay resumen que copiar
+            return '<button type="button" class="rec-dj" title="Copiar resumen" data-rec-dj="' + esc(x.dj) +
+              '" data-ciudad="' + esc(c.ciudad) + '" data-dia="' + r.dia + '">' + pill + '</button>';
+          }).join('') + '</div>';
       });
       html += '</div>';
     });
@@ -1185,6 +1196,18 @@
   function prepararDj(e) {
     pintarSelectoresDj({ ciudad: e.ciudad, dj: e.dj, dia: Math.floor(e.fecha) });
     copiar(S.djTexto, function () { toast('Copiado ✅'); }, function () { toast('Listo arriba'); });
+  }
+
+  // Clic en un DJ de Recordatorios: copia su resumen de ese día (y lo deja visible en el bloque DJ).
+  function copiarDeRecordatorio(b) {
+    var pedido = { ciudad: b.getAttribute('data-ciudad'), dj: b.getAttribute('data-rec-dj'), dia: Number(b.getAttribute('data-dia')) };
+    pintarSelectoresDj(pedido);
+    var sel = S.selDj;
+    if (!S.djTexto || normal(sel.dj) !== normal(pedido.dj) || normal(sel.ciudad) !== normal(pedido.ciudad) || sel.dia !== pedido.dia) {
+      toast('Sin resumen');
+      return;
+    }
+    copiar(S.djTexto, function () { toast(pedido.dj + ' copiado ✅'); }, function () { toast('Listo arriba'); });
   }
 
   /* ---------- tabla ---------- */
@@ -1417,6 +1440,10 @@
   $('djFecha').addEventListener('change', function () { S.selDj.dia = Number(this.value); pintarSelectoresDj(); });
   $('btnCopiarDj').addEventListener('click', function () {
     copiar(S.djTexto, function () { toast('Copiado ✅'); }, function () { toast('No se pudo copiar'); });
+  });
+  $('recordatorios').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-rec-dj]');
+    if (b) copiarDeRecordatorio(b);
   });
   $('btnCopiarRec').addEventListener('click', function () {
     copiar(S.recTexto, function () { toast('Copiado ✅'); }, function () { toast('No se pudo copiar'); });
