@@ -120,9 +120,8 @@ const rec = decodeURIComponent((await page.locator('#lnkWhatsRec').getAttribute(
 assert.equal(rec, '📅 *HOY VIERNES 25 DE DICIEMBRE*\n\n📌 2 EVENTOS\n🟣 GUADALAJARA: DJ UNO\n🟠 LEON: DJ TRES\n\n' +
   '📅 *MAÑANA SÁBADO 26 DE DICIEMBRE*\n\n📌 1 EVENTO\n🟠 LEON: DJ UNO');
 
-// Cotizador de gas
-await page.fill('#gasKm', '22');
-assert.match(await page.locator('#gasCobrar').textContent(), /\$200/);
+// Ya no hay cotizador de gas arriba
+assert.equal(await page.locator('#gasKm, .b-gas').count(), 0);
 
 // Datos para DJ: evento de hoy (con cierre de servicio) y evento futuro
 // Datos para DJ: tres selectores como en la hoja (ciudad → DJ con eventos pendientes → fechas)

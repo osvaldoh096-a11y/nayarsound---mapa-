@@ -2,7 +2,7 @@
 
 Es una página sencilla para agendar y editar eventos sin abrir la hoja completa. Los datos siguen guardándose en la hoja **AMAL AGENDA**, en la tabla `TABLA AGENDA`; la página no crea otra base de datos.
 
-- **Arriba:** los bloques de la hoja: Cotizador de gas, Datos para DJ y Recordatorios, con el mismo texto que arman sus fórmulas, listo para copiar o mandar por WhatsApp.
+- **Arriba:** los bloques de la hoja: Datos para DJ y Recordatorios, con el mismo texto que arman sus fórmulas, listo para copiar o mandar por WhatsApp.
 - **En medio:** un formulario para agendar un evento con todos sus datos. La fecha se puede escribir con palabras ("5 junio", "mañana").
 - **Abajo:** una tabla como la de la hoja, con los eventos de hoy en adelante y los colores de ciudades y DJs. Hay buscador, filtro por ciudad y la opción de ver los últimos 7 días. Clic en un evento para editarlo.
 - **Arriba a la derecha:** **Hoja completa**, para entrar a la hoja cuando haga falta.

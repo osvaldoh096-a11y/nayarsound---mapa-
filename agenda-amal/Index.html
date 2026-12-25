@@ -69,7 +69,7 @@
   .badge { font-family: var(--mono); font-size: 10px; letter-spacing: .05em; color: var(--suave); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 3px 7px; font-weight: 500; }
 
   /* Bloques de arriba (como en la hoja) */
-  .bloques { display: grid; grid-template-columns: minmax(190px, .6fr) minmax(280px, 1.4fr) minmax(300px, 1.5fr); gap: 12px; margin-bottom: 12px; }
+  .bloques { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(300px, 1.1fr); gap: 12px; margin-bottom: 12px; }
   .bloque { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--sombra); }
   .b-dj { background: var(--menta); border-color: var(--menta-borde); }
   .dj-sel { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
@@ -88,10 +88,6 @@
   .rec-tit .n { color: var(--muted); font-weight: 500; font-family: var(--sans); }
   .rec-tit .etq { margin: 0 0 0 6px; }
   .rec-linea { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: center; margin-top: 4px; }
-  .gas-fila { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .gas-fila span { font-family: var(--mono); font-size: 10px; letter-spacing: .08em; color: var(--muted); }
-  .gas-fila input { width: 100px; text-align: right; }
-  .gas-total { font-family: var(--titulo); font-size: 26px; font-weight: 700; color: var(--naranja); }
 
   /* Formulario */
   .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; box-shadow: var(--sombra); border-top: 4px solid var(--acento); }
@@ -192,9 +188,8 @@
   @media (max-width: 1400px) {
     main { padding-left: 8px; padding-right: 8px; }
   }
-  @media (max-width: 1000px) {
-    .bloques { grid-template-columns: 1fr 1fr; }
-    .b-rec { grid-column: 1 / -1; }
+  @media (max-width: 760px) {
+    .bloques { grid-template-columns: 1fr; }
   }
   /* Celular: columnas más angostas */
   @media (max-width: 700px) {
@@ -238,11 +233,6 @@
   <div id="errorCarga" class="errores" hidden></div>
 
   <section id="bloques" class="bloques" hidden>
-    <div class="bloque b-gas">
-      <h3>Cotizador de gas</h3>
-      <div class="gas-fila"><span>KILÓMETROS</span><input type="number" id="gasKm" min="0" step="any" inputmode="decimal" placeholder="0"></div>
-      <div class="gas-fila"><span>A COBRAR</span><b id="gasCobrar" class="gas-total">$0</b></div>
-    </div>
     <div class="bloque b-dj">
       <div class="bloque-cab">
         <h3>Datos para DJ</h3>
@@ -957,7 +947,6 @@
     $('resta').textContent = dinero.format(Math.max(t - a, 0));
   }
 
-  function gasPorKm(km) { return Math.round(Number(km || 0) * 10 / 50) * 50; }
 
   function revisarOcupados() {
     var cont = $('ocupados');
@@ -1337,9 +1326,6 @@
   form.addEventListener('change', function (ev) {
     var c = ev.target.closest('.campo');
     if (c && c.classList.contains('error')) { c.classList.remove('error'); cerrarErroresSiListo(); }
-  });
-  $('gasKm').addEventListener('input', function () {
-    $('gasCobrar').textContent = dinero.format(gasPorKm($('gasKm').value));
   });
   $('djCiudad').addEventListener('change', function () { S.selDj.ciudad = this.value; pintarSelectoresDj(); });
   $('djNombre').addEventListener('change', function () { S.selDj.dj = this.value; S.selDj.dia = ''; pintarSelectoresDj(); });
