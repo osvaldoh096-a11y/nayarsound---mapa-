@@ -30,7 +30,7 @@ const h = crearHoja({
     eventoEjemplo(1, { CIUDAD: 'LEON', 'NOMBRE CLIENTE': 'Marta Demo', 'TIPO EVENTO': 'XV' }),
     eventoEjemplo(4, { CIUDAD: 'TEPIC', DJ: 'BUSCAR', 'SONIDO DE': 'JORGE', 'TIPO SONIDO': 'ALIEN', 'NOMBRE CLIENTE': 'Pedro Muestra', COORDENADAS: '21.48, -104.89' }),
     eventoEjemplo(12, { CIUDAD: 'GUADALAJARA', DJ: 'DJ DOS', 'NOMBRE CLIENTE': 'Sofía Ficticia', GASOLINA: 600, 'TIPO EVENTO': 'POSADA' }),
-    eventoEjemplo(40, { 'NOMBRE CLIENTE': 'Evento Lejano', ANTICIPO: '' }),
+    eventoEjemplo(40, { 'NOMBRE CLIENTE': 'Evento Lejano', ANTICIPO: '', 'INICIO DEL EVENTO': 22 / 24, 'TOT.HORAS': 8 }),
   ],
 });
 
@@ -75,7 +75,10 @@ assert.match(await page.locator('#conteo').textContent(), /6 EVENTOS/);
 assert.match(await page.locator('#leido').textContent(), /^ACTUALIZADO \d\d:\d\d · V\d+$/);
 assert.equal(await page.locator('td.c-dia .etq', { hasText: 'HOY' }).count(), 1);
 assert.equal(await page.locator('td.c-dia .etq', { hasText: 'MAÑANA' }).count(), 1);
-assert.match(await page.locator('tr.evento', { hasText: 'Luis Prueba' }).textContent(), /15:00–20:00 \+1h/);
+// Horario en 12 horas
+assert.match(await page.locator('tr.evento', { hasText: 'Luis Prueba' }).locator('td.c-hora').textContent(), /^3–8 pm \+1h$/);
+assert.equal(await page.locator('tr.evento', { hasText: 'Ana Ejemplo' }).locator('td.c-hora').textContent(), '6–11 pm');
+assert.equal(await page.locator('tr.evento', { hasText: 'Evento Lejano' }).locator('td.c-hora').textContent(), '10 pm–6 am');
 // SONIDO: solo el tipo (MACKIE/ALIEN); «Sonido de» no se muestra en la tabla
 assert.equal(await page.locator('tr.evento', { hasText: 'Pedro Muestra' }).locator('td.c-sonido').textContent(), 'ALIEN');
 assert.equal(await page.locator('tr.evento', { hasText: 'Pedro Muestra' }).locator('.pill', { hasText: 'JORGE' }).count(), 0);
@@ -85,6 +88,8 @@ assert.ok(await page.locator('.aviso', { hasText: 'Sin gas' }).count() >= 1);
 await page.setViewportSize({ width: 1349, height: 768 }); // 1366 menos la barra de desplazamiento de Windows
 const caja = await page.locator('.tabla-caja').evaluate((el) => [el.scrollWidth, el.clientWidth]);
 assert.ok(caja[0] <= caja[1], 'la tabla cabe en una pantalla de 1366 px: ' + caja.join(' > '));
+await page.waitForTimeout(300);
+assert.equal(await page.locator('.tabla.fija').count(), 0, 'si la tabla cabe, no hay columnas fijas');
 await page.setViewportSize({ width: 1280, height: 900 });
 assert.match(await page.locator('#lnkHoja').getAttribute('href'), /#gid=0$/);
 assert.match(await page.locator('tr.evento .pill', { hasText: 'LEON' }).first().getAttribute('style'), /background:#ffe84a/);
@@ -336,9 +341,25 @@ await auto.close();
 // 9) Celular
 const movil = await pagina({ viewport: { width: 390, height: 844 }, deviceScaleFactor: CAPTURAS ? 2 : 1, isMobile: true, hasTouch: true });
 const anchoDoc = await movil.evaluate(() => document.documentElement.scrollWidth);
+// Celular: al recorrer la tabla de lado, FECHA…DJ se quedan fijas y se ven los botones de ese evento
+await movil.evaluate(() => document.fonts.ready);
+await movil.waitForTimeout(300); // que termine de acomodarse con la letra ya cargada
+assert.equal(await movil.locator('.tabla.fija').count(), 1);
+assert.equal(await movil.locator('tr.evento', { hasText: 'Ana Ejemplo' }).locator('td.s3 .t-corto').textContent(), 'GDL');
+const posDj = () => movil.locator('tr.evento', { hasText: 'Ana Ejemplo' }).locator('td.s5').evaluate((td) => Math.round(td.getBoundingClientRect().left));
+const djAntes = await posDj();
+assert.ok(djAntes < 300, 'las columnas fijas dejan lugar a la derecha: DJ empieza en ' + djAntes);
+await movil.locator('.tabla-caja').evaluate((c) => { c.scrollLeft = c.scrollWidth; });
+await movil.waitForTimeout(100);
+const djDespues = await posDj();
+assert.ok(Math.abs(djDespues - djAntes) <= 1, 'DJ no se mueve al recorrer: ' + djAntes + ' → ' + djDespues);
+const btn = await movil.locator('tr.evento', { hasText: 'Ana Ejemplo' }).locator('[data-editar]').evaluate((b) => { const r = b.getBoundingClientRect(); return [r.left, r.right]; });
+assert.ok(btn[0] > djAntes && btn[1] <= 390, 'el botón de editar se ve junto a su evento: ' + btn);
 assert.ok(anchoDoc <= 390, 'sin desbordes horizontales en celular: ' + anchoDoc);
 if (CAPTURAS) {
   await movil.evaluate(() => document.querySelector('#panelLista').scrollIntoView());
+  await movil.screenshot({ path: path.join(CAPTURAS, 'agenda-celular-derecha.png') });
+  await movil.locator('.tabla-caja').evaluate((c) => { c.scrollLeft = 0; });
   await movil.screenshot({ path: path.join(CAPTURAS, 'agenda-celular.png') });
 }
 
