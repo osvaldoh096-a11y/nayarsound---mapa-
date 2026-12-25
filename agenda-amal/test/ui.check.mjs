@@ -131,10 +131,12 @@ assert.equal(await page.locator('tr.evento').count(), 6);
 
 // 4) Guardar vacío: errores, sin llamar al servidor
 const escriturasAntes = h.registro.escrituras;
+const verSonido = () => page.locator('[data-campo=sonidoDe]').isVisible();
+assert.equal(await verSonido(), false, '«Sonido de» solo aparece en Tepic');
 await page.click('#btnGuardar');
 await page.waitForSelector('#errores:not([hidden])');
-assert.match(await page.locator('#errores').textContent(), /Falta: Fecha del evento, Hora de inicio, Ciudad, Sonido de, DJ, Teléfono del cliente, Total del evento/);
-assert.equal(await page.locator('.campo.error').count(), 7);
+assert.match(await page.locator('#errores').textContent(), /Falta: Fecha del evento, Hora de inicio, Ciudad, DJ, Teléfono del cliente, Total del evento\./);
+assert.equal(await page.locator('.campo.error').count(), 6);
 assert.equal(h.registro.escrituras, escriturasAntes);
 
 // 5) Fecha escrita con palabras
@@ -153,8 +155,14 @@ await page.fill('input[name=fecha]', '26 dic');
 await page.press('input[name=fecha]', 'Tab');
 assert.equal(await page.inputValue('input[name=fecha]'), '26 diciembre 2026');
 
-// 6) Evento nuevo
+// 6) Evento nuevo. En Tepic se pregunta de quién es el sonido; al cambiar a otra ciudad queda OSVALDO.
+await page.click('[data-chips=ciudad] .chip[data-valor="TEPIC"]');
+assert.equal(await verSonido(), true);
+assert.equal(await page.inputValue('input[name=sonidoDe]'), '', 'en Tepic lo elige ella');
+await page.click('[data-chips=sonidoDe] .chip[data-valor="PAUL"]');
 await page.click('[data-chips=ciudad] .chip[data-valor="LEON"]');
+assert.equal(await verSonido(), false);
+assert.equal(await page.inputValue('input[name=sonidoDe]'), 'OSVALDO');
 assert.match(await page.locator('#ocupados').textContent(), /Ese día en LEON: DJ UNO/);
 await page.fill('input[name=inicio]', '20:00');
 await page.fill('input[name=horas]', '5');
@@ -162,7 +170,6 @@ await page.selectOption('select[name=tipoEvento]', 'BODA');
 await page.fill('input[name=nombre]', 'Nueva Clienta');
 await page.fill('input[name=telefono]', '477 555 1234');
 await page.fill('textarea[name=musica]', 'Banda, cumbias y pop');
-await page.click('[data-chips=sonidoDe] .chip[data-valor="PAUL"]');
 await page.click('[data-chips=tipoSonido] .chip[data-valor="ALIEN"]');
 await page.selectOption('select[name=dj]', 'DJ DOS');
 await page.fill('input[name=total]', '4000');
@@ -182,7 +189,7 @@ const fila = h.fila(18);
 assert.equal(fila.FECHA, HOY + 1);
 assert.equal(fila['NOMBRE CLIENTE'], 'Nueva Clienta');
 assert.equal(fila.CLIENTE, 4775551234);
-assert.equal(fila['SONIDO DE'], 'PAUL');
+assert.equal(fila['SONIDO DE'], 'OSVALDO');
 assert.equal(fila.GASOLINA, 350);
 assert.equal(fila['FECHA ANTICIPO'], HOY);
 assert.equal(fila.ANTICIPO, 1500);
@@ -195,8 +202,11 @@ assert.equal(await page.locator('#tituloForm').textContent(), 'Agendar evento');
 await page.locator('tr.evento', { hasText: 'Sofía Ficticia' }).locator('td.c-corto').first().click();
 assert.match(await page.locator('#tituloForm').textContent(), /Editar evento/);
 assert.equal(await page.inputValue('input[name=nombre]'), 'Sofía Ficticia');
+assert.equal(await verSonido(), false); // Guadalajara
 await page.locator('tr.evento', { hasText: 'Pedro Muestra' }).locator('[data-editar]').click();
 assert.equal(await page.inputValue('input[name=nombre]'), 'Pedro Muestra');
+assert.equal(await verSonido(), true); // Tepic: se ve y conserva JORGE
+assert.equal(await page.inputValue('input[name=sonidoDe]'), 'JORGE');
 assert.equal(await page.locator('tr.en-edicion').count(), 1);
 assert.equal(await page.inputValue('select[name=dj]'), 'BUSCAR');
 assert.equal(await page.inputValue('input[name=inicio]'), '18:00');

@@ -594,8 +594,25 @@
       if (!b) return;
       ponerChip(clave, b.getAttribute('data-valor'));
       quitarError(clave);
-      if (clave === 'ciudad') revisarOcupados();
+      if (clave === 'sonidoDe') S.sonidoAuto = false;
+      if (clave === 'ciudad') { ajustarSonidoDe(); revisarOcupados(); }
     });
+  }
+
+  // «Sonido de» solo se pregunta en Tepic (ahí hay sonido de socios); en las demás ciudades todo el sonido es de OSVALDO.
+  var CIUDAD_SOCIOS = 'TEPIC';
+  var SONIDO_PROPIO = 'OSVALDO';
+  function ajustarSonidoDe() {
+    var enTepic = normal(form.elements.ciudad.value) === CIUDAD_SOCIOS;
+    form.querySelector('[data-campo="sonidoDe"]').hidden = !enTepic;
+    if (enTepic) {
+      // Si venía puesto solo (por otra ciudad), que lo elija ella.
+      if (S.sonidoAuto) { ponerChip('sonidoDe', ''); S.sonidoAuto = false; }
+    } else {
+      ponerChip('sonidoDe', (opcion('sonidoDe', SONIDO_PROPIO) || {}).valor || SONIDO_PROPIO);
+      S.sonidoAuto = true;
+      quitarError('sonidoDe');
+    }
   }
 
   function ponerChip(clave, valor) {
@@ -634,6 +651,8 @@
     form.reset();
     S.edicion = null;
     ['ciudad', 'sonidoDe', 'tipoSonido'].forEach(function (k) { ponerChip(k, ''); });
+    S.sonidoAuto = false;
+    ajustarSonidoDe();
     form.elements.horas.value = '5';
     pintarSelect('dj');
     $('tituloForm').innerHTML = 'Agendar evento';
@@ -671,6 +690,8 @@
     f.gasolina.value = ev.gasolina === '' ? '' : ev.gasolina;
     ponerChip('ciudad', (opcion('ciudad', ev.ciudad) || {}).valor || '');
     ponerChip('sonidoDe', (opcion('sonidoDe', ev.sonidoDe) || {}).valor || '');
+    S.sonidoAuto = false;
+    ajustarSonidoDe();
     ponerChip('tipoSonido', (opcion('tipoSonido', ev.tipoSonido) || {}).valor || '');
     pintarSelect('dj');
     $('tituloForm').innerHTML = 'Editar evento<span class="editando">' + esc(textoDiaCorto(ev.fecha)) +
