@@ -139,6 +139,8 @@
   .lista-barra { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-bottom: 8px; }
   .lista-barra input[type=search] { flex: 1 1 220px; max-width: 360px; background: var(--panel); }
   .lista-barra .chip { height: 30px; }
+  .filtro-mes { width: auto; height: 30px; background: var(--panel); font-family: var(--mono); font-size: 11px; letter-spacing: .05em; color: var(--suave); text-transform: uppercase; cursor: pointer; }
+  .filtro-mes.activo { color: #fff; background: var(--acento); border-color: var(--acento); font-weight: 600; }
   .tabla-caja { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: var(--sombra); }
   .tabla { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 12px; }
   .tabla th { background: #faf7f0; color: var(--muted); font-family: var(--mono); font-weight: 500; font-size: 10px; letter-spacing: .06em; text-align: left; padding: 8px 5px; border-bottom: 2px solid var(--line); white-space: nowrap; }
@@ -330,6 +332,7 @@
       <span id="conteo" class="badge"></span>
       <input type="search" id="buscar" placeholder="Buscar cliente, teléfono, DJ, domicilio…">
       <div class="chips" id="filtroCiudad"></div>
+      <select id="filtroMes" class="filtro-mes" aria-label="Mes"></select>
       <label class="toggle"><input type="checkbox" id="verPasados"><span id="txtPasados">Últimos días</span></label>
     </div>
     <div class="tabla-caja">
@@ -354,7 +357,7 @@
 (function () {
   'use strict';
 
-  var S = { datos: null, edicion: null, ciudad: '', buscar: '', verPasados: false, resaltar: null, ultimaCarga: 0, djTexto: '', recTexto: '', pedido: 0, aplicado: 0, guardando: false };
+  var S = { datos: null, edicion: null, ciudad: '', buscar: '', verPasados: false, mes: '', resaltar: null, ultimaCarga: 0, djTexto: '', recTexto: '', pedido: 0, aplicado: 0, guardando: false };
   var MINUTOS_AUTO = 2; // cada cuánto se vuelve a leer la hoja sola
   var DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -1170,6 +1173,25 @@
     });
   }
 
+  // Filtro por mes: solo los meses que tienen eventos agendados (con la ciudad elegida).
+  function claveMes(serial) { var f = fechaDeSerial(serial); return f.getUTCFullYear() + '-' + pad(f.getUTCMonth() + 1); }
+  function textoMes(clave) {
+    var p = clave.split('-');
+    return MESES_LARGOS[Number(p[1]) - 1] + (Number(p[0]) !== anioHoy() ? ' ' + p[0] : '');
+  }
+  function pintarMeses(base) {
+    var cuenta = {};
+    base.forEach(function (e) { var k = claveMes(e.fecha); cuenta[k] = (cuenta[k] || 0) + 1; });
+    if (S.mes && !cuenta[S.mes]) cuenta[S.mes] = 0; // el mes elegido no desaparece si cambias de ciudad
+    var html = '<option value="">Todos los meses</option>' + Object.keys(cuenta).sort().map(function (k) {
+      return '<option value="' + k + '">' + esc(textoMes(k)) + ' (' + cuenta[k] + ')</option>';
+    }).join('');
+    var sel = $('filtroMes');
+    if (S.htmlMeses !== html) { sel.innerHTML = html; S.htmlMeses = html; } // sin redibujar si no cambió
+    sel.value = S.mes;
+    sel.classList.toggle('activo', !!S.mes);
+  }
+
   function coincide(e, q) {
     if (!q) return true;
     var texto = normal([e.nombre, e.telefono, digitos(e.telefono), e.dj, e.ciudad, e.domicilio, e.musica, e.tipoEvento, e.sonidoDe].join(' '));
@@ -1180,10 +1202,12 @@
     var d = S.datos;
     var desde = S.verPasados ? d.hoy - d.diasAtras : d.hoy;
     var q = normal(S.buscar);
-    var evs = d.eventos.filter(function (e) {
-      return Math.floor(e.fecha) >= desde &&
-        (!S.ciudad || normal(e.ciudad) === normal(S.ciudad)) &&
-        coincide(e, q);
+    var base = d.eventos.filter(function (e) {
+      return Math.floor(e.fecha) >= desde && (!S.ciudad || normal(e.ciudad) === normal(S.ciudad));
+    });
+    pintarMeses(base);
+    var evs = base.filter(function (e) {
+      return (!S.mes || claveMes(e.fecha) === S.mes) && coincide(e, q);
     }).sort(function (a, b) {
       return Math.floor(a.fecha) - Math.floor(b.fecha) || (minutos(a.inicio) || 0) - (minutos(b.inicio) || 0) || a.fila - b.fila;
     });
@@ -1379,6 +1403,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('.tabla thead th'), function (th, i) { if (i < COLUMNAS_FIJAS) vigia.observe(th); });
   }
   $('verPasados').addEventListener('change', function () { S.verPasados = this.checked; pintarLista(); });
+  $('filtroMes').addEventListener('change', function () { S.mes = this.value; pintarLista(); });
   $('filtroCiudad').addEventListener('click', function (ev) {
     var b = ev.target.closest('.chip');
     if (!b) return;

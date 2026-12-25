@@ -164,6 +164,21 @@ assert.equal(await page.locator('td.c-dia').first().evaluate((td) => getComputed
 assert.equal(await page.locator('tr.evento').count(), 7);
 await page.uncheck('#verPasados');
 
+// 2b) Filtro por mes: solo los meses con eventos, con cuántos hay
+const meses = () => page.locator('#filtroMes option').allTextContents();
+assert.deepEqual(await meses(), ['Todos los meses', 'DICIEMBRE (4)', 'ENERO 2027 (1)', 'FEBRERO 2027 (1)']);
+await page.selectOption('#filtroMes', '2027-01');
+assert.deepEqual(await page.locator('tr.evento td.c-dia .dia-hoja').allTextContents(), ['6ene']);
+assert.match(await page.locator('#conteo').textContent(), /^1 EVENTO$/);
+// con ciudad: los conteos se ajustan y el mes elegido no desaparece aunque quede en 0
+await page.click('#filtroCiudad .chip[data-valor="TEPIC"]');
+assert.deepEqual(await meses(), ['Todos los meses', 'DICIEMBRE (1)', 'ENERO 2027 (0)']);
+assert.equal(await page.locator('#filtroMes').inputValue(), '2027-01');
+assert.equal(await page.locator('tr.evento').count(), 0);
+await page.click('#filtroCiudad .chip[data-valor=""]');
+await page.selectOption('#filtroMes', '');
+assert.equal(await page.locator('tr.evento').count(), 6);
+
 // 3) Filtro por ciudad y búsqueda
 await page.click('#filtroCiudad .chip[data-valor="LEON"]');
 assert.equal(await page.locator('tr.evento').count(), 3);
