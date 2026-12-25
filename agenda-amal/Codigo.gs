@@ -12,7 +12,7 @@
 const CONFIG = {
   TABLA: 'TABLA AGENDA', // nombre de la tabla de eventos
   DIAS_ATRAS: 7,         // días ya pasados que la lista puede mostrar
-  ID_HOJA: '',           // vacío = la hoja donde está instalado este script
+  ID_HOJA: '',           // vacío = la hoja donde está instalado; en un proyecto aparte, el ID de AMAL AGENDA
 };
 
 // Campos que la interfaz escribe: clave → nombre de la columna en la tabla.
@@ -169,7 +169,11 @@ function guardarEvento(datos) {
 /* ------------------------------------------------------------------ */
 
 function libro_() {
-  return CONFIG.ID_HOJA ? SpreadsheetApp.openById(CONFIG.ID_HOJA) : SpreadsheetApp.getActiveSpreadsheet();
+  const libro = CONFIG.ID_HOJA ? SpreadsheetApp.openById(CONFIG.ID_HOJA) : SpreadsheetApp.getActiveSpreadsheet();
+  if (!libro) {
+    throw new Error('Este proyecto no está dentro de la hoja: escribe el ID de AMAL AGENDA en CONFIG.ID_HOJA (al inicio de Codigo.gs).');
+  }
+  return libro;
 }
 
 function api_() {

@@ -17,9 +17,11 @@ Es una página sencilla para agendar y editar eventos sin abrir la hoja completa
 
 ## Instalación (una sola vez, unos 10 minutos)
 
-1. Abre **AMAL AGENDA** y ve a **Extensiones > Apps Script**.
-   - Si ya hay código ahí (otro `onOpen` o `doGet`), avísame antes de seguir.
+1. Abre el proyecto donde va a vivir la página.
+   - **Si la hoja ya tiene código propio** (por ejemplo, el proyecto PAGOS), no lo toques. Crea un proyecto aparte en [script.google.com](https://script.google.com) > **Nuevo proyecto** y llámalo "Agenda NayarSound".
+   - Si la hoja no tiene código, puedes usar **Extensiones > Apps Script** dentro de AMAL AGENDA.
 2. En `Código.gs`, borra lo que haya y pega todo el contenido de [`Codigo.gs`](Codigo.gs).
+   - En un proyecto aparte, escribe el ID de AMAL AGENDA en `ID_HOJA`, al inicio. El ID es la parte de la dirección de la hoja que va entre `/d/` y `/edit`.
 3. Crea el archivo de la página: **+ > HTML**, llamado exactamente `Index`. Pega el contenido de [`Index.html`](Index.html).
 4. Activa la API: en la izquierda, **Servicios > +**, elige **Google Sheets API** y presiona **Agregar** (el identificador debe quedar como `Sheets`).
 5. Guarda (💾) y publica: **Implementar > Nueva implementación**.
@@ -30,7 +32,7 @@ Es una página sencilla para agendar y editar eventos sin abrir la hoja completa
 6. Copia la **URL de la app web** y mándasela a Amal. Que la guarde en favoritos o como acceso directo en el escritorio.
    - La primera vez Google le pedirá permiso. Si sale "Google no ha verificado esta app", es porque la app es tuya: **Configuración avanzada > Ir a… (no seguro) > Permitir**.
 
-Al recargar la hoja aparece el menú **🎧 Agenda > Abrir agenda**, con el enlace a la página.
+Si el código está dentro de la hoja, al recargarla aparece el menú **🎧 Agenda**, con el enlace a la página. En un proyecto aparte no hay menú; se usa la URL.
 
 ### Quién puede usarla
 

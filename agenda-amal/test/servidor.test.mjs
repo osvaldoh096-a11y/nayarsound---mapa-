@@ -206,6 +206,12 @@ test('sin el servicio Google Sheets API: mensaje claro', () => {
   assert.throws(() => h.llamar('obtenerDatos'), /Google Sheets API/);
 });
 
+test('proyecto aparte sin ID de la hoja: mensaje claro', () => {
+  const h = crearHoja({ eventos: BASE() });
+  h.contexto.SpreadsheetApp.getActiveSpreadsheet = () => null;
+  assert.throws(() => h.llamar('obtenerDatos'), /CONFIG\.ID_HOJA/);
+});
+
 test('fechas: serial de la hoja', () => {
   assert.equal(SERIAL('2026-12-25'), 46381);
 });
