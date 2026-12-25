@@ -93,6 +93,7 @@ assert.match(await page.locator('#lnkHoja').getAttribute('href'), /#gid=0$/);
 assert.match(await page.locator('tr.evento .pill', { hasText: 'LEON' }).first().getAttribute('style'), /background:#ffe84a/);
 assert.equal(await page.locator('td.c-dia').first().getAttribute('rowspan'), '2'); // hoy hay 2 eventos
 // El mes va en grande junto al día
+assert.deepEqual((await page.locator('.tabla thead th').allTextContents()).slice(0, 5), ['FECHA', 'HORARIO', 'CIUDAD', 'DJ', 'SONIDO']);
 assert.deepEqual(await page.locator('td.c-dia .dia-hoja').allTextContents(), ['25dic', '26dic', '29dic', '6ene', '3feb']);
 // Fechas con los colores de la hoja: hoy negro, este mes azul, mes siguiente morado, después franjas azules
 const fondos = await page.locator('td.c-dia').evaluateAll((tds) => tds.map((td) => getComputedStyle(td).backgroundColor));
@@ -338,9 +339,59 @@ await auto.close();
 // 9) Celular
 const movil = await pagina({ viewport: { width: 390, height: 844 }, deviceScaleFactor: CAPTURAS ? 2 : 1, isMobile: true, hasTouch: true });
 const anchoDoc = await movil.evaluate(() => document.documentElement.scrollWidth);
-// Celular: la ciudad sale abreviada; nada queda fijo al recorrer la tabla
-assert.equal(await movil.locator('.tabla .fija, .tabla.fija').count(), 0);
+// Celular: al recorrer la tabla de lado, FECHA, HORARIO, CIUDAD y DJ se quedan fijas (SONIDO no)
+await movil.evaluate(() => document.fonts.ready);
+await movil.waitForTimeout(300); // que termine de acomodarse con la letra ya cargada
+assert.equal(await movil.locator('.tabla.fija').count(), 1);
 assert.equal(await movil.locator('tr.evento', { hasText: 'Ana Ejemplo' }).locator('.t-corto').textContent(), 'GDL');
+const filaAna = movil.locator('tr.evento', { hasText: 'Ana Ejemplo' });
+const izquierda = (sel) => filaAna.locator(sel).evaluate((td) => Math.round(td.getBoundingClientRect().left));
+const djAntes = await izquierda('td.c-dj');
+const sonidoAntes = await izquierda('td.c-sonido');
+assert.ok(djAntes < 260, 'las columnas fijas dejan lugar a la derecha: DJ empieza en ' + djAntes);
+await movil.locator('.tabla-caja').evaluate((c) => { c.scrollLeft = c.scrollWidth; });
+await movil.waitForTimeout(100);
+const djDespues = await izquierda('td.c-dj');
+assert.ok(Math.abs(djDespues - djAntes) <= 2, 'DJ no se mueve al recorrer: ' + djAntes + ' → ' + djDespues);
+assert.ok(await izquierda('td.c-sonido') < sonidoAntes - 50, 'SONIDO sí se recorre');
+const btn = await filaAna.locator('[data-editar]').evaluate((b) => { const r = b.getBoundingClientRect(); return [r.left, r.right]; });
+assert.ok(btn[0] > djAntes && btn[1] <= 390, 'el botón de editar se ve junto a su evento: ' + btn);
+// Ninguna rendija entre columnas fijas: en cada orilla, lo que está encima es una celda fija
+const rendijas = await movil.evaluate(() => {
+  const malas = [];
+  document.querySelectorAll('.tabla tr').forEach((tr) => {
+    window.scrollTo(0, tr.getBoundingClientRect().top + window.scrollY - 300); // a la vista, o elementFromPoint no ve nada
+    tr.querySelectorAll('.f2, .f3, .f4').forEach((c) => {
+      const r = c.getBoundingClientRect();
+      for (const dx of [-1.5, -0.5, 0, 0.5]) {
+        const el = document.elementFromPoint(r.left + dx, r.top + r.height / 2);
+        if (!el || !el.closest('.f1, .f2, .f3, .f4')) malas.push(c.className + ' ' + dx + ': ' + (el ? el.tagName + '.' + el.className : 'nada'));
+      }
+    });
+  });
+  return malas;
+});
+assert.deepEqual(rendijas, []);
+// Aunque el celular deje una rendija de 2 px entre columnas fijas (como pasó en iPhone), no se asoma lo de atrás
+const conRendija = await movil.evaluate(() => {
+  const tabla = document.querySelector('.tabla');
+  const antes = [2, 3, 4].map((i) => tabla.style.getPropertyValue('--l' + i));
+  [2, 3, 4].forEach((i, k) => tabla.style.setProperty('--l' + i, (parseFloat(antes[k]) + 2 * (k + 1)) + 'px'));
+  const malas = [];
+  document.querySelectorAll('.tabla tr').forEach((tr) => {
+    window.scrollTo(0, tr.getBoundingClientRect().top + window.scrollY - 300);
+    tr.querySelectorAll('.f2, .f3, .f4').forEach((c) => {
+      const r = c.getBoundingClientRect();
+      for (const dx of [-2.5, -1.5, -0.5]) {
+        const el = document.elementFromPoint(r.left + dx, r.top + r.height / 2);
+        if (!el || !el.closest('.f1, .f2, .f3, .f4')) malas.push(c.className + ' ' + dx + ': ' + (el ? el.tagName + '.' + el.className : 'nada'));
+      }
+    });
+  });
+  [2, 3, 4].forEach((i, k) => tabla.style.setProperty('--l' + i, antes[k]));
+  return malas;
+});
+assert.deepEqual(conRendija, []);
 assert.ok(anchoDoc <= 390, 'sin desbordes horizontales en celular: ' + anchoDoc);
 if (CAPTURAS) {
   await movil.evaluate(() => document.querySelector('#panelLista').scrollIntoView());
