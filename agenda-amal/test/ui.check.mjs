@@ -114,6 +114,22 @@ await page.fill('#gasKm', '22');
 assert.match(await page.locator('#gasCobrar').textContent(), /\$200/);
 
 // Datos para DJ: evento de hoy (con cierre de servicio) y evento futuro
+// Datos para DJ: tres selectores como en la hoja (ciudad → DJ con eventos pendientes → fechas)
+const opcionesDe = (id) => page.locator('#' + id + ' option').allTextContents();
+assert.deepEqual(await opcionesDe('djCiudad'), ['GUADALAJARA', 'LEON', 'TEPIC']); // Tepic sin el evento ya pasado
+assert.deepEqual(await opcionesDe('djNombre'), ['DJ DOS', 'DJ UNO']);
+assert.deepEqual(await opcionesDe('djFecha'), ['mié 6 ene 2027']);
+assert.match(await page.locator('#textoDj').textContent(), /^📌 \*RESUMEN DE EVENTO FUTURO\*\n\n1\. 🎧 \*DJ:\* DJ DOS/);
+await page.selectOption('#djCiudad', 'LEON');
+assert.deepEqual(await opcionesDe('djNombre'), ['DJ TRES', 'DJ UNO']);
+assert.match(await page.locator('#textoDj').textContent(), /^🚨 \*EVENTO HOY\* 🚨/);
+await page.selectOption('#djNombre', 'DJ UNO');
+assert.deepEqual(await opcionesDe('djFecha'), ['sáb 26 dic', 'mié 3 feb 2027']);
+assert.match(await page.locator('#textoDj').textContent(), /Marta Demo|XV/);
+await page.selectOption('#djFecha', { label: 'mié 3 feb 2027' });
+assert.match(await page.locator('#textoDj').textContent(), /mié.*3-feb|miércoles, 3-feb/);
+await page.selectOption('#djCiudad', 'TEPIC');
+assert.deepEqual(await opcionesDe('djNombre'), ['BUSCAR']);
 await page.locator('tr.evento', { hasText: 'Luis Prueba' }).locator('[data-dj]').click();
 assert.equal(await page.locator('#textoDj').textContent(),
   '🚨 *EVENTO HOY* 🚨\n\n1. 🎧 *DJ:* DJ TRES\n👤 *Cliente:* Luis Prueba\n📞 *Teléfono:* 4770000100\n' +
@@ -122,6 +138,9 @@ assert.equal(await page.locator('#textoDj').textContent(),
   '🔊 *Total evento:* $3,000\n🏛️ *IVA (factura 16%):* $480\n💵 *Anticipo:* -$500\n\n💰 *A COBRAR:* *$2,980*');
 assert.equal(await page.locator('#tituloForm').textContent(), 'Agendar evento'); // el botón DJ no abre la edición
 await page.locator('tr.evento', { hasText: 'Marta Demo' }).locator('[data-dj]').click();
+assert.equal(await page.inputValue('#djCiudad'), 'LEON');
+assert.equal(await page.inputValue('#djNombre'), 'DJ UNO');
+assert.equal(await page.locator('#djFecha option:checked').textContent(), 'sáb 26 dic');
 assert.equal(await page.locator('#textoDj').textContent(),
   '📌 *RESUMEN DE EVENTO FUTURO*\n\n1. 🎧 *DJ:* DJ UNO\n📅 *Fecha:* sábado, 26-dic\n⏰ *Inicio del evento:* 06:00 p.m.\n' +
   '⏳ *Total horas:* 5 h\n🎉 *Tipo:* XV\n📍 *Domicilio:*\nhttps://maps.example/x\n\n🎶 *Música:*\nMúsica variada');

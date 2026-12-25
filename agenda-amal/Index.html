@@ -71,6 +71,10 @@
   .bloques { display: grid; grid-template-columns: minmax(190px, .6fr) minmax(280px, 1.4fr) minmax(300px, 1.5fr); gap: 12px; margin-bottom: 12px; }
   .bloque { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; display: flex; flex-direction: column; gap: 8px; box-shadow: var(--sombra); }
   .b-dj { background: var(--menta); border-color: var(--menta-borde); }
+  .dj-sel { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .dj-sel label { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .dj-sel span { font-family: var(--mono); font-size: 9.5px; letter-spacing: .08em; color: var(--muted); text-transform: uppercase; }
+  .dj-sel select { height: 28px; font-size: 12px; padding: 0 6px; background: #fff; font-weight: 600; }
   .b-rec { background: var(--nota); border-color: var(--nota-borde); }
   .bloque-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   .bloque-cab .acc { display: flex; gap: 6px; }
@@ -225,7 +229,12 @@
           <a id="lnkWhatsDj" class="btn btn-chico apagado" href="#" target="_blank" rel="noopener">WHATSAPP ↗</a>
         </span>
       </div>
-      <pre id="textoDj" class="texto-wa">Presiona «DJ» en un evento de la tabla para armar su resumen.</pre>
+      <div class="dj-sel">
+        <label><span>Ciudad</span><select id="djCiudad"></select></label>
+        <label><span>DJ</span><select id="djNombre"></select></label>
+        <label><span>Fecha</span><select id="djFecha"></select></label>
+      </div>
+      <pre id="textoDj" class="texto-wa">No hay eventos pendientes.</pre>
     </div>
     <div class="bloque b-rec">
       <div class="bloque-cab">
@@ -560,6 +569,7 @@
     pintarFiltroCiudad();
     pintarLista();
     pintarRecordatorios();
+    pintarSelectoresDj();
     revisarOcupados();
   }
 
@@ -1043,13 +1053,55 @@
     });
     return titulo + '\n\n' + items.join('\n\n');
   }
-  function prepararDj(e) {
-    S.djTexto = textoParaDj(e);
-    $('textoDj').textContent = S.djTexto;
-    $('btnCopiarDj').disabled = false;
+  /* Datos para DJ: tres selectores como en la hoja (ciudad → DJ con eventos pendientes → sus fechas). */
+  var CLAVE_SEL_DJ = 'agendaNayar.datosDj';
+  function valorLista(clave, v) { var o = opcion(clave, v); return o ? o.valor : String(v || '').trim(); }
+  function eventosParaDj(extra) {
+    var hoy = S.datos.hoy;
+    return S.datos.eventos.filter(function (e) {
+      if (typeof e.fecha !== 'number' || !String(e.ciudad).trim() || !String(e.dj).trim()) return false;
+      if (Math.floor(e.fecha) >= hoy) return true;
+      // Un evento ya pasado solo entra si se pidió desde la tabla.
+      return !!extra && Math.floor(e.fecha) === extra.dia && normal(e.ciudad) === normal(extra.ciudad) && normal(e.dj) === normal(extra.dj);
+    });
+  }
+  function llenarSelect(sel, opciones, valor) {
+    sel.innerHTML = opciones.map(function (o) { return '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>'; }).join('');
+    sel.value = valor;
+    sel.disabled = !opciones.length;
+  }
+  function pintarSelectoresDj(pedido) {
+    if (!S.selDj) { try { S.selDj = JSON.parse(localStorage.getItem(CLAVE_SEL_DJ)) || {}; } catch (e) { S.selDj = {}; } }
+    var st = pedido || S.selDj;
+    var evs = eventosParaDj(pedido);
+    var unicos = function (lista) { return lista.filter(function (v, i) { return lista.indexOf(v) === i; }); };
+    var orden = (S.datos.listas.ciudad || []).map(function (o) { return normal(o.valor); });
+    var ciudades = unicos(evs.map(function (e) { return valorLista('ciudad', e.ciudad); })).sort(function (a, b) {
+      var ia = orden.indexOf(normal(a)), ib = orden.indexOf(normal(b));
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b, 'es');
+    });
+    var ciudad = ciudades.filter(function (c) { return normal(c) === normal(st.ciudad); })[0] || ciudades[0] || '';
+    var enCiudad = evs.filter(function (e) { return normal(e.ciudad) === normal(ciudad); });
+    var djs = unicos(enCiudad.map(function (e) { return valorLista('dj', e.dj); })).sort(function (a, b) { return a.localeCompare(b, 'es'); });
+    var dj = djs.filter(function (d) { return normal(d) === normal(st.dj); })[0] || djs[0] || '';
+    var delDj = enCiudad.filter(function (e) { return normal(e.dj) === normal(dj); });
+    var dias = unicos(delDj.map(function (e) { return Math.floor(e.fecha); })).sort(function (a, b) { return a - b; });
+    var dia = dias.indexOf(Number(st.dia)) >= 0 ? Number(st.dia) : (dias[0] || '');
+    llenarSelect($('djCiudad'), ciudades.map(function (c) { return [c, c]; }), ciudad);
+    llenarSelect($('djNombre'), djs.map(function (d) { return [d, d]; }), dj);
+    llenarSelect($('djFecha'), dias.map(function (d) { return [String(d), textoDiaCorto(d)]; }), String(dia));
+    S.selDj = { ciudad: ciudad, dj: dj, dia: dia };
+    try { localStorage.setItem(CLAVE_SEL_DJ, JSON.stringify(S.selDj)); } catch (e) { /* sin almacenamiento local */ }
+    var e1 = delDj.filter(function (e) { return Math.floor(e.fecha) === dia; })[0];
+    S.djTexto = e1 ? textoParaDj(e1) : '';
+    $('textoDj').textContent = S.djTexto || 'No hay eventos pendientes.';
+    $('btnCopiarDj').disabled = !S.djTexto;
     var wa = $('lnkWhatsDj');
-    wa.classList.remove('apagado');
-    wa.href = 'https://wa.me/?text=' + encodeURIComponent(S.djTexto);
+    wa.classList.toggle('apagado', !S.djTexto);
+    wa.href = S.djTexto ? 'https://wa.me/?text=' + encodeURIComponent(S.djTexto) : '#';
+  }
+  function prepararDj(e) {
+    pintarSelectoresDj({ ciudad: e.ciudad, dj: e.dj, dia: Math.floor(e.fecha) });
     copiar(S.djTexto, function () { toast('Resumen para ' + e.dj + ' copiado ✅'); },
       function () { toast('Resumen listo arriba en «Datos para DJ»'); });
   }
@@ -1225,6 +1277,9 @@
   $('gasKm').addEventListener('input', function () {
     $('gasCobrar').textContent = dinero.format(gasPorKm($('gasKm').value));
   });
+  $('djCiudad').addEventListener('change', function () { S.selDj.ciudad = this.value; pintarSelectoresDj(); });
+  $('djNombre').addEventListener('change', function () { S.selDj.dj = this.value; S.selDj.dia = ''; pintarSelectoresDj(); });
+  $('djFecha').addEventListener('change', function () { S.selDj.dia = Number(this.value); pintarSelectoresDj(); });
   $('btnCopiarDj').addEventListener('click', function () {
     copiar(S.djTexto, function () { toast('Copiado ✅'); }, function () { toast('No pude copiar: selecciónalo y copia con Ctrl+C'); });
   });
