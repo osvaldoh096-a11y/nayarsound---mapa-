@@ -144,20 +144,13 @@
   .lista-barra input[type=search] { flex: 1 1 220px; max-width: 360px; background: var(--panel); }
   .lista-barra .chip { height: 30px; }
   .tabla-caja { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: var(--sombra); }
-  .tabla { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 12px; }
+  .tabla { border-collapse: collapse; width: 100%; font-size: 12px; }
   .tabla th { background: #faf7f0; color: var(--muted); font-family: var(--mono); font-weight: 500; font-size: 10px; letter-spacing: .06em; text-align: left; padding: 8px 5px; border-bottom: 2px solid var(--line); white-space: nowrap; }
   .tabla td { padding: 6px 4px; border-bottom: 1px solid var(--regla); white-space: nowrap; vertical-align: middle; }
   .tabla tr.evento { cursor: pointer; }
   .tabla tr.evento:hover td:not(.c-dia) { background: #f6f9ff; }
   .tabla tr.nuevo-dia td { border-top: 2px solid var(--line2); }
-  .tabla tr.realizado td:not(.c-dia) { color: var(--muted); }
-  .tabla tr.realizado td:not(.c-dia) .pill { opacity: .55; }
-  /* Columnas fijas al recorrer la tabla de lado */
-  .tabla.fija .s1, .tabla.fija .s2, .tabla.fija .s3, .tabla.fija .s4, .tabla.fija .s5 { position: sticky; z-index: 1; }
-  .tabla.fija th.s1, .tabla.fija th.s2, .tabla.fija th.s3, .tabla.fija th.s4, .tabla.fija th.s5 { z-index: 2; }
-  .tabla.fija td.s2, .tabla.fija td.s3, .tabla.fija td.s4, .tabla.fija td.s5 { background: #fff; }
-  .tabla.fija .s1 { left: var(--l1); } .tabla.fija .s2 { left: var(--l2); } .tabla.fija .s3 { left: var(--l3); }
-  .tabla.fija .s4 { left: var(--l4); } .tabla.fija .s5 { left: var(--l5); box-shadow: 6px 0 6px -5px rgba(40, 30, 10, .3); }
+  .tabla tr.realizado td:not(.c-dia) { opacity: .5; }
   .t-corto { display: none; }
   .nw { white-space: nowrap; }
   .tabla tr.resaltado td:not(.c-dia) { background: #e6eeff; }
@@ -203,7 +196,7 @@
     .bloques { grid-template-columns: 1fr 1fr; }
     .b-rec { grid-column: 1 / -1; }
   }
-  /* Celular: columnas fijas más angostas para que quede lugar a la derecha */
+  /* Celular: columnas más angostas */
   @media (max-width: 700px) {
     .t-largo { display: none; }
     .t-corto { display: inline; }
@@ -340,7 +333,7 @@
       <table class="tabla">
         <thead>
           <tr>
-            <th class="s1">FECHA</th><th class="s2">HORARIO</th><th class="s3">CIUDAD</th><th class="s4">SONIDO</th><th class="s5">DJ</th>
+            <th>FECHA</th><th>HORARIO</th><th>CIUDAD</th><th>SONIDO</th><th>DJ</th>
             <th>EVENTO</th><th>CLIENTE</th><th>TELÉFONO</th><th>UBICACIÓN</th><th class="col-opcional">MÚSICA</th>
             <th class="c-num">TOTAL</th><th class="c-num">ANT.</th><th class="c-num">GAS</th><th class="c-num">RESTA</th>
             <th>AVISOS</th><th></th>
@@ -1211,23 +1204,6 @@
     });
     $('lista').innerHTML = html;
     marcarEdicion();
-    fijarColumnas();
-  }
-
-  // Si la tabla no cabe, FECHA…DJ se quedan fijas al recorrerla de lado (para saber de qué evento es cada botón).
-  function fijarColumnas() {
-    var tabla = document.querySelector('.tabla');
-    var caja = tabla.parentNode;
-    tabla.classList.remove('fija');
-    if (caja.scrollWidth <= caja.clientWidth + 1) return;
-    var ths = tabla.querySelectorAll('thead th');
-    var izq = 0;
-    for (var i = 0; i < 5; i++) {
-      // Cada columna fija se encima 1 px sobre la anterior: así no se asoma nada entre ellas.
-      tabla.style.setProperty('--l' + (i + 1), Math.max(Math.floor(izq) - 1, 0) + 'px');
-      izq += ths[i].getBoundingClientRect().width;
-    }
-    tabla.classList.add('fija');
   }
 
   // Ícono de copiar: un cuadro sobre otro.
@@ -1261,7 +1237,7 @@
         : '<span>' + esc(DIAS[fd.getUTCDay()].slice(0, 3)) + '</span>';
       var col = colorFecha(dia, nDia || 0);
       // Día y mes en grande («25 DIC»); abajo el día de la semana (o HOY/MAÑANA) y el año si no es este.
-      celdaDia = '<td class="c-dia s1" rowspan="' + primeroDelDia + '" style="background:' + col[0] + ';color:' + col[1] + '" title="' + esc(textoDiaLargo(dia)) + '">' +
+      celdaDia = '<td class="c-dia" rowspan="' + primeroDelDia + '" style="background:' + col[0] + ';color:' + col[1] + '" title="' + esc(textoDiaLargo(dia)) + '">' +
         '<div class="dia-hoja"><span class="dia-num">' + fd.getUTCDate() + '</span><span class="dia-mes">' + esc(MESES_C[fd.getUTCMonth()]) + '</span></div>' +
         '<div class="dia-txt">' + semana + (fd.getUTCFullYear() !== anioHoy() ? '<span>' + fd.getUTCFullYear() + '</span>' : '') + '</div></td>';
     }
@@ -1298,11 +1274,11 @@
 
     return '<tr class="' + clases + '" data-fila="' + e.fila + '">' +
       celdaDia +
-      '<td class="c-hora s2" title="' + esc(esNumero(e.horas) ? e.horas + ' horas' : '') + '">' + (horario ? horarioHtml(horario) : '<span class="falta">sin hora</span>') +
+      '<td class="c-hora" title="' + esc(esNumero(e.horas) ? e.horas + ' horas' : '') + '">' + (horario ? horarioHtml(horario) : '<span class="falta">sin hora</span>') +
         (extra ? '<span class="marca-si" style="margin:0 0 0 4px">' + esc(extra) + '</span>' : '') + '</td>' +
-      '<td class="s3">' + chipColor('ciudad', e.ciudad, undefined, ciudadCorta(e.ciudad)) + '</td>' +
-      '<td class="c-sonido s4">' + (chipColor('tipoSonido', e.tipoSonido) || '<span class="gris">—</span>') + '</td>' +
-      '<td class="c-dj s5">' + chipColor('dj', e.dj) + '</td>' +
+      '<td>' + chipColor('ciudad', e.ciudad, undefined, ciudadCorta(e.ciudad)) + '</td>' +
+      '<td class="c-sonido">' + (chipColor('tipoSonido', e.tipoSonido) || '<span class="gris">—</span>') + '</td>' +
+      '<td class="c-dj">' + chipColor('dj', e.dj) + '</td>' +
       '<td class="c-evento" title="' + esc(e.tipoEvento) + '">' + esc(e.tipoEvento) + '</td>' +
       '<td class="c-corto" title="' + esc(e.nombre) + '">' + esc(e.nombre) + '</td>' +
       '<td>' + tel + '</td>' +
@@ -1375,15 +1351,6 @@
     copiar(S.recTexto, function () { toast('Recordatorios copiados ✅'); }, function () { toast('No pude copiar'); });
   });
   $('buscar').addEventListener('input', function () { S.buscar = this.value; pintarLista(); });
-  // Volver a medir las columnas fijas si cambia el ancho (pantalla girada, letra que terminó de cargar…).
-  var esperaAncho;
-  function medirOtraVez() { clearTimeout(esperaAncho); esperaAncho = setTimeout(function () { if (S.datos) fijarColumnas(); }, 100); }
-  window.addEventListener('resize', medirOtraVez);
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(medirOtraVez);
-  if (window.ResizeObserver) {
-    var vigia = new ResizeObserver(medirOtraVez);
-    Array.prototype.forEach.call(document.querySelectorAll('.tabla thead th'), function (th, i) { if (i < 5) vigia.observe(th); });
-  }
   $('verPasados').addEventListener('change', function () { S.verPasados = this.checked; pintarLista(); });
   $('filtroCiudad').addEventListener('click', function (ev) {
     var b = ev.target.closest('.chip');

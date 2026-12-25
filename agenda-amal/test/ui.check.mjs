@@ -88,8 +88,6 @@ assert.ok(await page.locator('.aviso', { hasText: 'Sin gas' }).count() >= 1);
 await page.setViewportSize({ width: 1349, height: 768 }); // 1366 menos la barra de desplazamiento de Windows
 const caja = await page.locator('.tabla-caja').evaluate((el) => [el.scrollWidth, el.clientWidth]);
 assert.ok(caja[0] <= caja[1], 'la tabla cabe en una pantalla de 1366 px: ' + caja.join(' > '));
-await page.waitForTimeout(300);
-assert.equal(await page.locator('.tabla.fija').count(), 0, 'si la tabla cabe, no hay columnas fijas');
 await page.setViewportSize({ width: 1280, height: 900 });
 assert.match(await page.locator('#lnkHoja').getAttribute('href'), /#gid=0$/);
 assert.match(await page.locator('tr.evento .pill', { hasText: 'LEON' }).first().getAttribute('style'), /background:#ffe84a/);
@@ -341,20 +339,9 @@ await auto.close();
 // 9) Celular
 const movil = await pagina({ viewport: { width: 390, height: 844 }, deviceScaleFactor: CAPTURAS ? 2 : 1, isMobile: true, hasTouch: true });
 const anchoDoc = await movil.evaluate(() => document.documentElement.scrollWidth);
-// Celular: al recorrer la tabla de lado, FECHA…DJ se quedan fijas y se ven los botones de ese evento
-await movil.evaluate(() => document.fonts.ready);
-await movil.waitForTimeout(300); // que termine de acomodarse con la letra ya cargada
-assert.equal(await movil.locator('.tabla.fija').count(), 1);
-assert.equal(await movil.locator('tr.evento', { hasText: 'Ana Ejemplo' }).locator('td.s3 .t-corto').textContent(), 'GDL');
-const posDj = () => movil.locator('tr.evento', { hasText: 'Ana Ejemplo' }).locator('td.s5').evaluate((td) => Math.round(td.getBoundingClientRect().left));
-const djAntes = await posDj();
-assert.ok(djAntes < 300, 'las columnas fijas dejan lugar a la derecha: DJ empieza en ' + djAntes);
-await movil.locator('.tabla-caja').evaluate((c) => { c.scrollLeft = c.scrollWidth; });
-await movil.waitForTimeout(100);
-const djDespues = await posDj();
-assert.ok(Math.abs(djDespues - djAntes) <= 1, 'DJ no se mueve al recorrer: ' + djAntes + ' → ' + djDespues);
-const btn = await movil.locator('tr.evento', { hasText: 'Ana Ejemplo' }).locator('[data-editar]').evaluate((b) => { const r = b.getBoundingClientRect(); return [r.left, r.right]; });
-assert.ok(btn[0] > djAntes && btn[1] <= 390, 'el botón de editar se ve junto a su evento: ' + btn);
+// Celular: la ciudad sale abreviada; nada queda fijo al recorrer la tabla
+assert.equal(await movil.locator('.tabla .fija, .tabla.fija').count(), 0);
+assert.equal(await movil.locator('tr.evento', { hasText: 'Ana Ejemplo' }).locator('.t-corto').textContent(), 'GDL');
 assert.ok(anchoDoc <= 390, 'sin desbordes horizontales en celular: ' + anchoDoc);
 if (CAPTURAS) {
   await movil.evaluate(() => document.querySelector('#panelLista').scrollIntoView());
