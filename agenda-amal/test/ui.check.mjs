@@ -84,6 +84,7 @@ assert.ok(caja[0] <= caja[1], 'la tabla cabe en una pantalla de 1366 px: ' + caj
 await page.setViewportSize({ width: 1280, height: 900 });
 assert.match(await page.locator('#lnkHoja').getAttribute('href'), /#gid=0$/);
 assert.match(await page.locator('tr.evento .pill', { hasText: 'LEON' }).first().getAttribute('style'), /background:#ffe84a/);
+assert.equal(await page.locator('td.c-dia').first().getAttribute('rowspan'), '2'); // hoy hay 2 eventos
 
 // Listas en orden alfabético
 assert.deepEqual(await page.locator('select[name=dj] option').allTextContents(), ['— Elige DJ —', 'BUSCAR', 'DJ DOS', 'DJ TRES', 'DJ UNO']);
@@ -147,7 +148,7 @@ assert.match(await vista(), /5 jun 2027/);
 await page.fill('input[name=fecha]', '31 junio');
 assert.equal(await vista(), '¿?');
 await page.fill('input[name=fecha]', 'mañana');
-assert.match(await vista(), /sáb 26 dic 2026/);
+assert.equal(await vista(), '→ sáb 26 dic');
 await page.fill('input[name=fecha]', '26 dic');
 await page.press('input[name=fecha]', 'Tab');
 assert.equal(await page.inputValue('input[name=fecha]'), '26 diciembre 2026');
