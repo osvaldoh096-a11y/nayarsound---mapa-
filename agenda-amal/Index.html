@@ -79,11 +79,14 @@
   .bloque-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   .bloque-cab .acc { display: flex; gap: 6px; }
   .texto-wa { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: var(--sans); font-size: 12.5px; color: var(--text); max-height: 170px; overflow: auto; }
-  .rec { max-height: 170px; overflow: auto; display: flex; flex-direction: column; gap: 8px; font-size: 12px; }
+  /* Recordatorios centrados como en la hoja; ocupan todo el alto del bloque sin agrandarlo */
+  .rec-caja { position: relative; flex: 1 1 auto; min-height: 170px; }
+  .rec { position: absolute; inset: 0; overflow: auto; display: flex; flex-direction: column; font-size: 12px; text-align: center; }
+  .rec-dentro { margin: auto 0; display: flex; flex-direction: column; gap: 10px; padding: 2px 0; }
   .rec-tit { font-family: var(--titulo); letter-spacing: .03em; font-weight: 700; }
   .rec-tit .n { color: var(--muted); font-weight: 500; font-family: var(--sans); }
   .rec-tit .etq { margin: 0 0 0 6px; }
-  .rec-linea { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 4px; }
+  .rec-linea { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: center; margin-top: 4px; }
   .gas-fila { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .gas-fila span { font-family: var(--mono); font-size: 10px; letter-spacing: .08em; color: var(--muted); }
   .gas-fila input { width: 100px; text-align: right; }
@@ -244,7 +247,7 @@
           <a id="lnkWhatsRec" class="btn btn-chico" href="#" target="_blank" rel="noopener">WHATSAPP ↗</a>
         </span>
       </div>
-      <div id="recordatorios" class="rec"></div>
+      <div class="rec-caja"><div id="recordatorios" class="rec"></div></div>
     </div>
   </section>
 
@@ -983,7 +986,7 @@
       html += '</div>';
     });
     S.recTexto = textos.length ? textos.join('\n\n') : '😴 No hay eventos en los próximos días';
-    $('recordatorios').innerHTML = html || '<div class="gris">😴 No hay eventos en los próximos días</div>';
+    $('recordatorios').innerHTML = '<div class="rec-dentro">' + (html || '<div class="gris">😴 No hay eventos en los próximos días</div>') + '</div>';
     $('lnkWhatsRec').href = 'https://wa.me/?text=' + encodeURIComponent(S.recTexto);
   }
 
