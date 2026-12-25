@@ -60,6 +60,8 @@
   .btn:hover { color: var(--text); border-color: var(--suave); text-decoration: none; }
   .btn-acento { background: var(--acento); border-color: var(--acento); color: #fff; font-weight: 600; }
   .btn-acento:hover { background: var(--acento-osc); border-color: var(--acento-osc); color: #fff; }
+  .btn-borrar { color: #c62828; border-color: #e8a5a5; margin-right: auto; }
+  .btn-borrar:hover { color: #fff; background: #c62828; border-color: #c62828; }
   .btn[disabled], .btn.apagado { opacity: .45; cursor: default; pointer-events: none; }
   .btn-chico { padding: 4px 8px; font-size: 10px; }
   .btn-icono { padding: 4px 7px; line-height: 0; }
@@ -311,6 +313,7 @@
         <label class="campo w-dinero" data-campo="gasolina"><span>Gas</span><input type="number" name="gasolina" min="0" step="any" inputmode="decimal"></label>
         <div class="campo w-dinero"><span>Resta</span><b id="resta" class="resta">$0</b></div>
         <div class="botones">
+          <button type="button" id="btnEliminar" class="btn btn-borrar" hidden>ELIMINAR</button>
           <button type="button" id="btnCancelar" class="btn">CANCELAR</button>
           <button type="submit" id="btnGuardar" class="btn btn-acento">GUARDAR</button>
         </div>
@@ -469,7 +472,9 @@
     var r = google.script.run.withSuccessHandler(ok).withFailureHandler(function (e) {
       falla((e && e.message) || String(e));
     });
-    if (arg === undefined) r[fn](); else r[fn](arg);
+    if (arg === undefined) r[fn]();
+    else if (fn === 'servidor') r.servidor(arg[0], arg[1]); // despachador: nombre + dato
+    else r[fn](arg);
   }
   function copiar(texto, ok, falla) {
     function viejo() {
@@ -785,6 +790,7 @@
     pintarSelect('dj');
     $('tituloForm').innerHTML = 'Agendar';
     $('btnGuardar').textContent = 'GUARDAR';
+    $('btnEliminar').hidden = true;
     $('errores').hidden = true;
     Array.prototype.forEach.call(form.querySelectorAll('.campo.error'), function (c) { c.classList.remove('error'); });
     vistaFecha('fecha');
@@ -827,6 +833,7 @@
     $('tituloForm').innerHTML = 'Editar<span class="editando">' + esc(textoDiaCorto(ev.fecha)) +
       (ev.nombre ? ' · ' + esc(ev.nombre) : '') + '</span>';
     $('btnGuardar').textContent = 'GUARDAR';
+    $('btnEliminar').hidden = false;
     vistaFecha('fecha');
     vistaFecha('fechaAnticipo');
     mostrarForm(true);
@@ -953,6 +960,35 @@
       S.guardando = false;
       btn.disabled = false;
       btn.textContent = textoBtn;
+      mostrarErrores(msg);
+    });
+  }
+
+  // Borra el evento que se está editando, también de la hoja (los de abajo suben).
+  function eliminar() {
+    if (!S.edicion) return;
+    var ed = S.edicion;
+    var ev = S.datos.eventos.filter(function (e) { return e.fila === ed.fila && e.huella === ed.huella; })[0] || {};
+    var detalle = [textoDiaCorto(ed.fecha), ev.nombre || ev.telefono || '', ev.dj || ''].filter(Boolean).join(' · ');
+    if (!window.confirm('¿Eliminar este evento?\n' + detalle + '\n\nTambién se borra de la hoja.')) return;
+    var btn = $('btnEliminar');
+    btn.disabled = true;
+    btn.textContent = 'ELIMINANDO…';
+    var mio = ++S.pedido;
+    S.guardando = true;
+    function listo() {
+      S.guardando = false;
+      btn.disabled = false;
+      btn.textContent = 'ELIMINAR';
+    }
+    llamar('servidor', ['eliminarEvento', { fila: ed.fila, huella: ed.huella }], function (r) {
+      listo();
+      S.aplicado = Math.max(S.aplicado, mio);
+      limpiarForm();
+      recibir(r.datos);
+      toast(r.aviso || 'Eliminado ✅');
+    }, function (msg) {
+      listo();
       mostrarErrores(msg);
     });
   }
@@ -1337,6 +1373,7 @@
   /* ---------- eventos de la página ---------- */
   form.addEventListener('submit', guardar);
   $('btnCancelar').addEventListener('click', function () { limpiarForm(); });
+  $('btnEliminar').addEventListener('click', eliminar);
   $('btnMostrarForm').addEventListener('click', function () { limpiarForm(); mostrarForm(true); });
   $('btnActualizar').addEventListener('click', function () { cargar(false); });
   form.elements.total.addEventListener('input', calcularResta);

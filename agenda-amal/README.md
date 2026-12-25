@@ -4,13 +4,14 @@ Es una página sencilla para agendar y editar eventos sin abrir la hoja completa
 
 - **Arriba:** los bloques de la hoja: Datos para DJ y Recordatorios, con el mismo texto que arman sus fórmulas, listo para copiar.
 - **En medio:** un formulario para agendar un evento con todos sus datos. La fecha se puede escribir con palabras ("5 junio", "mañana").
-- **Abajo:** una tabla como la de la hoja, con los eventos de hoy en adelante y los colores de ciudades y DJs. Hay buscador, filtro por ciudad y la opción de ver los últimos 7 días. Clic en un evento para editarlo.
+- **Abajo:** una tabla como la de la hoja, con los eventos de hoy en adelante y los colores de ciudades y DJs. Hay buscador, filtro por ciudad y la opción de ver los últimos 7 días. Clic en un evento para editarlo; al editar aparece **ELIMINAR** (pide confirmar).
 - **Arriba a la derecha:** **Hoja completa**, para entrar a la hoja cuando haga falta.
 - **Se actualiza sola:** vuelve a leer la hoja cada 2 minutos mientras está abierta (y al regresar a la pestaña), sin borrar lo que se esté escribiendo.
 
 ## Qué hace con la hoja
 
 - **Evento nuevo:** la tabla crece una fila al final y luego se ordena por FECHA, igual que ahora. No se insertan filas completas, así que la lista de lugares rechazados (Y:AC) no se mueve.
+- **Eliminar:** el evento sale de la tabla, los de abajo suben y la tabla queda un renglón más corta. Solo se mueven las columnas de la tabla (B:W); Y:AC no se toca. OP se recorre solo (es `=ROW()-12`). Si el evento cambió en la hoja mientras se editaba, no borra nada y pide actualizar.
 - **Fórmulas y formato:** REALIZADO y OP se copian de la fila de al lado, y el formato y los colores se copian de la fila anterior. No cambia ningún color de la hoja.
 - **Edición:** solo se reescribe la fila de ese evento. Si alguien la cambió en la hoja mientras tanto, la página pide **Actualizar** antes de guardar, para no encimar datos.
 - **Validación:** valida obligatorios, números, horas y que ciudad, DJ, sonido y tipo de evento estén en las listas de la hoja.
@@ -47,7 +48,7 @@ Se actualiza solo: no hay que pegar nada ni publicar otra versión.
 - **La página (`Index.html`)** se descarga de este repositorio cada vez que se abre (`URL_PAGINA`).
 - **El servidor (`Codigo.gs`)** también (`URL_SERVIDOR`). La copia instalada en Apps Script usa la de GitHub solo si su `VERSION_SERVIDOR` es más nueva; si GitHub no responde o el código trae errores, sigue con la suya.
 - Lo descargado se guarda 1 minuto (`MINUTOS_CACHE`), así que un cambio tarda uno o dos minutos en llegar.
-- Arriba, junto a la hora en que se leyó la hoja, se ve la versión del servidor que está corriendo (por ejemplo `12:00 · V3`).
+- Arriba, junto a la hora en que se leyó la hoja, se ve la versión del servidor que está corriendo (por ejemplo `12:00 · V4`).
 - El código descargado corre con los mismos permisos que la copia instalada; no puede pedir otros. Si un cambio necesitara un permiso nuevo, habría que pegar `Codigo.gs` otra vez y publicar una versión nueva.
 - Quien pueda modificar este repositorio puede cambiar lo que corre en la agenda.
 

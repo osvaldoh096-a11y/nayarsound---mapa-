@@ -3,7 +3,8 @@
  *
  * Se instala DENTRO de la hoja «AMAL AGENDA» (Extensiones > Apps Script).
  * La hoja sigue siendo la base de datos: esta app lee y escribe en la tabla
- * «TABLA AGENDA» de la pestaña AGENDA. No borra filas ni cambia colores.
+ * «TABLA AGENDA» de la pestaña AGENDA. No cambia colores. Solo quita un evento de la
+ * tabla cuando se pide con «Eliminar» (lo que está fuera de la tabla no se mueve).
  *
  * Requiere el servicio avanzado «Google Sheets API» (en el editor:
  * Servicios > + > Google Sheets API > Agregar). Ver README.md.
@@ -11,7 +12,7 @@
 
 // Versión de este archivo. SÚBELA EN CADA CAMBIO: la copia instalada en Apps Script
 // descarga este archivo de GitHub y lo usa solo si su versión es más nueva que la suya.
-const VERSION_SERVIDOR = 3;
+const VERSION_SERVIDOR = 4;
 
 const CONFIG = {
   TABLA: 'TABLA AGENDA', // nombre de la tabla de eventos
@@ -157,7 +158,7 @@ function guardarEvento(datos) { return funcion_('guardarEvento')(datos); }
 /** Para funciones nuevas sin pegar código: la página puede llamar servidor('nombre', dato). */
 function servidor(nombre, dato) { return funcion_(String(nombre))(dato); }
 
-const API_PUBLICA = { obtenerDatos: obtenerDatos_, guardarEvento: guardarEvento_, pagina: paginaHtml_ };
+const API_PUBLICA = { obtenerDatos: obtenerDatos_, guardarEvento: guardarEvento_, eliminarEvento: eliminarEvento_, pagina: paginaHtml_ };
 
 function funcion_(nombre) {
   const api = servidorRemoto_() || API_PUBLICA;
@@ -242,6 +243,90 @@ function guardarEvento_(datos) {
       aviso: aviso,
       datos: respuesta_(t),
     };
+  } finally {
+    candado.releaseLock();
+  }
+}
+
+/**
+ * Elimina un evento de la tabla, como si se borrara su renglón: los de abajo suben y la tabla
+ * queda un renglón más corta, sin huecos. Solo se mueven celdas de la tabla (B:W); lo que hay
+ * a un lado (Y:AC) no se toca. OP y REALIZADO son fórmulas por renglón y se recorren solas.
+ * datos = { fila, huella } (la huella evita borrar otro evento si la hoja cambió).
+ */
+function eliminarEvento_(datos) {
+  if (!datos || typeof datos !== 'object' || !datos.fila) throw new Error('No llegó el evento a eliminar.');
+  const candado = LockService.getDocumentLock() || LockService.getScriptLock();
+  if (!candado.tryLock(30000)) {
+    throw new Error('Alguien más está guardando en la hoja. Espera unos segundos y vuelve a intentar.');
+  }
+  try {
+    let t = leer_();
+    const fila = localizar_(t, Number(datos.fila), String(datos.huella || ''));
+
+    // 1) Vaciar sus datos (las fórmulas REALIZADO y OP se quedan).
+    escribir_(t, fila, {});
+    SpreadsheetApp.flush();
+    t = leer_();
+
+    // 2) Subir los de abajo: se ordena por FECHA desde ese renglón hasta el último lleno
+    //    (ya estaban en orden, así que solo el renglón vacío baja al final).
+    let ultimaLlena = 0;
+    t.eventos.forEach(function (e) { if (!e.vacia) ultimaLlena = e.fila; });
+    if (ultimaLlena > fila) {
+      api_().Spreadsheets.batchUpdate({
+        requests: [{
+          sortRange: {
+            range: {
+              sheetId: t.hoja.sheetId,
+              startRowIndex: fila - 1,
+              endRowIndex: ultimaLlena,
+              startColumnIndex: t.c0,
+              endColumnIndex: t.c0 + t.nCols,
+            },
+            sortSpecs: [{ dimensionIndex: t.c0 + t.columnas.fecha, sortOrder: 'ASCENDING' }],
+          },
+        }],
+      }, t.id);
+      SpreadsheetApp.flush();
+      t = leer_();
+    }
+
+    // 3) Quitar el último renglón de la tabla (ya vacío) y borrar sus fórmulas, para que quede
+    //    libre como antes de agregar el evento. Si no quedó vacío, no se toca nada más.
+    let aviso = '';
+    const ultimo = t.eventos[t.eventos.length - 1];
+    if (ultimo && ultimo.vacia && t.filaFin > t.fila0) {
+      const r = t.tabla.range;
+      api_().Spreadsheets.batchUpdate({
+        requests: [{
+          updateTable: {
+            table: {
+              tableId: t.tabla.tableId,
+              range: {
+                sheetId: t.hoja.sheetId,
+                startRowIndex: r.startRowIndex || 0,
+                endRowIndex: t.filaFin - 1,
+                startColumnIndex: t.c0,
+                endColumnIndex: t.c0 + t.nCols,
+              },
+            },
+            fields: 'range',
+          },
+        }],
+      }, t.id);
+      const vacios = [];
+      for (let i = 0; i < t.nCols; i++) vacios.push('');
+      api_().Spreadsheets.Values.batchUpdate({
+        valueInputOption: 'USER_ENTERED',
+        data: [{ range: rangoA1_(t.hoja.title, t.filaFin, t.c0 + 1, t.filaFin, t.c0 + t.nCols), values: [vacios] }],
+      }, t.id);
+      SpreadsheetApp.flush();
+      t = leer_();
+    } else {
+      aviso = 'Se eliminó, pero quedó un renglón vacío en la tabla. Bórralo desde la hoja.';
+    }
+    return { ok: true, aviso: aviso, datos: respuesta_(t) };
   } finally {
     candado.releaseLock();
   }

@@ -42,8 +42,8 @@ async function pagina(opciones) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errores.push('pageerror: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error') errores.push('console: ' + m.text()); });
-  await page.exposeFunction('__servidor', (fn, arg) => {
-    try { return { ok: h.llamar(fn, arg) }; } catch (e) { return { error: e.message }; }
+  await page.exposeFunction('__servidor', (fn, args) => {
+    try { return { ok: h.llamar(fn, ...args) }; } catch (e) { return { error: e.message }; }
   });
   await page.addInitScript(() => {
     function corredor(ok, falla) {
@@ -51,9 +51,9 @@ async function pagina(opciones) {
         get(_, nombre) {
           if (nombre === 'withSuccessHandler') return (f) => corredor(f, falla);
           if (nombre === 'withFailureHandler') return (f) => corredor(ok, f);
-          return (arg) => {
+          return (...args) => {
             setTimeout(async () => {
-              const r = await window.__servidor(nombre, arg);
+              const r = await window.__servidor(nombre, args);
               if (r.error) falla && falla(new Error(r.error)); else ok && ok(r.ok);
             }, 60);
           };
@@ -320,6 +320,31 @@ assert.equal(pedro.ANTICIPO, 2000);
 assert.equal(pedro.FECHA, HOY + 4);
 assert.equal(h.tabla.range.endRowIndex, 22); // editar no agrega filas
 assert.equal(await page.locator('tr.evento').count(), 8);
+
+// 7b) Eliminar: solo al editar, pide confirmar y borra de la hoja (los de abajo suben)
+await page.click('#btnCancelar');
+assert.equal(await page.locator('#btnEliminar').isVisible(), false, 'sin editar no hay ELIMINAR');
+await page.locator('tr.evento', { hasText: 'Nueva Clienta' }).locator('[data-editar]').click();
+assert.equal(await page.locator('#btnEliminar').isVisible(), true);
+let preguntas = [];
+page.once('dialog', (d) => { preguntas.push(d.message()); d.dismiss(); });
+await page.click('#btnEliminar');
+await page.waitForTimeout(300);
+assert.equal(preguntas.length, 1);
+assert.match(preguntas[0], /¿Eliminar este evento\?\n.*Nueva Clienta · DJ DOS/);
+assert.equal(h.tabla.range.endRowIndex, 22, 'si se cancela no borra nada');
+if (CAPTURAS) await page.locator('#panelForm').screenshot({ path: path.join(CAPTURAS, 'agenda-eliminar.png') });
+page.once('dialog', (d) => d.accept());
+await page.evaluate(() => { document.querySelector('#toast').textContent = ''; });
+await page.click('#btnEliminar');
+await page.waitForFunction(() => /Eliminado/.test(document.querySelector('#toast').textContent));
+assert.equal(h.tabla.range.endRowIndex, 21);
+assert.ok(![...Array(9).keys()].some((i) => h.fila(13 + i)['NOMBRE CLIENTE'] === 'Nueva Clienta'));
+assert.equal(h.fila(18)['NOMBRE CLIENTE'], 'Pedro Muestra', 'el siguiente subió a su lugar');
+assert.equal(await page.locator('tr.evento').count(), 7);
+assert.equal(await page.locator('tr.evento', { hasText: 'Nueva Clienta' }).count(), 0);
+assert.equal(await page.locator('#tituloForm').textContent(), 'Agendar');
+assert.equal(await page.locator('#btnEliminar').isVisible(), false);
 
 // 8) Fecha que no se entiende y error del servidor
 await page.click('#btnCancelar');

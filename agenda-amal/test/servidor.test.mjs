@@ -203,6 +203,67 @@ test('editar un evento que cambió en la hoja: pide actualizar', () => {
   assert.equal(h.registro.escrituras, 0);
 });
 
+test('eliminar: sale de la tabla, los de abajo suben, la tabla se acorta y Y:AC no se mueve', () => {
+  const h = crearHoja({ eventos: BASE() }); // filas 13 a 18
+  const listaY = h.columnaY(13, 24);
+  const d = h.llamar('obtenerDatos');
+  const ev = d.eventos.find((e) => e.nombre === 'Cliente Dos');
+  assert.equal(ev.fila, 16);
+  // La página llama por el despachador «servidor», así no hay que volver a pegar código en Apps Script
+  const r = h.llamar('servidor', 'eliminarEvento', { fila: ev.fila, huella: ev.huella });
+  assert.equal(r.ok, true);
+  assert.equal(r.aviso, '');
+  assert.equal(h.tabla.range.endRowIndex, 17); // una fila menos
+  assert.equal(h.fila(16).CIUDAD, 'TEPIC'); // el de abajo subió
+  assert.equal(h.fila(16).DJ, 'BUSCAR');
+  assert.equal(h.fila(17).FECHA, HOY + 30);
+  for (const col of ['B', 'G', 'Q', 'R', 'W']) assert.deepEqual([h.celda(18, col).v, h.celda(18, col).f], ['', null], 'fila 18 libre: ' + col);
+  assert.equal(h.celda(17, 'R').f, '=ROW()-12'); // OP sigue siendo fórmula
+  assert.deepEqual(h.columnaY(13, 24), listaY);
+  assert.equal(r.datos.totalEventos, 5);
+  assert.ok(!r.datos.eventos.some((e) => e.nombre === 'Cliente Dos'));
+  assert.equal(r.datos.eventos.find((e) => e.fila === 17).op, 5);
+});
+
+test('eliminar el último evento: solo se acorta la tabla (sin ordenar)', () => {
+  const h = crearHoja({ eventos: BASE() });
+  const ev = h.llamar('obtenerDatos').eventos.find((e) => e.fila === 18);
+  h.llamar('servidor', 'eliminarEvento', { fila: ev.fila, huella: ev.huella });
+  assert.equal(h.registro.sortRange, 0);
+  assert.equal(h.tabla.range.endRowIndex, 17);
+  assert.equal(h.fila(17).DJ, 'BUSCAR');
+  assert.equal(h.celda(18, 'R').f, null);
+});
+
+test('eliminar con renglones vacíos al final de la tabla: quita uno y deja los demás en orden', () => {
+  const h = crearHoja({ eventos: BASE(), filasVaciasEnTabla: 2 }); // datos 13-18, vacías 19-20
+  const ev = h.llamar('obtenerDatos').eventos.find((e) => e.nombre === 'Cliente Hoy');
+  h.llamar('servidor', 'eliminarEvento', { fila: ev.fila, huella: ev.huella });
+  assert.equal(h.tabla.range.endRowIndex, 19);
+  const fechas = [13, 14, 15, 16, 17].map((r) => h.fila(r).FECHA);
+  assert.deepEqual(fechas, [-20, -3, 2, 10, 30].map((x) => HOY + x));
+  assert.equal(h.fila(18).FECHA, '');
+});
+
+test('eliminar un evento que cambió en la hoja: no borra nada', () => {
+  const h = crearHoja({ eventos: BASE() });
+  const ev = h.llamar('obtenerDatos').eventos.find((e) => e.fila === 16);
+  assert.throws(() => h.llamar('servidor', 'eliminarEvento', { fila: ev.fila, huella: ev.huella.replace('LEON', 'TEPIC') }), /cambió en la hoja/);
+  assert.equal(h.tabla.range.endRowIndex, 18);
+  assert.equal(h.fila(16)['NOMBRE CLIENTE'], 'Cliente Dos');
+  assert.equal(h.registro.escrituras, 0);
+});
+
+test('después de eliminar, el evento nuevo usa el renglón liberado', () => {
+  const h = crearHoja({ eventos: BASE() });
+  const ev = h.llamar('obtenerDatos').eventos.find((e) => e.fila === 16);
+  h.llamar('servidor', 'eliminarEvento', { fila: ev.fila, huella: ev.huella });
+  const r = h.llamar('guardarEvento', nuevo());
+  assert.equal(r.ok, true);
+  assert.equal(h.tabla.range.endRowIndex, 18);
+  assert.equal(h.celda(18, 'R').f, '=ROW()-12'); // la fila nueva tiene sus fórmulas
+});
+
 test('sin el servicio Google Sheets API: mensaje claro', () => {
   const h = crearHoja({ eventos: BASE() });
   h.contexto.Sheets = undefined;
