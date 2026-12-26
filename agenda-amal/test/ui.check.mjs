@@ -70,6 +70,24 @@ async function pagina(opciones) {
 
 const page = await pagina({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: CAPTURAS ? 2 : 1 });
 
+// 0) Meses plegables: al abrir solo está abierto el mes actual; tocar el mes lo abre o lo cierra
+assert.equal(await page.locator('#filtroMes').count(), 0, 'ya no hay selector de mes');
+const cabMeses = () => page.locator('#lista .mes-btn').evaluateAll((bs) => bs.map((b) =>
+  b.querySelector('.mes-nombre').textContent + ' ' + b.querySelector('.mes-n').textContent + (b.getAttribute('aria-expanded') === 'true' ? ' ▾' : ' ▸')));
+assert.deepEqual(await cabMeses(), ['DICIEMBRE 4 ▾', 'ENERO 2027 1 ▸', 'FEBRERO 2027 1 ▸', 'MARZO 2027 1 ▸']);
+assert.equal(await page.locator('tr.evento').count(), 4);
+assert.equal(await page.locator('#conteo').textContent(), '7'); // el conteo es de todos
+await page.click('.mes-btn[data-mes="2027-01"]');
+assert.equal(await page.locator('tr.evento').count(), 5);
+assert.equal(await page.locator('tr.evento', { hasText: 'Sofía Ficticia' }).count(), 1);
+await page.click('.mes-btn[data-mes="2026-12"]');
+assert.deepEqual(await cabMeses(), ['DICIEMBRE 4 ▸', 'ENERO 2027 1 ▾', 'FEBRERO 2027 1 ▸', 'MARZO 2027 1 ▸']);
+assert.equal(await page.locator('tr.evento').count(), 1);
+assert.equal(await page.locator('#tituloForm').textContent(), 'Agendar', 'tocar el mes no abre la edición');
+if (CAPTURAS) await page.locator('#panelLista').screenshot({ path: path.join(CAPTURAS, 'agenda-meses.png') });
+for (const k of ['2026-12', '2027-02', '2027-03']) await page.click('.mes-btn[data-mes="' + k + '"]');
+assert.equal(await page.locator('tr.evento').count(), 7);
+
 // 1) Tabla: desde hoy (6 eventos), con HOY/MAÑANA, avisos y colores de la hoja
 assert.equal(await page.locator('tr.evento').count(), 7);
 assert.equal(await page.locator('#conteo').textContent(), '7');
@@ -206,19 +224,17 @@ assert.equal(await page.locator('td.c-dia').first().evaluate((td) => getComputed
 assert.equal(await page.locator('tr.evento').count(), 8);
 await page.uncheck('#verPasados');
 
-// 2b) Filtro por mes: solo los meses con eventos, con cuántos hay
-const meses = () => page.locator('#filtroMes option').allTextContents();
-assert.deepEqual(await meses(), ['Mes', 'DICIEMBRE (4)', 'ENERO 2027 (1)', 'FEBRERO 2027 (1)', 'MARZO 2027 (1)']);
-await page.selectOption('#filtroMes', '2027-01');
-assert.deepEqual(await page.locator('tr.evento td.c-dia .dia-hoja').allTextContents(), ['6ene']);
-assert.equal(await page.locator('#conteo').textContent(), '1');
-// con ciudad: los conteos se ajustan y el mes elegido no desaparece aunque quede en 0
+// 2b) Meses con ciudad y búsqueda: solo salen los meses con eventos; al buscar se abren
+await page.click('.mes-btn[data-mes="2027-01"]'); // cerrar enero
 await page.click('#filtroCiudad .chip[data-valor="TEPIC"]');
-assert.deepEqual(await meses(), ['Mes', 'DICIEMBRE (1)', 'ENERO 2027 (0)']);
-assert.equal(await page.locator('#filtroMes').inputValue(), '2027-01');
-assert.equal(await page.locator('tr.evento').count(), 0);
+assert.deepEqual(await cabMeses(), ['DICIEMBRE 1 ▾']);
 await page.click('#filtroCiudad .chip[data-valor=""]');
-await page.selectOption('#filtroMes', '');
+await page.fill('#buscar', 'sofia');
+assert.deepEqual(await cabMeses(), ['ENERO 2027 1 ▾'], 'al buscar se abre aunque estaba cerrado');
+assert.equal(await page.locator('tr.evento').count(), 1);
+await page.fill('#buscar', '');
+assert.deepEqual(await cabMeses(), ['DICIEMBRE 4 ▾', 'ENERO 2027 1 ▸', 'FEBRERO 2027 1 ▾', 'MARZO 2027 1 ▾'], 'sin buscar vuelve como estaba');
+await page.click('.mes-btn[data-mes="2027-01"]');
 assert.equal(await page.locator('tr.evento').count(), 7);
 
 // 3) Filtro por ciudad y búsqueda
@@ -432,7 +448,11 @@ const izquierda = (sel) => filaAna.locator(sel).evaluate((td) => Math.round(td.g
 const djAntes = await izquierda('td.c-dj');
 const sonidoAntes = await izquierda('td.c-sonido');
 assert.ok(djAntes < 260, 'las columnas fijas dejan lugar a la derecha: DJ empieza en ' + djAntes);
+const mesIzq = () => movil.locator('.mes-btn').first().evaluate((b) => Math.round(b.getBoundingClientRect().left - b.closest('.tabla-caja').getBoundingClientRect().left));
+const mesAntes = await mesIzq();
 await movil.locator('.tabla-caja').evaluate((c) => { c.scrollLeft = c.scrollWidth; });
+await movil.waitForTimeout(50);
+assert.ok(Math.abs((await mesIzq()) - mesAntes) <= 2, 'el nombre del mes no se va al recorrer de lado');
 await movil.waitForTimeout(100);
 const djDespues = await izquierda('td.c-dj');
 assert.ok(Math.abs(djDespues - djAntes) <= 2, 'DJ no se mueve al recorrer: ' + djAntes + ' → ' + djDespues);

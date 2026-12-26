@@ -144,8 +144,13 @@
   .lista-barra { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-bottom: 8px; }
   .lista-barra input[type=search] { flex: 1 1 220px; max-width: 360px; background: var(--panel); }
   .lista-barra .chip { height: 30px; }
-  .filtro-mes { width: auto; height: 30px; background: var(--panel); font-family: var(--mono); font-size: 11px; letter-spacing: .05em; color: var(--text); text-transform: uppercase; cursor: pointer; }
-  .filtro-mes.activo { color: #fff; background: var(--acento); border-color: var(--acento); font-weight: 600; }
+  /* Meses plegables: un renglón por mes que abre o cierra sus eventos */
+  .tabla tr.mes-fila td { padding: 0; background: #f3eee2; border-top: 2px solid var(--line2); border-bottom: 1px solid var(--line); }
+  .mes-btn { position: -webkit-sticky; position: sticky; left: 0; display: inline-flex; align-items: center; gap: 8px; appearance: none; background: none; border: 0; padding: 9px 12px; font-family: var(--titulo); font-weight: 700; font-size: 13px; letter-spacing: .04em; color: var(--text); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .mes-btn:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; }
+  .mes-flecha { display: inline-block; width: 12px; font-size: 11px; transition: transform .15s; }
+  .mes-btn[aria-expanded="false"] .mes-flecha { transform: rotate(-90deg); }
+  .mes-n { font-family: var(--mono); font-size: 10px; font-weight: 500; letter-spacing: .04em; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; }
   .tabla-caja { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); box-shadow: var(--sombra); }
   .tabla { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 12px; }
   .tabla th { background: #faf7f0; color: var(--text); font-family: var(--mono); font-weight: 500; font-size: 10px; letter-spacing: .06em; text-align: left; padding: 8px 5px; border-bottom: 2px solid var(--line); white-space: nowrap; }
@@ -334,7 +339,6 @@
       <span id="conteo" class="badge"></span>
       <input type="search" id="buscar" placeholder="Buscar">
       <div class="chips" id="filtroCiudad"></div>
-      <select id="filtroMes" class="filtro-mes" aria-label="Mes"></select>
       <label class="toggle"><input type="checkbox" id="verPasados"><span id="txtPasados">Pasados</span></label>
     </div>
     <div class="tabla-caja">
@@ -359,7 +363,7 @@
 (function () {
   'use strict';
 
-  var S = { datos: null, edicion: null, ciudad: '', buscar: '', verPasados: false, mes: '', resaltar: null, ultimaCarga: 0, djTexto: '', recTexto: '', pedido: 0, aplicado: 0, guardando: false };
+  var S = { datos: null, edicion: null, ciudad: '', buscar: '', verPasados: false, abiertos: {}, abiertosBusqueda: {}, buscarAntes: '', resaltar: null, ultimaCarga: 0, djTexto: '', recTexto: '', pedido: 0, aplicado: 0, guardando: false };
   var MINUTOS_AUTO = 2; // cada cuánto se vuelve a leer la hoja sola
   var DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -953,6 +957,9 @@
       btn.disabled = false;
       btn.textContent = textoBtn;
       S.resaltar = r.huella;
+      // Abre el mes del evento guardado, para verlo.
+      var guardado = r.datos.eventos.filter(function (x) { return x.huella === r.huella; })[0];
+      if (guardado && typeof guardado.fecha === 'number') S.abiertos[claveMes(guardado.fecha)] = true;
       // Muestra el evento guardado aunque esté fuera de los filtros.
       S.ciudad = '';
       S.buscar = '';
@@ -1227,23 +1234,22 @@
     });
   }
 
-  // Filtro por mes: solo los meses que tienen eventos agendados (con la ciudad elegida).
+  // Meses plegables: la lista se agrupa por mes; cada mes se abre o se cierra con su renglón.
   function claveMes(serial) { var f = fechaDeSerial(serial); return f.getUTCFullYear() + '-' + pad(f.getUTCMonth() + 1); }
   function textoMes(clave) {
     var p = clave.split('-');
     return MESES_LARGOS[Number(p[1]) - 1] + (Number(p[0]) !== anioHoy() ? ' ' + p[0] : '');
   }
-  function pintarMeses(base) {
-    var cuenta = {};
-    base.forEach(function (e) { var k = claveMes(e.fecha); cuenta[k] = (cuenta[k] || 0) + 1; });
-    if (S.mes && !cuenta[S.mes]) cuenta[S.mes] = 0; // el mes elegido no desaparece si cambias de ciudad
-    var html = '<option value="">Mes</option>' + Object.keys(cuenta).sort().map(function (k) {
-      return '<option value="' + k + '">' + esc(textoMes(k)) + ' (' + cuenta[k] + ')</option>';
-    }).join('');
-    var sel = $('filtroMes');
-    if (S.htmlMeses !== html) { sel.innerHTML = html; S.htmlMeses = html; } // sin redibujar si no cambió
-    sel.value = S.mes;
-    sel.classList.toggle('activo', !!S.mes);
+  // Al abrir la página: el mes actual (y los pasados, si se ven) abiertos; los que siguen, cerrados.
+  // Si el mes actual no tiene eventos, se abre el siguiente que tenga. Al buscar se abren todos.
+  function mesAbierto(k, grupos) {
+    var buscando = !!normal(S.buscar);
+    var estado = buscando ? S.abiertosBusqueda : S.abiertos;
+    if (Object.prototype.hasOwnProperty.call(estado, k)) return estado[k];
+    if (buscando) return true;
+    var mesHoy = claveMes(S.datos.hoy);
+    var siguiente = grupos.filter(function (g) { return g.mes >= mesHoy; })[0];
+    return k <= mesHoy || (!!siguiente && siguiente.mes === k);
   }
 
   function coincide(e, q) {
@@ -1259,10 +1265,8 @@
     var base = d.eventos.filter(function (e) {
       return Math.floor(e.fecha) >= desde && (!S.ciudad || normal(e.ciudad) === normal(S.ciudad));
     });
-    pintarMeses(base);
-    var evs = base.filter(function (e) {
-      return (!S.mes || claveMes(e.fecha) === S.mes) && coincide(e, q);
-    }).sort(function (a, b) {
+    if (S.buscarAntes !== q) { S.abiertosBusqueda = {}; S.buscarAntes = q; } // cada búsqueda empieza con todo abierto
+    var evs = base.filter(function (e) { return coincide(e, q); }).sort(function (a, b) {
       return Math.floor(a.fecha) - Math.floor(b.fecha) || (minutos(a.inicio) || 0) - (minutos(b.inicio) || 0) || a.fila - b.fila;
     });
 
@@ -1275,12 +1279,25 @@
     var diaAnterior = null;
     var porDia = {};
     evs.forEach(function (e) { var k = Math.floor(e.fecha); porDia[k] = (porDia[k] || 0) + 1; });
-    var nDia = -1;
+    var grupos = [];
     evs.forEach(function (e) {
-      var dia = Math.floor(e.fecha);
-      if (dia !== diaAnterior) nDia++;
-      html += filaEvento(e, dia !== diaAnterior ? porDia[dia] : 0, nDia);
-      diaAnterior = dia;
+      var k = claveMes(e.fecha);
+      var g = grupos[grupos.length - 1];
+      if (!g || g.mes !== k) grupos.push(g = { mes: k, evs: [] });
+      g.evs.push(e);
+    });
+    var nDia = -1;
+    grupos.forEach(function (g) {
+      var abierto = mesAbierto(g.mes, grupos);
+      html += '<tr class="mes-fila"><td colspan="' + COLUMNAS + '"><button type="button" class="mes-btn" data-mes="' + g.mes +
+        '" aria-expanded="' + abierto + '"><span class="mes-flecha" aria-hidden="true">▾</span><span class="mes-nombre">' +
+        esc(textoMes(g.mes)) + '</span><span class="mes-n">' + g.evs.length + '</span></button></td></tr>';
+      g.evs.forEach(function (e) {
+        var dia = Math.floor(e.fecha);
+        if (dia !== diaAnterior) nDia++; // los colores de la fecha no cambian al abrir o cerrar meses
+        if (abierto) html += filaEvento(e, dia !== diaAnterior ? porDia[dia] : 0, nDia);
+        diaAnterior = dia;
+      });
     });
     $('lista').innerHTML = html;
     marcarEdicion();
@@ -1459,7 +1476,6 @@
     Array.prototype.forEach.call(document.querySelectorAll('.tabla thead th'), function (th, i) { if (i < COLUMNAS_FIJAS) vigia.observe(th); });
   }
   $('verPasados').addEventListener('change', function () { S.verPasados = this.checked; pintarLista(); });
-  $('filtroMes').addEventListener('change', function () { S.mes = this.value; pintarLista(); });
   $('filtroCiudad').addEventListener('click', function (ev) {
     var b = ev.target.closest('.chip');
     if (!b) return;
@@ -1471,6 +1487,13 @@
     return S.datos.eventos.filter(function (x) { return x.fila === fila; })[0];
   }
   $('lista').addEventListener('click', function (ev) {
+    var mes = ev.target.closest('.mes-btn');
+    if (mes) {
+      var estado = normal(S.buscar) ? S.abiertosBusqueda : S.abiertos;
+      estado[mes.getAttribute('data-mes')] = mes.getAttribute('aria-expanded') !== 'true';
+      pintarLista();
+      return;
+    }
     var dj = ev.target.closest('[data-dj]');
     if (dj) { var e1 = eventoDeFila(Number(dj.getAttribute('data-dj'))); if (e1) prepararDj(e1); return; }
     if (ev.target.closest('a')) return;

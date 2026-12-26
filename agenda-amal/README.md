@@ -4,7 +4,7 @@ Es una página sencilla para agendar y editar eventos sin abrir la hoja completa
 
 - **Arriba:** los bloques de la hoja: Datos para DJ y Recordatorios, con el mismo texto que arman sus fórmulas, listo para copiar.
 - **En medio:** un formulario para agendar un evento con todos sus datos. La fecha se puede escribir con palabras ("5 junio", "mañana").
-- **Abajo:** una tabla como la de la hoja, con los eventos de hoy en adelante y los colores de ciudades y DJs. Hay buscador, filtro por ciudad y la opción de ver los últimos 7 días. Clic en un evento para editarlo; al editar aparece **ELIMINAR** (pide confirmar).
+- **Abajo:** una tabla como la de la hoja, con los eventos de hoy en adelante y los colores de ciudades y DJs. Los eventos van agrupados por mes: toca el mes para abrirlo o cerrarlo (al entrar solo está abierto el mes actual; al buscar se abren). Hay buscador, filtro por ciudad y la opción de ver los últimos 7 días. Clic en un evento para editarlo; al editar aparece **ELIMINAR** (pide confirmar).
 - **Arriba a la derecha:** **Hoja completa**, para entrar a la hoja cuando haga falta.
 - **Se actualiza sola:** vuelve a leer la hoja cada 2 minutos mientras está abierta (y al regresar a la pestaña), sin borrar lo que se esté escribiendo.
 
