@@ -144,6 +144,12 @@
   .lista-barra { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-bottom: 8px; }
   .lista-barra input[type=search] { flex: 1 1 220px; max-width: 360px; background: var(--panel); }
   .lista-barra .chip { height: 30px; }
+  /* Pestañas: EVENTOS (de hoy en adelante) y FINALIZADOS (los del mes que ya pasaron) */
+  .pestanas { display: inline-flex; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; background: var(--panel); }
+  .pestana { appearance: none; border: 0; background: none; margin: 0; padding: 0 12px; height: 32px; font-family: var(--titulo); font-weight: 700; font-size: 13px; letter-spacing: .03em; text-transform: uppercase; color: var(--text); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .pestana + .pestana { border-left: 1px solid var(--line2); }
+  .pestana.activa { background: var(--text); color: #fff; }
+  .pestana:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; }
   /* Meses plegables: un renglón por mes que abre o cierra sus eventos */
   .tabla tr.mes-fila td { padding: 0; background: #f3eee2; border-top: 2px solid var(--line2); border-bottom: 1px solid var(--line); }
   .mes-btn { position: -webkit-sticky; position: sticky; left: 0; display: inline-flex; align-items: center; gap: 8px; appearance: none; background: none; border: 0; padding: 9px 12px; font-family: var(--titulo); font-weight: 700; font-size: 13px; letter-spacing: .04em; color: var(--text); cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -335,7 +341,10 @@
 
   <section id="panelLista" hidden>
     <div class="lista-barra">
-      <h2>Eventos</h2>
+      <div class="pestanas" role="tablist">
+        <button type="button" role="tab" class="pestana activa" data-vista="agenda" aria-selected="true">Eventos</button>
+        <button type="button" role="tab" class="pestana" data-vista="fin" aria-selected="false">Finalizados</button>
+      </div>
       <span id="conteo" class="badge"></span>
       <input type="search" id="buscar" placeholder="Buscar">
       <div class="chips" id="filtroCiudad"></div>
@@ -363,7 +372,7 @@
 (function () {
   'use strict';
 
-  var S = { datos: null, edicion: null, ciudad: '', buscar: '', verPasados: false, abiertos: {}, abiertosBusqueda: {}, buscarAntes: '', resaltar: null, ultimaCarga: 0, djTexto: '', recTexto: '', pedido: 0, aplicado: 0, guardando: false };
+  var S = { datos: null, edicion: null, ciudad: '', buscar: '', verPasados: false, vista: 'agenda', abiertos: {}, abiertosBusqueda: {}, buscarAntes: '', resaltar: null, ultimaCarga: 0, djTexto: '', recTexto: '', pedido: 0, aplicado: 0, guardando: false };
   var MINUTOS_AUTO = 2; // cada cuánto se vuelve a leer la hoja sola
   var DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -1260,15 +1269,20 @@
 
   function pintarLista() {
     var d = S.datos;
-    var desde = S.verPasados ? d.hoy - d.diasAtras : d.hoy;
+    // FINALIZADOS: los ya realizados del mes en curso (y de la última semana, si cruza de mes), el más reciente arriba.
+    var fin = S.vista === 'fin';
+    var desde = fin ? Math.min(d.inicioMes || d.hoy, d.hoy - d.diasAtras) : S.verPasados ? d.hoy - d.diasAtras : d.hoy;
     var q = normal(S.buscar);
     var base = d.eventos.filter(function (e) {
-      return Math.floor(e.fecha) >= desde && (!S.ciudad || normal(e.ciudad) === normal(S.ciudad));
+      return Math.floor(e.fecha) >= desde && (!fin || normal(e.realizado) === 'SI') &&
+        (!S.ciudad || normal(e.ciudad) === normal(S.ciudad));
     });
     if (S.buscarAntes !== q) { S.abiertosBusqueda = {}; S.buscarAntes = q; } // cada búsqueda empieza con todo abierto
     var evs = base.filter(function (e) { return coincide(e, q); }).sort(function (a, b) {
-      return Math.floor(a.fecha) - Math.floor(b.fecha) || (minutos(a.inicio) || 0) - (minutos(b.inicio) || 0) || a.fila - b.fila;
+      var dias = Math.floor(a.fecha) - Math.floor(b.fecha);
+      return (fin ? -dias : dias) || (minutos(a.inicio) || 0) - (minutos(b.inicio) || 0) || a.fila - b.fila;
     });
+    $('verPasados').closest('.toggle').hidden = fin;
 
     $('conteo').textContent = evs.length;
     if (!evs.length) {
@@ -1341,7 +1355,9 @@
   function filaEvento(e, primeroDelDia, nDia) {
     var d = S.datos;
     var dia = Math.floor(e.fecha);
-    var realizado = normal(e.realizado) === 'SI';
+    var fin = S.vista === 'fin';
+    // En FINALIZADOS no se ven deslavados y se marca lo que falta (para completarlo).
+    var realizado = normal(e.realizado) === 'SI' && !fin;
     var clases = 'evento' + (primeroDelDia ? ' nuevo-dia' : '') + (realizado ? ' realizado' : '') +
       (S.resaltar && e.huella === S.resaltar ? ' resaltado' : '');
 
@@ -1375,7 +1391,7 @@
 
     // Lo que falta se ve en su propia columna: sin DJ → BUSCAR en DJ; sin total o sin gas (GDL) → «falta».
     var falta = function (titulo) { return '<span class="falta" title="' + esc(titulo) + '">falta</span>'; };
-    var dj = e.dj ? chipColor('dj', e.dj) : realizado ? '' : chipColor('dj', 'BUSCAR');
+    var dj = e.dj ? chipColor('dj', e.dj) : fin ? falta('Falta el DJ') : realizado ? '' : chipColor('dj', 'BUSCAR');
     var total = esNumero(e.total) ? dinero.format(e.total) : realizado ? '' : falta('Falta el total del evento');
     var gas = esNumero(e.gasolina) && e.gasolina > 0 ? dinero.format(e.gasolina)
       : !realizado && normal(e.ciudad) === 'GUADALAJARA' && !esNumero(e.gasolina) ? falta('Falta la gasolina (Guadalajara)') : '';
@@ -1475,6 +1491,17 @@
     var vigia = new ResizeObserver(medirOtraVez);
     Array.prototype.forEach.call(document.querySelectorAll('.tabla thead th'), function (th, i) { if (i < COLUMNAS_FIJAS) vigia.observe(th); });
   }
+  Array.prototype.forEach.call(document.querySelectorAll('.pestana'), function (b) {
+    b.addEventListener('click', function () {
+      S.vista = b.getAttribute('data-vista');
+      Array.prototype.forEach.call(document.querySelectorAll('.pestana'), function (x) {
+        var activa = x === b;
+        x.classList.toggle('activa', activa);
+        x.setAttribute('aria-selected', String(activa));
+      });
+      pintarLista();
+    });
+  });
   $('verPasados').addEventListener('change', function () { S.verPasados = this.checked; pintarLista(); });
   $('filtroCiudad').addEventListener('click', function (ev) {
     var b = ev.target.closest('.chip');

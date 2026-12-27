@@ -4,7 +4,7 @@ Es una página sencilla para agendar y editar eventos sin abrir la hoja completa
 
 - **Arriba:** los bloques de la hoja: Datos para DJ y Recordatorios, con el mismo texto que arman sus fórmulas, listo para copiar.
 - **En medio:** un formulario para agendar un evento con todos sus datos. La fecha se puede escribir con palabras ("5 junio", "mañana").
-- **Abajo:** una tabla como la de la hoja, con los eventos de hoy en adelante y los colores de ciudades y DJs. Los eventos van agrupados por mes: toca el mes para abrirlo o cerrarlo (al entrar solo está abierto el mes actual; al buscar se abren). Hay buscador, filtro por ciudad y la opción de ver los últimos 7 días. Clic en un evento para editarlo; al editar aparece **ELIMINAR** (pide confirmar).
+- **Abajo:** una tabla como la de la hoja, con los eventos de hoy en adelante y los colores de ciudades y DJs. Dos pestañas: **EVENTOS** (de hoy en adelante) y **FINALIZADOS** (los de este mes que ya pasaron, el más reciente arriba; clic para editarlos, por ejemplo para anotar horas extra). Los eventos van agrupados por mes: toca el mes para abrirlo o cerrarlo (al entrar solo está abierto el mes actual; al buscar se abren). Hay buscador, filtro por ciudad y la opción de ver los últimos 7 días. Clic en un evento para editarlo; al editar aparece **ELIMINAR** (pide confirmar).
 - **Arriba a la derecha:** **Hoja completa**, para entrar a la hoja cuando haga falta.
 - **Se actualiza sola:** vuelve a leer la hoja cada 2 minutos mientras está abierta (y al regresar a la pestaña), sin borrar lo que se esté escribiendo.
 
@@ -48,7 +48,7 @@ Se actualiza solo: no hay que pegar nada ni publicar otra versión.
 - **La página (`Index.html`)** se descarga de este repositorio cada vez que se abre (`URL_PAGINA`).
 - **El servidor (`Codigo.gs`)** también (`URL_SERVIDOR`). La copia instalada en Apps Script usa la de GitHub solo si su `VERSION_SERVIDOR` es más nueva; si GitHub no responde o el código trae errores, sigue con la suya.
 - Lo descargado se guarda 1 minuto (`MINUTOS_CACHE`), así que un cambio tarda uno o dos minutos en llegar.
-- Arriba, junto a la hora en que se leyó la hoja, se ve la versión del servidor que está corriendo (por ejemplo `12:00 · V4`).
+- Arriba, junto a la hora en que se leyó la hoja, se ve la versión del servidor que está corriendo (por ejemplo `12:00 · V5`).
 - El código descargado corre con los mismos permisos que la copia instalada; no puede pedir otros. Si un cambio necesitara un permiso nuevo, habría que pegar `Codigo.gs` otra vez y publicar una versión nueva.
 - Quien pueda modificar este repositorio puede cambiar lo que corre en la agenda.
 

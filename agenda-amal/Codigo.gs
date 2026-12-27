@@ -12,11 +12,11 @@
 
 // Versión de este archivo. SÚBELA EN CADA CAMBIO: la copia instalada en Apps Script
 // descarga este archivo de GitHub y lo usa solo si su versión es más nueva que la suya.
-const VERSION_SERVIDOR = 4;
+const VERSION_SERVIDOR = 5;
 
 const CONFIG = {
   TABLA: 'TABLA AGENDA', // nombre de la tabla de eventos
-  DIAS_ATRAS: 7,         // días ya pasados que la lista puede mostrar
+  DIAS_ATRAS: 7,         // días ya pasados que la lista puede mostrar (además, todo el mes en curso: pestaña Finalizados)
   DIAS_DJ: 180,          // para saber qué DJs trabajan en cada ciudad: eventos desde hace estos días
   ID_HOJA: '',           // vacío = la hoja donde está instalado; en un proyecto aparte, el ID de AMAL AGENDA
   // La página se descarga de GitHub cada vez que se abre: así los cambios llegan solos,
@@ -194,7 +194,7 @@ function servidorRemoto_() {
   return remoto_;
 }
 
-/** Lista de eventos (desde hace DIAS_ATRAS días) y listas desplegables. */
+/** Lista de eventos (desde el día 1 del mes o hace DIAS_ATRAS días, lo que sea antes) y listas desplegables. */
 function obtenerDatos_() {
   return respuesta_(leer_());
 }
@@ -442,7 +442,8 @@ function leer_() {
 
 function respuesta_(t) {
   const hoy = hoySerial_(t.tz);
-  const desde = hoy - CONFIG.DIAS_ATRAS;
+  const inicioMes = inicioMes_(hoy);
+  const desde = Math.min(hoy - CONFIG.DIAS_ATRAS, inicioMes);
   const claves = Object.keys(CAMPOS).concat(Object.keys(FORMULAS));
   const eventos = t.eventos
     .filter(function (e) { return !e.vacia && typeof e.fecha === 'number' && Math.floor(e.fecha) >= desde; })
@@ -457,6 +458,7 @@ function respuesta_(t) {
     obligatorios: OBLIGATORIOS,
     hoy: hoy,
     diasAtras: CONFIG.DIAS_ATRAS,
+    inicioMes: inicioMes,
     url: t.ss.getUrl(),
     gid: t.hoja.sheetId,
     colPrimera: letra_(t.c0 + 1),
@@ -694,6 +696,12 @@ function huellaDeValores_(valores) {
 
 function hoySerial_(tz) {
   return serialDeTexto_(Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd'));
+}
+
+/** Serial del día 1 del mes de ese serial. */
+function inicioMes_(serial) {
+  const d = new Date((serial - 25569) * 86400000);
+  return serial - (d.getUTCDate() - 1);
 }
 
 function serialDeTexto_(s) {

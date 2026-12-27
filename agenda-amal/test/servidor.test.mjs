@@ -36,7 +36,8 @@ test('obtenerDatos: eventos desde hace 7 días, listas con colores y huella', ()
   const d = h.llamar('obtenerDatos');
   assert.equal(d.hoy, HOY);
   assert.equal(d.totalEventos, 6);
-  assert.deepEqual(d.eventos.map((e) => e.fila), [14, 15, 16, 17, 18]); // el de hace 20 días no viene
+  assert.deepEqual(d.eventos.map((e) => e.fila), [13, 14, 15, 16, 17, 18]); // hace 20 días: es de este mes, sí viene
+  assert.equal(d.inicioMes, SERIAL('2026-12-01'));
   assert.equal(d.colPrimera, 'B');
   assert.equal(d.colUltima, 'W');
   assert.equal(d.gid, 0);
@@ -50,6 +51,13 @@ test('obtenerDatos: eventos desde hace 7 días, listas con colores y huella', ()
   assert.equal(e.op, 4);
   assert.ok(e.huella.length > 10);
   assert.equal(d.eventos.find((x) => x.fila === 14).realizado, 'SI');
+});
+
+test('obtenerDatos: del mes pasado solo vienen los últimos 7 días', () => {
+  const h = crearHoja({ eventos: [eventoEjemplo(-30, { 'NOMBRE CLIENTE': 'Noviembre Viejo' }), eventoEjemplo(-24, { 'NOMBRE CLIENTE': 'Día Uno' }), ...BASE().slice(1)] });
+  const d = h.llamar('obtenerDatos'); // HOY = 25 dic: -30 es 25 nov (no viene); -24 es 1 dic (sí viene)
+  assert.ok(!d.eventos.some((e) => e.nombre === 'Noviembre Viejo'));
+  assert.ok(d.eventos.some((e) => e.nombre === 'Día Uno'));
 });
 
 test('evento nuevo: crece la tabla una fila, queda en orden por fecha y con fórmulas', () => {
@@ -364,7 +372,7 @@ test('servidor desde GitHub: usa la versión más nueva y le pasa el ID de la ho
   const g = conGithub(h, remoto);
   const d = h.llamar('obtenerDatos');
   assert.equal(d.desdeGithub, true);
-  assert.equal(d.eventos.length, 5);
+  assert.equal(d.eventos.length, 6);
   assert.equal(h.llamar('servidor', 'idHoja'), 'ID_INSTALADO');
   assert.equal(g.descargas, 1, 'la copia descargada no vuelve a descargar');
   assert.match(g.urls[0], /^https:\/\/raw\.githubusercontent\.com\/.+\/agenda-amal\/Codigo\.gs\?v=\d+$/); // ?v= evita la copia vieja de GitHub
@@ -393,7 +401,7 @@ test('servidor desde GitHub: si no es más nuevo, falla o trae errores, usa la c
     const g = conGithub(h, remoto);
     const d = h.llamar('obtenerDatos');
     assert.equal(d.desdeGithub, undefined, nombre);
-    assert.equal(d.eventos.length, 5, nombre);
+    assert.equal(d.eventos.length, 6, nombre);
     assert.equal(h.llamar('guardarEvento', nuevo()).ok, true, nombre);
     if (remoto === 404) { // lo que falló se recuerda unos minutos: no se descarga en cada clic
       g.reiniciar();
@@ -405,7 +413,7 @@ test('servidor desde GitHub: si no es más nuevo, falla o trae errores, usa la c
 
 test('servidor: la página solo puede llamar funciones públicas', () => {
   const h = crearHoja({ eventos: BASE() });
-  assert.equal(h.llamar('servidor', 'obtenerDatos').eventos.length, 5);
+  assert.equal(h.llamar('servidor', 'obtenerDatos').eventos.length, 6);
   for (const n of ['leer_', 'eval', 'constructor', 'toString', '__proto__', 'hasOwnProperty']) {
     assert.throws(() => h.llamar('servidor', n), /no tiene la función/, n);
   }

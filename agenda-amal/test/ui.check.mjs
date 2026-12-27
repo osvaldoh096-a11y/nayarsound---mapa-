@@ -246,6 +246,33 @@ assert.equal(await page.locator('tr.evento').count(), 1);
 await page.fill('#buscar', '');
 assert.equal(await page.locator('tr.evento').count(), 7);
 
+// 3b) Pestaña FINALIZADOS: los del mes que ya pasaron, el más reciente arriba, y se pueden editar
+assert.deepEqual(await page.locator('.pestana').allTextContents(), ['Eventos', 'Finalizados']);
+await page.click('.pestana[data-vista="fin"]');
+assert.equal(await page.locator('.pestana.activa').textContent(), 'Finalizados');
+assert.equal(await page.locator('tr.evento').count(), 2); // 22 dic y 5 dic (el de hace 20 días ya viene: es de este mes)
+assert.equal(await page.locator('#conteo').textContent(), '2');
+assert.deepEqual(await page.locator('tr.evento td.c-dia .dia-hoja').allTextContents(), ['22dic', '5dic']);
+assert.deepEqual(await cabMeses(), ['DICIEMBRE 2 ▾']);
+assert.equal(await page.locator('tr.evento.realizado').count(), 0, 'en Finalizados no se ven deslavados');
+assert.equal(await page.locator('#verPasados').isVisible(), false);
+await page.locator('tr.evento', { hasText: 'Cliente Pasado' }).locator('[data-editar]').click();
+assert.match(await page.locator('#tituloForm').textContent(), /^Editar.*22 dic.*Cliente Pasado/i);
+assert.equal(await page.locator('[data-campo=horasExtra]').isVisible(), true, 'ya pasó: se anotan horas extra');
+await page.selectOption('select[name=horasExtra]', '2');
+if (CAPTURAS) await page.locator('#panelLista').screenshot({ path: path.join(CAPTURAS, 'agenda-finalizados.png') });
+await page.evaluate(() => { document.querySelector('#toast').textContent = ''; });
+await page.click('#btnGuardar');
+await page.waitForFunction(() => /Guardado/.test(document.querySelector('#toast').textContent));
+assert.equal(h.fila(14)['NOMBRE CLIENTE'], 'Cliente Pasado');
+assert.equal(h.fila(14)['Horas Extra'], 2);
+assert.equal(await page.locator('.pestana.activa').textContent(), 'Finalizados', 'se queda en la pestaña');
+assert.equal(await page.locator('tr.evento.resaltado', { hasText: 'Cliente Pasado' }).count(), 1);
+assert.match(await page.locator('tr.evento', { hasText: 'Cliente Pasado' }).locator('td.c-hora').textContent(), /\+2h/);
+await page.click('.pestana[data-vista="agenda"]');
+assert.equal(await page.locator('tr.evento').count(), 7);
+assert.equal(await page.locator('#verPasados').isVisible(), true);
+
 // 4) Guardar vacío: errores, sin llamar al servidor
 const escriturasAntes = h.registro.escrituras;
 const verSonido = () => page.locator('[data-campo=sonidoDe]').isVisible();
@@ -306,6 +333,7 @@ assert.equal(await page.inputValue('input[name=fechaAnticipo]'), '25 diciembre 2
 assert.match(await page.locator('#resta').textContent(), /2,500/);
 await page.fill('input[name=gasolina]', '350');
 if (CAPTURAS) await page.locator('#panelForm').screenshot({ path: path.join(CAPTURAS, 'agenda-formulario.png') });
+await page.evaluate(() => { document.querySelector('#toast').textContent = ''; }); // que no cuente el aviso anterior
 await page.click('#btnGuardar');
 await page.waitForFunction(() => /Guardado/.test(document.querySelector('#toast').textContent));
 assert.equal(await page.locator('tr.evento').count(), 8);
