@@ -359,6 +359,8 @@ assert.equal(await page.locator('#buscar').isVisible(), false);
 assert.equal(await page.inputValue('#mFecha'), iso(0), 'empieza en hoy');
 await page.waitForFunction(() => /^2 · /.test(document.querySelector('#mDiaTxt').textContent));
 assert.equal(await page.locator('#mapa .leaflet-tooltip.mapa-etq-dj').count(), 5, 'los 5 DJs de DATA');
+assert.equal(await page.locator('#mapa .mk-dj').count(), 5, 'con el punto rojo del MAPA');
+assert.equal(await page.locator('#mDjsTxt').textContent(), '5 DJs activos cargados.');
 // Día con un evento sin ubicación (su link no trae coordenadas)
 await page.fill('#mFecha', iso(1));
 await page.dispatchEvent('#mFecha', 'change');
@@ -375,20 +377,22 @@ assert.match(await page.inputValue('#mUbic'), /^-?\d+\.\d{6}, -?\d+\.\d{6}$/);
 // Ubicación escrita: el punto se mueve ahí; con hora y horas, busca y dibuja la ruta del #1
 await page.fill('#mUbic', '21.125, -101.686');
 await page.dispatchEvent('#mUbic', 'change');
+assert.equal(await page.locator('#mCiudad').textContent(), 'Ciudad detectada: LEON', 'la ciudad sale al poner la ubicación');
 await page.fill('#mInicio', '20:00');
 await page.fill('#mHoras', '4');
 rutasPedidas.length = 0;
 await page.click('#mBuscar');
 await page.waitForSelector('#mCercano .cercano-dj');
 const filasMapa = () => page.locator('#mCercano .cercano-dj').evaluateAll((fs) => fs.map((f) =>
-  [f.querySelector('.pill') ? f.querySelector('.pill').textContent : '', f.querySelector('.cercano-estado').textContent, f.classList.contains('elegido')]));
+  [f.querySelector('.cercano-nombre').textContent, f.querySelector('.cercano-estado').textContent, f.classList.contains('elegido')]));
 assert.deepEqual(await filasMapa(), [
   ['NUEVO DJ', 'DISPONIBLE', true], ['DJ TRES', 'DISPONIBLE', false], ['DJ DOS', 'DISPONIBLE', false], ['DJ UNO', 'OCUPADO', false],
 ]);
 assert.equal(await page.inputValue('#mUbic'), '21.125000, -101.686000');
+assert.equal(await page.locator('#mCercano .cercano-msg').textContent(), 'Ciudad detectada: LEON · ruta por calle');
 const rutaDibujada = () => page.locator('#mapa .leaflet-overlay-pane path').evaluateAll((ps) =>
-  ps.filter((p) => p.getAttribute('stroke') === '#2563eb' && !p.getAttribute('stroke-dasharray')).length);
-await page.waitForFunction(() => [...document.querySelectorAll('#mapa .leaflet-overlay-pane path')].some((p) => p.getAttribute('stroke') === '#2563eb' && !p.getAttribute('stroke-dasharray')));
+  ps.filter((p) => p.getAttribute('stroke') === '#3b82f6' && !p.getAttribute('stroke-dasharray')).length);
+await page.waitForFunction(() => [...document.querySelectorAll('#mapa .leaflet-overlay-pane path')].some((p) => p.getAttribute('stroke') === '#3b82f6' && !p.getAttribute('stroke-dasharray')));
 assert.equal(await rutaDibujada(), 1);
 assert.ok(rutasPedidas.some((u) => /directions\/driving-car\?api_key=CLAVE_PRUEBA&start=-101\.69,21\.12&end=-101\.686,21\.125/.test(u)), 'ruta del #1 (NUEVO DJ)');
 assert.match(await page.locator('#mapa .leaflet-tooltip.mapa-etq-dj.top').textContent(), /^1 · NUEVO DJ$/);
@@ -396,7 +400,7 @@ assert.equal(await page.locator('#mapaMsg').isVisible(), false);
 // Tocar otro DJ de la lista: su ruta
 await page.locator('#mCercano .cercano-usar').nth(1).click(); // DJ TRES (sí se puede: en el mapa es para ver)
 await page.waitForFunction(() => /^2 · DJ TRES$/.test((document.querySelector('#mapa .mapa-etq-dj.top') || {}).textContent));
-await page.waitForFunction(() => [...document.querySelectorAll('#mapa .leaflet-overlay-pane path')].some((p) => p.getAttribute('stroke') === '#2563eb' && !p.getAttribute('stroke-dasharray')));
+await page.waitForFunction(() => [...document.querySelectorAll('#mapa .leaflet-overlay-pane path')].some((p) => p.getAttribute('stroke') === '#3b82f6' && !p.getAttribute('stroke-dasharray')));
 assert.ok(rutasPedidas.some((u) => /start=-101\.6,21\.2&end=/.test(u)), 'ruta de DJ TRES');
 assert.deepEqual((await filasMapa()).map((f) => f[2]), [false, true, false, false]);
 if (CAPTURAS) await page.locator('#vistaMapa').screenshot({ path: path.join(CAPTURAS, 'agenda-mapa.png') });
@@ -412,13 +416,14 @@ assert.equal(await page.inputValue('select[name=dj]'), 'DJ TRES');
 assert.equal(await page.locator('#tituloForm').textContent(), 'Agendar');
 assert.match(await page.locator('#toast').textContent(), /Pasado a Agendar · DJ DJ TRES/);
 await page.click('#btnCancelar');
-// Sin clave de OpenRouteService: línea recta roja con aviso
+// Si ningún servicio de rutas responde (sin clave y sin red): línea recta punteada con aviso rojo
 const sinClave = h.contexto.PropertiesService;
 h.contexto.PropertiesService = { getScriptProperties: () => ({ getProperty: () => null }) };
 await page.click('#mBuscar');
 await page.waitForFunction(() => !document.querySelector('#mapaMsg').hidden);
-assert.equal(await page.locator('#mapaMsg').textContent(), 'Sin clave de OpenRouteService: distancia en línea recta.');
-assert.equal(await page.locator('#mapa .leaflet-overlay-pane path[stroke="#c62828"][stroke-dasharray]').count(), 1);
+assert.equal(await page.locator('#mapaMsg').textContent(), 'No se pudo calcular la ruta por calle: distancia en línea recta.');
+assert.equal(await page.locator('#mapa .leaflet-overlay-pane path[stroke="#3b82f6"][stroke-dasharray="6,6"]').count(), 1);
+assert.equal(await page.locator('#mapaMsg').evaluate((m) => getComputedStyle(m).color), 'rgb(255, 107, 107)');
 h.contexto.PropertiesService = sinClave;
 // Un evento del día con ubicación: tocarlo busca DJ para él y el botón lo abre para editar
 await page.fill('#mFecha', iso(4));
@@ -715,7 +720,7 @@ await movil.fill('#mInicio', '20:00');
 await movil.fill('#mHoras', '4');
 await movil.click('#mBuscar');
 await movil.waitForSelector('#mCercano .cercano-dj');
-await movil.waitForFunction(() => [...document.querySelectorAll('#mapa .leaflet-overlay-pane path')].some((p) => p.getAttribute('stroke') === '#2563eb' && !p.getAttribute('stroke-dasharray')));
+await movil.waitForFunction(() => [...document.querySelectorAll('#mapa .leaflet-overlay-pane path')].some((p) => p.getAttribute('stroke') === '#3b82f6' && !p.getAttribute('stroke-dasharray')));
 await movil.waitForTimeout(500); // que termine de acercarse
 assert.ok(await movil.evaluate(() => document.documentElement.scrollWidth) <= 390, 'el MAPA cabe en celular');
 const orden = await movil.evaluate(() => ['.mapa-control', '.mapa-caja', '.mapa-info'].map((s) => document.querySelector(s).getBoundingClientRect().top));

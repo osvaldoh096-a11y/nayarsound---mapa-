@@ -13,17 +13,21 @@ Es una página sencilla para agendar y editar eventos sin abrir la hoja completa
 Junto al DJ del formulario está **📍 CERCANO**. Con la fecha, el inicio, las horas y la ubicación del evento (Coordenadas, o un link de Google Maps en Domicilio, también corto), muestra los DJs de esa ciudad ordenados por **tiempo de manejo real** y si están **DISPONIBLE**, **OCUPADO** (choca de horario, con 60 min de traslado) o en su **2º EVENTO** del día (con el tiempo que le queda). Tocar uno lo pone como DJ del evento; ↗ abre la ruta en Google Maps.
 
 - Los DJs y sus ubicaciones salen de la pestaña **DATA**, columnas P:R (CIUDAD, NOMBRE, COORDENADAS), desde la fila 3. Si una ciudad no tiene DJs ahí, se muestran todos y se avisa.
-- La ruta real se calcula con OpenRouteService. Su clave **no va en el código**: en Apps Script, **Configuración del proyecto (⚙️) > Propiedades de la secuencia de comandos > Agregar propiedad**, nombre `ORS_KEY` y de valor la clave. Sin clave (o si falla) usa la distancia en línea recta y lo dice.
+- La ruta real se calcula con OpenRouteService. Su clave **no va en el código**: en Apps Script, **Configuración del proyecto (⚙️) > Propiedades de la secuencia de comandos > Agregar propiedad**, nombre `ORS_KEY` y de valor la clave. Sin clave (o si falla) se usan OSRM y Google; solo si nada responde, la línea recta, y lo dice.
 
 ## MAPA (para planear antes de agendar)
 
-Pestaña **Mapa**, junto a Eventos y Finalizados. Se elige un día y salen en el mapa los **eventos de ese día** (con el color y la hora de su DJ; los que no tienen ubicación se avisan en la lista) y los **DJs de DATA** (puntos rojos).
+Pestaña **Mapa**, junto a Eventos y Finalizados, con la misma estética del MAPA (oscuro, panel «Asignación de DJ» a la derecha). Se elige un día y salen en el mapa los **eventos de ese día** (con el color y la hora de su DJ; los que no tienen ubicación se avisan en la lista) y los **DJs de DATA** (puntos rojos).
 
-- **Tocar el mapa** pone ahí el evento que se planea (punto amarillo, se puede arrastrar). También se puede pegar coordenadas o un link de Maps.
+- **Tocar el mapa** pone ahí el evento que se planea (punto amarillo, se puede arrastrar) y dice la **ciudad detectada**. También se puede pegar coordenadas o un link de Maps.
 - **📍 DJ CERCANO** ordena a los DJs por tiempo de manejo y dice si están libres, ocupados o en su 2º evento; dibuja la ruta del #1. Tocar otro DJ de la lista dibuja la suya.
 - **Tocar un evento del día** busca DJ para ese evento (sin contarlo como ocupado); ✎ lo abre para editar.
 - **AGENDAR AQUÍ** pasa fecha, horario, ubicación, ciudad y el DJ elegido al formulario (falta guardar). Con un evento elegido, el botón dice **ABRIR EVENTO** y lo abre con ese DJ.
-- El mapa es de OpenStreetMap (Leaflet); la ruta por calle usa la misma clave `ORS_KEY`.
+- El mapa es de OpenStreetMap (Leaflet).
+
+**Ruta por calle:** primero OpenRouteService (con la clave `ORS_KEY`); si falla o no hay clave, OSRM (calles de OpenStreetMap, sin clave) y luego Google (el servicio Maps de Apps Script). Solo si los tres fallan se usa la línea recta, con aviso en rojo.
+
+**Ciudad:** la zona donde cae la ubicación (Tepic, Guadalajara, León, Querétaro, Monterrey) o, si está afuera, la ciudad más cercana hasta 80 km. En el formulario, si aún no hay ciudad, DJ CERCANO la pone sola.
 
 ## Qué hace con la hoja
 
@@ -65,7 +69,7 @@ Se actualiza solo: no hay que pegar nada ni publicar otra versión.
 - **La página (`Index.html`)** se descarga de este repositorio cada vez que se abre (`URL_PAGINA`).
 - **El servidor (`Codigo.gs`)** también (`URL_SERVIDOR`). La copia instalada en Apps Script usa la de GitHub solo si su `VERSION_SERVIDOR` es más nueva; si GitHub no responde o el código trae errores, sigue con la suya.
 - Lo descargado se guarda 1 minuto (`MINUTOS_CACHE`), así que un cambio tarda uno o dos minutos en llegar.
-- Arriba, junto a la hora en que se leyó la hoja, se ve la versión del servidor que está corriendo (por ejemplo `12:00 · V7`).
+- Arriba, junto a la hora en que se leyó la hoja, se ve la versión del servidor que está corriendo (por ejemplo `12:00 · V8`).
 - El código descargado corre con los mismos permisos que la copia instalada; no puede pedir otros. Si un cambio necesitara un permiso nuevo, habría que pegar `Codigo.gs` otra vez y publicar una versión nueva.
 - Quien pueda modificar este repositorio puede cambiar lo que corre en la agenda.
 

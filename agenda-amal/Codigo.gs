@@ -12,7 +12,7 @@
 
 // Versión de este archivo. SÚBELA EN CADA CAMBIO: la copia instalada en Apps Script
 // descarga este archivo de GitHub y lo usa solo si su versión es más nueva que la suya.
-const VERSION_SERVIDOR = 7;
+const VERSION_SERVIDOR = 8;
 
 const CONFIG = {
   TABLA: 'TABLA AGENDA', // nombre de la tabla de eventos
@@ -33,8 +33,8 @@ const CONFIG = {
 // y si está libre a esa hora. Los DJs y sus ubicaciones salen de la pestaña DATA (P = CIUDAD,
 // Q = NOMBRE, R = COORDENADAS, desde la fila 3). La ruta se calcula con OpenRouteService; su
 // clave NO va en este archivo: se guarda en Apps Script > Configuración del proyecto >
-// Propiedades de la secuencia de comandos, con el nombre ORS_KEY. Sin clave (o si falla) se usa
-// la distancia en línea recta y se avisa.
+// Propiedades de la secuencia de comandos, con el nombre ORS_KEY. Sin clave (o si falla) se usan
+// OSRM y Google; solo si todos fallan se usa la distancia en línea recta y se avisa.
 const DJ_CERCANO = {
   HOJA: 'DATA',
   FILA: 3, COL_CIUDAD: 16, COL_NOMBRE: 17, COL_COORD: 18, ULTIMA_FILA: 500,
@@ -43,15 +43,21 @@ const DJ_CERCANO = {
   PROPIEDAD_CLAVE: 'ORS_KEY',
   URL_MATRIZ: 'https://api.openrouteservice.org/v2/matrix/driving-car',
   URL_RUTA: 'https://api.openrouteservice.org/v2/directions/driving-car',
+  // Si OpenRouteService falla (o no hay clave): OSRM (calles de OpenStreetMap, sin clave) y luego
+  // Google (el servicio Maps de Apps Script, uno por DJ). Solo si todos fallan se usa la línea recta.
+  URL_OSRM: 'https://router.project-osrm.org',
+  MAX_GOOGLE: 8,          // DJs que se calculan con Google (los más cercanos en línea recta)
+  RADIO_CIUDAD_KM: 80,    // fuera de la zona de una ciudad, se toma la más cercana hasta esta distancia
   MAX_LINKS: 15,          // links cortos que se resuelven por día en el MAPA (lo resuelto se guarda 6 h)
 };
-// Zonas de cada ciudad (las mismas del MAPA): centro y medio ancho en km. Solo se usan si el
-// formulario aún no tiene ciudad.
+// Zonas de cada ciudad (las mismas del MAPA): centro y medio ancho en km. Con ellas se detecta la
+// ciudad de una ubicación cuando el formulario aún no la tiene.
 const ZONAS_CIUDAD = {
   TEPIC: { lat: 21.5041, lng: -104.8946, km: 8 },
   GUADALAJARA: { lat: 20.6597, lng: -103.3496, km: 20 },
   LEON: { lat: 21.1250, lng: -101.6860, km: 15 },
   QUERETARO: { lat: 20.5888, lng: -100.3899, km: 15 },
+  MONTERREY: { lat: 25.6866, lng: -100.3161, km: 20 },
 };
 // Cuando este código corre descargado de GitHub, la copia instalada le pasa el ID de la hoja.
 if (typeof AJUSTES_INSTALADOS !== 'undefined' && AJUSTES_INSTALADOS) CONFIG.ID_HOJA = AJUSTES_INSTALADOS.ID_HOJA;
@@ -419,6 +425,7 @@ function djCercano_(dato) {
   const todos = djsConUbicacion_(t);
   if (!todos.length) throw new Error('No hay DJs con ubicación en la pestaña DATA (columnas P:R).');
 
+  const detectada = !normal_(dato.ciudad);
   const ciudad = normal_(dato.ciudad) || ciudadDePunto_(punto);
   let pool = ciudad ? todos.filter(function (d) { return normal_(d.ciudad) === ciudad; }) : todos.slice();
   const ampliado = !pool.length;
@@ -428,23 +435,13 @@ function djCercano_(dato) {
   pool.sort(function (a, b) { return a.km - b.km; });
   pool = pool.slice(0, DJ_CERCANO.MAX_DESTINOS);
 
-  let ruta = 'real';
-  let aviso = '';
-  const clave = claveOrs_();
-  if (!clave) {
-    ruta = 'recta';
-    aviso = 'Sin clave de OpenRouteService: distancia en línea recta.';
-  } else {
-    try {
-      matrizOrs_(clave, punto, pool);
-      pool.sort(function (a, b) {
-        return (a.min === null ? Infinity : a.min) - (b.min === null ? Infinity : b.min) || a.km - b.km;
-      });
-    } catch (e) {
-      ruta = 'recta';
-      aviso = 'No se pudo calcular la ruta real: distancia en línea recta.';
-      pool.forEach(function (d) { d.min = null; });
-    }
+  const fuente = tiemposPorCalle_(punto, pool);
+  const ruta = fuente ? 'real' : 'recta';
+  const aviso = fuente ? '' : 'No se pudo calcular la ruta por calle: distancia en línea recta.';
+  if (fuente) {
+    pool.sort(function (a, b) {
+      return (a.min === null ? Infinity : a.min) - (b.min === null ? Infinity : b.min) || a.km - b.km;
+    });
   }
 
   const delDia = t.eventos.filter(function (e) {
@@ -487,7 +484,110 @@ function djCercano_(dato) {
     return r;
   });
 
-  return { punto: punto, ciudad: ciudad, ampliado: ampliado, ruta: ruta, aviso: aviso, djs: djs };
+  return {
+    punto: punto, ciudad: ciudad, detectada: detectada && !!ciudad, ampliado: ampliado,
+    ruta: ruta, fuente: fuente, aviso: aviso, djs: djs,
+  };
+}
+
+/**
+ * Tiempo y km de manejo del evento a cada DJ (llena d.min y d.km). Prueba OpenRouteService (si hay
+ * clave), luego OSRM y luego Google. Devuelve cuál sirvió ('ors', 'osrm', 'google') o '' si ninguno.
+ */
+function tiemposPorCalle_(punto, djs) {
+  if (!djs.length) return '';
+  const clave = claveOrs_();
+  const intentos = [];
+  if (clave) intentos.push(['ors', function () { matrizOrs_(clave, punto, djs); }]);
+  intentos.push(['osrm', function () { matrizOsrm_(punto, djs); }]);
+  intentos.push(['google', function () { matrizGoogle_(punto, djs); }]);
+  const km = djs.map(function (d) { return d.km; });
+  for (let i = 0; i < intentos.length; i++) {
+    try {
+      intentos[i][1]();
+      return intentos[i][0];
+    } catch (e) {
+      djs.forEach(function (d, j) { d.min = null; d.km = km[j]; });
+    }
+  }
+  return '';
+}
+
+/** OSRM (servidor público de project-osrm.org): una sola llamada para todos los DJs. */
+function matrizOsrm_(punto, djs) {
+  const coords = [punto].concat(djs).map(function (p) { return Number(p.lng) + ',' + Number(p.lat); }).join(';');
+  const r = UrlFetchApp.fetch(DJ_CERCANO.URL_OSRM + '/table/v1/driving/' + coords + '?sources=0&annotations=duration,distance',
+    { muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('OSRM respondió ' + r.getResponseCode());
+  const d = JSON.parse(r.getContentText());
+  const dur = d.code === 'Ok' && d.durations && d.durations[0];
+  if (!dur) throw new Error('OSRM sin tiempos');
+  const dist = d.distances && d.distances[0];
+  let alguno = false;
+  djs.forEach(function (dj, i) {
+    const s = dur[i + 1];
+    dj.min = s === null || s === undefined ? null : s / 60;
+    if (dj.min !== null) alguno = true;
+    if (dist && dist[i + 1] !== null && dist[i + 1] !== undefined) dj.km = dist[i + 1] / 1000;
+  });
+  if (!alguno) throw new Error('OSRM sin rutas');
+}
+
+/** Google (servicio Maps de Apps Script): una ruta por DJ, solo los más cercanos en línea recta. */
+function matrizGoogle_(punto, djs) {
+  let alguno = false;
+  djs.slice(0, DJ_CERCANO.MAX_GOOGLE).forEach(function (dj) {
+    try {
+      const r = rutaGoogle_(punto, dj);
+      dj.min = r.min;
+      dj.km = r.km;
+      alguno = true;
+    } catch (e) { /* ese DJ queda sin tiempo */ }
+  });
+  if (!alguno) throw new Error('Google sin rutas');
+}
+
+function rutaGoogle_(a, b) {
+  const d = Maps.newDirectionFinder()
+    .setOrigin(Number(a.lat), Number(a.lng))
+    .setDestination(Number(b.lat), Number(b.lng))
+    .setMode(Maps.DirectionFinder.Mode.DRIVING)
+    .getDirections();
+  const ruta = d && d.routes && d.routes[0];
+  const tramo = ruta && ruta.legs && ruta.legs[0];
+  if (!tramo || !tramo.duration || !tramo.distance) throw new Error('Google sin ruta');
+  const plano = ruta.overview_polyline ? Maps.decodePolyline(ruta.overview_polyline.points) : [];
+  const puntos = [];
+  for (let i = 0; i + 1 < plano.length; i += 2) puntos.push([plano[i], plano[i + 1]]);
+  return { km: tramo.distance.value / 1000, min: tramo.duration.value / 60, puntos: puntos };
+}
+
+function rutaOrs_(clave, a, b) {
+  const url = DJ_CERCANO.URL_RUTA + '?api_key=' + encodeURIComponent(clave) +
+    '&start=' + Number(a.lng) + ',' + Number(a.lat) + '&end=' + Number(b.lng) + ',' + Number(b.lat);
+  const r = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('OpenRouteService respondió ' + r.getResponseCode());
+  const f = (JSON.parse(r.getContentText()).features || [])[0];
+  const coords = f && f.geometry && f.geometry.coordinates;
+  if (!coords || !coords.length) throw new Error('OpenRouteService sin ruta');
+  const sum = (f.properties && f.properties.summary) || {};
+  return {
+    puntos: coords.map(function (c) { return [c[1], c[0]]; }),
+    km: sum.distance === undefined ? null : sum.distance / 1000,
+    min: sum.duration === undefined ? null : sum.duration / 60,
+  };
+}
+
+function rutaOsrm_(a, b) {
+  const url = DJ_CERCANO.URL_OSRM + '/route/v1/driving/' + Number(a.lng) + ',' + Number(a.lat) + ';' +
+    Number(b.lng) + ',' + Number(b.lat) + '?overview=full&geometries=geojson';
+  const r = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('OSRM respondió ' + r.getResponseCode());
+  const d = JSON.parse(r.getContentText());
+  const ruta = d.code === 'Ok' && d.routes && d.routes[0];
+  const coords = ruta && ruta.geometry && ruta.geometry.coordinates;
+  if (!coords || !coords.length) throw new Error('OSRM sin ruta');
+  return { puntos: coords.map(function (c) { return [c[1], c[0]]; }), km: ruta.distance / 1000, min: ruta.duration / 60 };
 }
 
 /**
@@ -513,7 +613,7 @@ function mapa_(dato) {
       };
     })
     .sort(function (a, b) { return (minutosDe_(a.inicio) || 0) - (minutosDe_(b.inicio) || 0) || a.fila - b.fila; });
-  return { dia: dia, djs: djsConUbicacion_(t), eventos: eventos };
+  return { dia: dia, djs: djsConUbicacion_(t), eventos: eventos, zonas: ZONAS_CIUDAD, radioCiudadKm: DJ_CERCANO.RADIO_CIUDAD_KM };
 }
 
 /** Ruta por calle entre dos puntos para dibujarla: { puntos: [[lat, lng]…], km, min }. */
@@ -522,20 +622,22 @@ function rutaDj_(dato) {
   const ok = function (p) { return p && isFinite(Number(p.lat)) && isFinite(Number(p.lng)); };
   if (!ok(a) || !ok(b)) throw new Error('Faltan los puntos de la ruta.');
   const clave = claveOrs_();
-  if (!clave) throw new Error('Sin clave de OpenRouteService.');
-  const url = DJ_CERCANO.URL_RUTA + '?api_key=' + encodeURIComponent(clave) +
-    '&start=' + Number(a.lng) + ',' + Number(a.lat) + '&end=' + Number(b.lng) + ',' + Number(b.lat);
-  const r = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
-  if (r.getResponseCode() !== 200) throw new Error('No se pudo calcular la ruta.');
-  const f = (JSON.parse(r.getContentText()).features || [])[0];
-  const coords = f && f.geometry && f.geometry.coordinates;
-  if (!coords || !coords.length) throw new Error('No se pudo calcular la ruta.');
-  const sum = (f.properties && f.properties.summary) || {};
-  return {
-    puntos: coords.map(function (c) { return [c[1], c[0]]; }),
-    km: sum.distance === undefined ? null : Math.round(sum.distance / 100) / 10,
-    min: sum.duration === undefined ? null : Math.round(sum.duration / 60),
-  };
+  const intentos = [];
+  if (clave) intentos.push(['ors', function () { return rutaOrs_(clave, a, b); }]);
+  intentos.push(['osrm', function () { return rutaOsrm_(a, b); }]);
+  intentos.push(['google', function () { return rutaGoogle_(a, b); }]);
+  for (let i = 0; i < intentos.length; i++) {
+    try {
+      const r = intentos[i][1]();
+      if (!r.puntos || r.puntos.length < 2) continue;
+      return {
+        puntos: r.puntos, fuente: intentos[i][0],
+        km: r.km === null || r.km === undefined ? null : Math.round(r.km * 10) / 10,
+        min: r.min === null || r.min === undefined ? null : Math.round(r.min),
+      };
+    } catch (e) { /* se prueba el siguiente */ }
+  }
+  throw new Error('No se pudo calcular la ruta por calle.');
 }
 
 /** Como ubicacion_, pero recuerda 6 horas lo que ya resolvió (los links cortos tardan). */
@@ -613,15 +715,19 @@ function ubicacion_(texto) {
   return p;
 }
 
+/** Ciudad de un punto: la zona donde cae o, si no, la ciudad más cercana (hasta RADIO_CIUDAD_KM). */
 function ciudadDePunto_(p) {
   const claves = Object.keys(ZONAS_CIUDAD);
+  let cerca = '', menor = Infinity;
   for (let i = 0; i < claves.length; i++) {
     const z = ZONAS_CIUDAD[claves[i]];
     const dLat = z.km / 111.32;
     const dLng = z.km / (111.32 * Math.cos(z.lat * Math.PI / 180));
     if (Math.abs(p.lat - z.lat) <= dLat && Math.abs(p.lng - z.lng) <= dLng) return claves[i];
+    const km = kmEntre_(p, z);
+    if (km < menor) { menor = km; cerca = claves[i]; }
   }
-  return '';
+  return menor <= DJ_CERCANO.RADIO_CIUDAD_KM ? cerca : '';
 }
 
 function kmEntre_(a, b) {

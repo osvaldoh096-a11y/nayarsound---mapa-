@@ -283,14 +283,45 @@ const DJS_DATA = [
 const EVENTO_LEON = { lat: 21.125, lng: -101.686 };
 // Minutos de manejo inventados: DJ TRES está más lejos en línea recta pero llega antes.
 const MINUTOS_RUTA = { 'DJ UNO': 14, 'DJ DOS': 9, 'DJ TRES': 6, 'DJ GDL': 240 };
-function conRutas(h, { clave = 'CLAVE_PRUEBA', falla = false, redirecciones = {} } = {}) {
-  const r = { peticiones: [] };
+function conRutas(h, { clave = 'CLAVE_PRUEBA', falla = false, redirecciones = {}, osrm = false, google = false } = {}) {
+  const r = { peticiones: [], osrm: [], google: [] };
+  // Google (servicio Maps de Apps Script): con google=true responde con minutos inventados
+  h.contexto.Maps = google ? {
+    DirectionFinder: { Mode: { DRIVING: 'driving' } },
+    decodePolyline: () => [21.2, -101.6, 21.125, -101.686],
+    newDirectionFinder() {
+      const q = {};
+      const f = {
+        setOrigin: (la, ln) => { q.o = [la, ln]; return f; },
+        setDestination: (la, ln) => { q.d = [la, ln]; return f; },
+        setMode: () => f,
+        getDirections: () => {
+          r.google.push(q);
+          const n = DJS_DATA.find((d) => [q.o.join(), q.d.join()].includes(d[2].split(',').map(Number).join()));
+          return { routes: [{ overview_polyline: { points: 'x' }, legs: [{ duration: { value: MINUTOS_RUTA[n[1]] * 60 + 30 }, distance: { value: MINUTOS_RUTA[n[1]] * 800 } }] }] };
+        },
+      };
+      return f;
+    },
+  } : undefined;
   h.contexto.PropertiesService = { getScriptProperties: () => ({ getProperty: (k) => (k === 'ORS_KEY' ? clave : null) }) };
   h.contexto.UrlFetchApp = {
     fetch(url, opts = {}) {
       if (url.includes('raw.githubusercontent')) return { getResponseCode: () => 404, getContentText: () => '' };
       if (redirecciones[url]) {
         return { getResponseCode: () => 302, getHeaders: () => ({ Location: redirecciones[url] }), getContentText: () => '' };
+      }
+      if (url.startsWith('https://router.project-osrm.org/')) {
+        r.osrm.push(url);
+        if (!osrm) return { getResponseCode: () => 503, getContentText: () => 'no' };
+        if (url.includes('/route/v1/')) {
+          return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ code: 'Ok', routes: [{
+            geometry: { coordinates: [[-101.6, 21.2], [-101.6, 21.125], [-101.686, 21.125]] }, distance: 5150, duration: 455 }] }) };
+        }
+        const pares = url.split('/table/v1/driving/')[1].split('?')[0].split(';').slice(1);
+        const nombres = pares.map((c) => DJS_DATA.find((d) => d[2].split(',').map(Number).reverse().join() === c.split(',').map(Number).join())[1]);
+        return { getResponseCode: () => 200, getContentText: () => JSON.stringify({
+          code: 'Ok', durations: [[0, ...nombres.map((n) => MINUTOS_RUTA[n] * 60 + 60)]], distances: [[0, ...nombres.map((n) => MINUTOS_RUTA[n] * 750)]] }) };
       }
       if (!url.includes('openrouteservice')) throw new Error('URL inesperada ' + url);
       if (url.includes('/directions/')) {
@@ -374,19 +405,41 @@ test('DJ CERCANO: al editar, el evento no choca consigo mismo; sin horario = ocu
   assert.equal(tres.detalle, 'Evento sin horario ese día');
 });
 
-test('DJ CERCANO: sin clave o si falla la ruta, usa línea recta y avisa', () => {
+test('DJ CERCANO: si OpenRouteService falla o no hay clave, usa OSRM y luego Google (por calle)', () => {
   const h = crearHoja({ eventos: BASE_CERCANO(), djs: DJS_DATA });
-  const sinClave = conRutas(h, { clave: null });
+  // ORS falla → OSRM
+  let rutas = conRutas(h, { falla: true, osrm: true });
+  let r = h.llamar('servidor', 'djCercano', pedidoCercano());
+  assert.equal(r.ruta, 'real');
+  assert.equal(r.fuente, 'osrm');
+  assert.equal(r.aviso, '');
+  assert.deepEqual(r.djs.map((d) => [d.nombre, d.min, d.km]), [['DJ TRES', 7, 4.5], ['DJ DOS', 10, 6.8], ['DJ UNO', 15, 10.5]]);
+  assert.match(rutas.osrm[0], /^https:\/\/router\.project-osrm\.org\/table\/v1\/driving\/-101\.686,21\.125;.*\?sources=0&annotations=duration,distance$/);
+  // Sin clave: ni se intenta ORS
+  rutas = conRutas(h, { clave: null, osrm: true });
+  r = h.llamar('servidor', 'djCercano', pedidoCercano());
+  assert.equal(r.fuente, 'osrm');
+  assert.equal(rutas.peticiones.length, 0);
+  // ORS y OSRM fallan → Google, uno por DJ
+  rutas = conRutas(h, { falla: true, google: true });
+  r = h.llamar('servidor', 'djCercano', pedidoCercano());
+  assert.equal(r.ruta, 'real');
+  assert.equal(r.fuente, 'google');
+  assert.deepEqual(r.djs.map((d) => [d.nombre, d.min]), [['DJ TRES', 7], ['DJ DOS', 10], ['DJ UNO', 15]]);
+  assert.equal(rutas.google.length, 3);
+  assert.deepEqual(rutas.google[0].o, [21.125, -101.686]);
+});
+
+test('DJ CERCANO: si ningún servicio de rutas responde, línea recta y aviso', () => {
+  const h = crearHoja({ eventos: BASE_CERCANO(), djs: DJS_DATA });
+  conRutas(h, { falla: true });
   const r = h.llamar('servidor', 'djCercano', pedidoCercano());
   assert.equal(r.ruta, 'recta');
-  assert.match(r.aviso, /Sin clave/);
-  assert.equal(sinClave.peticiones.length, 0);
+  assert.equal(r.fuente, '');
+  assert.equal(r.aviso, 'No se pudo calcular la ruta por calle: distancia en línea recta.');
   assert.deepEqual(r.djs.map((d) => d.nombre), ['DJ UNO', 'DJ DOS', 'DJ TRES']); // por km
   assert.ok(r.djs.every((d) => d.min === null));
-  conRutas(h, { falla: true });
-  const f = h.llamar('servidor', 'djCercano', pedidoCercano());
-  assert.equal(f.ruta, 'recta');
-  assert.match(f.aviso, /No se pudo calcular la ruta real/);
+  assert.deepEqual(r.djs.map((d) => d.km), [0.8, 3.1, 12.2], 'en línea recta: los km de un servicio que falló no se quedan');
 });
 
 test('DJ CERCANO: ciudad sin DJs amplía a todos; sin ciudad la detecta por la ubicación', () => {
@@ -395,9 +448,22 @@ test('DJ CERCANO: ciudad sin DJs amplía a todos; sin ciudad la detecta por la u
   const r = h.llamar('servidor', 'djCercano', pedidoCercano({ ciudad: 'TEPIC' }));
   assert.equal(r.ampliado, true);
   assert.equal(r.djs.length, 4);
+  assert.equal(r.detectada, false);
   const s = h.llamar('servidor', 'djCercano', pedidoCercano({ ciudad: '' }));
   assert.equal(s.ciudad, 'LEON');
+  assert.equal(s.detectada, true);
   assert.equal(s.djs.length, 3);
+  // Fuera de la zona (Silao, a ~30 km del centro de León): la ciudad más cercana
+  const silao = h.llamar('servidor', 'djCercano', pedidoCercano({ ciudad: '', ubicacion: '20.9437, -101.4270' }));
+  assert.equal(silao.ciudad, 'LEON');
+  // Tlajomulco (afuera de la zona de Guadalajara): GUADALAJARA
+  assert.equal(h.contexto.ciudadDePunto_({ lat: 20.4736, lng: -103.4430 }), 'GUADALAJARA');
+  assert.equal(h.contexto.ciudadDePunto_({ lat: 21.5041, lng: -104.8946 }), 'TEPIC');
+  // Muy lejos de todas (Puerto Vallarta): sin ciudad, se muestran todos
+  const lejos = h.llamar('servidor', 'djCercano', pedidoCercano({ ciudad: '', ubicacion: '20.6534, -105.2253' }));
+  assert.equal(lejos.ciudad, '');
+  assert.equal(lejos.detectada, false);
+  assert.equal(lejos.djs.length, 4);
 });
 
 test('DJ CERCANO: acepta links de Google Maps, también cortos', () => {
@@ -439,6 +505,8 @@ test('MAPA: eventos del día con su ubicación (coordenadas o link de Maps) y lo
   const r = h.llamar('servidor', 'mapa', { fecha: HOY + 2 });
   assert.equal(r.dia, HOY + 2);
   assert.deepEqual(r.djs.map((d) => d.nombre), ['DJ UNO', 'DJ DOS', 'DJ TRES', 'DJ GDL']);
+  assert.deepEqual(r.zonas.LEON, { lat: 21.125, lng: -101.686, km: 15 });
+  assert.equal(r.radioCiudadKm, 80);
   // Ordenados por hora; el link del domicilio (https://maps.example/x) no trae coordenadas
   assert.deepEqual(r.eventos.map((e) => [e.dj, e.punto]), [
     ['DJ DOS', null],
@@ -466,10 +534,19 @@ test('MAPA: ruta por calle entre un DJ y el evento, para dibujarla', () => {
   assert.equal(r.km, 4.2);
   assert.equal(r.min, 6);
   assert.match(rutas.peticiones[0].url, /directions\/driving-car\?api_key=CLAVE_PRUEBA&start=-101\.6,21\.2&end=-101\.686,21\.125$/);
-  conRutas(h, { clave: null });
-  assert.throws(() => h.llamar('servidor', 'rutaDj', { desde: { lat: 21.2, lng: -101.6 }, hasta: EVENTO_LEON }), /Sin clave/);
+  assert.equal(r.fuente, 'ors');
+  const ruta = () => h.llamar('servidor', 'rutaDj', { desde: { lat: 21.2, lng: -101.6 }, hasta: EVENTO_LEON });
+  conRutas(h, { clave: null, osrm: true });
+  const o = ruta();
+  assert.equal(o.fuente, 'osrm');
+  assert.deepEqual(o.puntos, [[21.2, -101.6], [21.125, -101.6], [21.125, -101.686]]);
+  assert.deepEqual([o.km, o.min], [5.2, 8]);
+  conRutas(h, { falla: true, google: true });
+  const g = ruta();
+  assert.equal(g.fuente, 'google');
+  assert.deepEqual(g.puntos, [[21.2, -101.6], [21.125, -101.686]]);
   conRutas(h, { falla: true });
-  assert.throws(() => h.llamar('servidor', 'rutaDj', { desde: { lat: 21.2, lng: -101.6 }, hasta: EVENTO_LEON }), /No se pudo calcular la ruta/);
+  assert.throws(ruta, /No se pudo calcular la ruta por calle/);
   assert.throws(() => h.llamar('servidor', 'rutaDj', { desde: {}, hasta: EVENTO_LEON }), /Faltan los puntos/);
 });
 
