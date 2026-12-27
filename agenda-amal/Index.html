@@ -193,22 +193,6 @@
   .mapa-panel .cercano-ruta { background: none; border-color: var(--m-line); color: var(--m-azul); }
   .mapa-panel .cercano-ruta:hover { background: rgba(59,130,246,.08); }
   .mapa-panel .gris { color: var(--m-gris); font-size: 11px; }
-  /* Eventos del día */
-  .mapa-dia { border-top: 1px solid var(--m-line); padding-top: 10px; }
-  .mapa-dia-cab { display: flex; gap: 8px; align-items: baseline; }
-  .mapa-dia-cab b { font: 700 12px var(--titulo); letter-spacing: .05em; color: var(--m-azul); }
-  .mapa-dia-cab span { font-size: 10.5px; color: var(--m-gris); }
-  .mapa-eventos { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-  .mapa-ev { display: flex; gap: 4px; }
-  .mapa-ev-ver { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; appearance: none; background: none; border: 1px solid var(--m-line); border-radius: 5px; padding: 7px 9px; cursor: pointer; text-align: left; font: 11px var(--mono); color: var(--m-texto); }
-  .mapa-ev-ver:hover { background: rgba(59,130,246,.08); }
-  .mapa-ev.activo .mapa-ev-ver { border-color: var(--m-azul); background: rgba(59,130,246,.12); box-shadow: 0 0 12px rgba(59,130,246,.15); }
-  .mapa-ev-ver .pill { font-size: 10px; }
-  .mapa-ev-hora { font-size: 11px; font-weight: 700; }
-  .mapa-ev-txt { flex-basis: 100%; font-size: 10.5px; color: var(--m-gris); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mapa-ev-sin { font-size: 9.5px; color: #ffb020; font-weight: 700; letter-spacing: .03em; }
-  .mapa-ev-editar { display: flex; align-items: center; padding: 0 10px; border: 1px solid var(--m-line); border-radius: 5px; background: none; color: var(--m-azul); cursor: pointer; font-size: 13px; }
-  .mapa-ev-editar:hover { background: rgba(59,130,246,.08); }
   /* Marcadores (los mismos del MAPA) */
   .mk-dj { display: block; width: 18px; height: 18px; border-radius: 50%; box-sizing: border-box; background: radial-gradient(circle at 35% 30%, #ff8a8a, #ff3b3b 55%, #b30000 100%); border: 2.5px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.6), 0 0 0 2px rgba(255,59,59,.35); cursor: pointer; }
   .mk-dj-top { width: 26px; height: 26px; border-width: 3px; background: radial-gradient(circle at 35% 30%, #ff8a8a, #ff3b3b 55%, #8f0000 100%); box-shadow: 0 2px 6px rgba(0,0,0,.7), 0 0 0 3px rgba(255,59,59,.5); }
@@ -229,7 +213,8 @@
     .mapa-panel { display: contents; }
     .mapa-control { grid-area: control; padding: 14px; background: var(--m-panel); }
     .mapa-caja { grid-area: mapa; }
-    .mapa-info { grid-area: info; padding: 0 14px 14px; background: var(--m-panel); }
+    .mapa-info { grid-area: info; padding: 0 14px; background: var(--m-panel); }
+    .mapa-info .cercano:not([hidden]) { margin-bottom: 14px; }
     .mapa { height: 58vh; min-height: 320px; }
     .mapa-msg { max-width: calc(100% - 24px); }
   }
@@ -507,10 +492,6 @@
         </div>
         <div class="mapa-info">
           <div id="mCercano" class="cercano" hidden></div>
-          <div class="mapa-dia">
-            <div class="mapa-dia-cab"><b>EVENTOS DEL DÍA</b><span id="mDiaTxt"></span></div>
-            <div id="mEventos" class="mapa-eventos"></div>
-          </div>
         </div>
       </aside>
     </div>
@@ -1253,6 +1234,13 @@
   var M = { mapa: null, djs: null, eventos: null, ruta: null, pin: null, rutas: {}, pedidoRuta: 0 };
   S.mapa = { dia: null, datos: null, punto: null, fila: null, cercano: null, elegido: 0, pedido: 0, pedidoDia: 0 };
   var COLOR_RUTA = '#3b82f6';
+  // Leaflet ignora otro movimiento mientras termina un acercamiento animado: se espera a que acabe
+  // (si no, al cambiar de día justo después de buscar, el mapa se quedaba donde estaba).
+  function moverMapa(mover) {
+    if (!M.mapa) return;
+    if (M.mapa._animatingZoom) { M.mapa.once('zoomend', function () { moverMapa(mover); }); return; }
+    mover(M.mapa);
+  }
   function icono(clase, tam) { return L.divIcon({ className: '', html: '<span class="' + clase + '"></span>', iconSize: [tam, tam], iconAnchor: [tam / 2, tam / 2] }); }
   // Al encuadrar, que nada quede debajo del panel (en computadora está encima del mapa, a la derecha).
   function margenMapa(extra) {
@@ -1327,6 +1315,7 @@
       if (!M.mapa) {
         crearMapa();
         pintarMarcadores(true);
+        if (S.mapa.datos) S.mapa.encuadrar = false;
         ponerPin(S.mapa.punto);
         dibujarRuta(false);
       }
@@ -1352,12 +1341,12 @@
     var mio = ++S.mapa.pedidoDia;
     var nuevo = dia !== S.mapa.dia;
     if (nuevo) {
+      S.mapa.encuadrar = true; // aunque esta lectura se reemplace por otra, el día nuevo se encuadra
       S.mapa.dia = dia;
       S.mapa.datos = null;
       S.mapa.fila = null;
       limpiarCercanoMapa();
-      $('mDiaTxt').textContent = textoDiaCorto(dia);
-      $('mEventos').innerHTML = '<div class="gris">Cargando…</div>';
+      $('mDjsTxt').textContent = 'Cargando…';
     }
     llamar('servidor', ['mapa', { fecha: dia }], function (r) {
       if (mio !== S.mapa.pedidoDia) return;
@@ -1365,35 +1354,15 @@
       if (S.mapa.fila && !eventoMapa(S.mapa.fila)) S.mapa.fila = null;
       $('mDjsTxt').textContent = r.djs.length + ' DJs activos cargados.';
       pintarCiudadMapa();
-      pintarDiaMapa();
-      pintarMarcadores(nuevo);
+      marcarEventoMapa();
+      pintarMarcadores(S.mapa.encuadrar && !!M.mapa);
+      if (M.mapa) S.mapa.encuadrar = false;
     }, function (msg) {
       if (mio !== S.mapa.pedidoDia) return;
-      $('mEventos').innerHTML = '<div class="cercano-aviso">' + esc(msg) + '</div>';
+      avisoMapa(msg);
     });
-  }
-  function pintarDiaMapa() {
-    var r = S.mapa.datos;
-    if (!r) return;
-    $('mDiaTxt').textContent = r.eventos.length + ' · ' + textoDiaCorto(r.dia);
-    $('mEventos').innerHTML = r.eventos.map(function (e) {
-      var h = horario12(e.inicio, e.horas);
-      return '<div class="mapa-ev" data-fila="' + e.fila + '">' +
-        '<button type="button" class="mapa-ev-ver" data-ev="' + e.fila + '" title="Buscar DJ para este evento">' +
-          '<span class="mapa-ev-hora">' + esc(h ? h.join('') : 'sin hora') + '</span>' +
-          chipColor('dj', e.dj || 'BUSCAR') + chipColor('ciudad', e.ciudad, ciudadCorta(e.ciudad)) +
-          (e.punto ? '' : '<span class="mapa-ev-sin">SIN UBICACIÓN</span>') +
-          '<span class="mapa-ev-txt">' + esc([e.tipoEvento, e.nombre].filter(Boolean).join(' · ')) + '</span>' +
-        '</button>' +
-        (eventoDeFila(e.fila) ? '<button type="button" class="mapa-ev-editar" data-editar="' + e.fila + '" title="Abrir en Agendar" aria-label="Abrir en Agendar">✎</button>' : '') +
-      '</div>';
-    }).join('') || '<div class="gris">Sin eventos ese día.</div>';
-    marcarEventoMapa();
   }
   function marcarEventoMapa() {
-    Array.prototype.forEach.call($('mEventos').querySelectorAll('.mapa-ev'), function (x) {
-      x.classList.toggle('activo', Number(x.getAttribute('data-fila')) === S.mapa.fila);
-    });
     $('mAgendar').textContent = S.mapa.fila ? 'ABRIR EVENTO' : 'AGENDAR AQUÍ';
   }
 
@@ -1415,7 +1384,7 @@
       if (i !== undefined) m.on('click', function () { elegirDjMapa(i); });
       m.addTo(M.djs);
     });
-    // Eventos del día: con el color de su DJ y «hora · DJ». Tocar uno busca DJ para ese evento.
+    // Eventos del día: puntos azules con «hora · DJ». Tocar uno busca DJ para ese evento.
     var puntos = [];
     r.eventos.forEach(function (e) {
       if (!e.punto) return;
@@ -1428,7 +1397,7 @@
     });
     if (encuadrar) {
       if (!puntos.length) r.djs.forEach(function (d) { puntos.push([d.lat, d.lng]); });
-      if (puntos.length) M.mapa.fitBounds(puntos, Object.assign(margenMapa(40), { maxZoom: 13 }));
+      if (puntos.length) moverMapa(function (m) { m.fitBounds(puntos, Object.assign(margenMapa(40), { maxZoom: 13, animate: false })); });
     }
   }
   // El punto amarillo es el evento que se planea; se puede arrastrar.
@@ -1465,7 +1434,7 @@
     pintarCiudadMapa();
     marcarEventoMapa();
     if (e.punto) {
-      if (M.mapa) M.mapa.setView([e.punto.lat, e.punto.lng], Math.max(M.mapa.getZoom(), 12));
+      moverMapa(function (m) { m.setView([e.punto.lat, e.punto.lng], Math.max(m.getZoom(), 12)); });
       buscarMapa();
     } else {
       limpiarCercanoMapa();
@@ -1539,7 +1508,7 @@
     if (!c || c.error || !c.djs.length) return;
     var d = c.djs[S.mapa.elegido], p = c.punto;
     var recta = [[d.lat, d.lng], [p.lat, p.lng]];
-    if (encuadrar) M.mapa.fitBounds(recta, Object.assign(margenMapa(60), { maxZoom: 15 }));
+    if (encuadrar) moverMapa(function (m) { m.fitBounds(recta, Object.assign(margenMapa(60), { maxZoom: 15 })); });
     function enRecta(msg) {
       L.polyline(recta, { color: COLOR_RUTA, weight: 2, opacity: 0.8, dashArray: '6,6', interactive: false }).addTo(M.ruta);
       avisoMapa(msg);
@@ -2054,7 +2023,7 @@
   });
   $('mUbic').addEventListener('change', function () {
     var p = puntoDeTexto(this.value);
-    if (p) { ponerPunto(p, true); if (M.mapa) M.mapa.setView([p.lat, p.lng], Math.max(M.mapa.getZoom(), 12)); return; }
+    if (p) { ponerPunto(p, true); moverMapa(function (m) { m.setView([p.lat, p.lng], Math.max(m.getZoom(), 12)); }); return; }
     S.mapa.punto = null; // un link: se ubica al buscar
     ponerPin(null);
     pintarCiudadMapa();
@@ -2067,16 +2036,6 @@
     if (ev.target.closest('[data-cerrar]')) { limpiarCercanoMapa(); return; }
     var b = ev.target.closest('[data-ver]');
     if (b) elegirDjMapa(Number(b.getAttribute('data-ver')));
-  });
-  $('mEventos').addEventListener('click', function (ev) {
-    var ed = ev.target.closest('[data-editar]');
-    if (ed) {
-      var e = eventoDeFila(Number(ed.getAttribute('data-editar')));
-      if (e) { llenarForm(e); mostrarForm(true); $('panelForm').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-      return;
-    }
-    var b = ev.target.closest('[data-ev]');
-    if (b) planearEvento(Number(b.getAttribute('data-ev')));
   });
   $('btnMostrarForm').addEventListener('click', function () { limpiarForm(); mostrarForm(true); });
   $('btnActualizar').addEventListener('click', function () { cargar(false); });

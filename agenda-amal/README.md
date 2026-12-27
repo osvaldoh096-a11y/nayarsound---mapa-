@@ -17,11 +17,11 @@ Junto al DJ del formulario está **📍 CERCANO**. Con la fecha, el inicio, las 
 
 ## MAPA (para planear antes de agendar)
 
-Pestaña **Mapa**, junto a Eventos y Finalizados, con la misma estética del MAPA (oscuro, panel «Asignación de DJ» a la derecha). Se elige un día y salen en el mapa los **eventos de ese día** (con el color y la hora de su DJ; los que no tienen ubicación se avisan en la lista) y los **DJs de DATA** (puntos rojos).
+Pestaña **Mapa**, junto a Eventos y Finalizados, con la misma estética del MAPA (oscuro, panel «Asignación de DJ» a la derecha). Se elige un día y salen en el mapa los **eventos de ese día** (puntos azules con su hora y DJ; los que no tienen ubicación no salen) y los **DJs de DATA** (puntos rojos).
 
 - **Tocar el mapa** pone ahí el evento que se planea (punto amarillo, se puede arrastrar) y dice la **ciudad detectada**. También se puede pegar coordenadas o un link de Maps.
 - **📍 DJ CERCANO** ordena a los DJs por tiempo de manejo y dice si están libres, ocupados o en su 2º evento; dibuja la ruta del #1. Tocar otro DJ de la lista dibuja la suya.
-- **Tocar un evento del día** busca DJ para ese evento (sin contarlo como ocupado); ✎ lo abre para editar.
+- **Tocar un evento del día** (punto azul) busca DJ para ese evento, sin contarlo como ocupado.
 - **AGENDAR AQUÍ** pasa fecha, horario, ubicación, ciudad y el DJ elegido al formulario (falta guardar). Con un evento elegido, el botón dice **ABRIR EVENTO** y lo abre con ese DJ.
 - El mapa es de OpenStreetMap (Leaflet).
 
