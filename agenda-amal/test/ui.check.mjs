@@ -48,17 +48,34 @@ h.contexto.PropertiesService = { getScriptProperties: () => ({ getProperty: (k) 
 h.contexto.UrlFetchApp = {
   fetch(url, opts) {
     if (!url.includes('openrouteservice')) throw new Error('sin red');
+    rutasPedidas.push(url);
+    if (url.includes('/directions/')) {
+      // Ruta por calle simulada: de inicio a fin con una vuelta en medio
+      const [, a, b] = /start=([^&]+)&end=([^&]+)/.exec(url);
+      const [x1, y1] = a.split(',').map(Number), [x2, y2] = b.split(',').map(Number);
+      return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ features: [{
+        geometry: { coordinates: [[x1, y1], [x1, y2], [x2, y2]] }, properties: { summary: { distance: 5000, duration: 600 } } }] }) };
+    }
     const locs = JSON.parse(opts.payload).locations.slice(1);
     const min = locs.map(([lng, lat]) => MINUTOS_RUTA[lat + ',' + lng]);
     return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ durations: [min.map((m) => m * 60)], distances: [min.map((m) => m * 700)] }) };
   },
 };
 
+const rutasPedidas = [];
 const errores = [];
+// Leaflet y los mosaicos del mapa salen de aquí (sin internet): el mismo archivo que publica unpkg.
+const LEAFLET_DIR = path.dirname(require.resolve('leaflet/dist/leaflet.js', { paths: [process.env.LEAFLET_DIR || '/tmp', AQUI] }));
+const PNG_GRIS = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mN89+7dfwAJSQPXrtk6TwAAAABJRU5ErkJggg==', 'base64');
 const browser = await chromium.launch();
 async function pagina(opciones) {
   const ctx = await browser.newContext(opciones);
   const page = await ctx.newPage();
+  await page.route('https://unpkg.com/leaflet@1.9.4/dist/*', (r) => {
+    const nombre = new URL(r.request().url()).pathname.split('/').pop();
+    r.fulfill({ path: path.join(LEAFLET_DIR, nombre), headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': nombre.endsWith('.css') ? 'text/css' : 'application/javascript' } });
+  });
+  await page.route('https://tile.openstreetmap.org/**', (r) => r.fulfill({ body: PNG_GRIS, contentType: 'image/png' }));
   page.on('pageerror', (e) => errores.push('pageerror: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error') errores.push('console: ' + m.text()); });
   await page.exposeFunction('__servidor', (fn, args) => {
@@ -266,7 +283,7 @@ await page.fill('#buscar', '');
 assert.equal(await page.locator('tr.evento').count(), 7);
 
 // 3b) Pestaña FINALIZADOS: los del mes que ya pasaron, el más reciente arriba, y se pueden editar
-assert.deepEqual(await page.locator('.pestana').allTextContents(), ['Eventos', 'Finalizados']);
+assert.deepEqual(await page.locator('.pestana').allTextContents(), ['Eventos', 'Finalizados', 'Mapa']);
 await page.click('.pestana[data-vista="fin"]');
 assert.equal(await page.locator('.pestana.activa').textContent(), 'Finalizados');
 assert.equal(await page.locator('tr.evento').count(), 2); // 22 dic y 5 dic (el de hace 20 días ya viene: es de este mes)
@@ -333,6 +350,96 @@ await page.waitForFunction(() => document.querySelectorAll('#cercano .cercano-dj
 await page.click('#cercano [data-cerrar]');
 assert.equal(await page.locator('#cercano').isVisible(), false);
 await page.click('#btnCancelar');
+
+// 3d) Pestaña MAPA: eventos del día y DJs de DATA en el mapa; DJ cercano con su ruta; pasa todo a Agendar
+await page.click('.pestana[data-vista="mapa"]');
+await page.waitForSelector('#mapa.leaflet-container');
+assert.equal(await page.locator('.tabla-caja').isVisible(), false);
+assert.equal(await page.locator('#buscar').isVisible(), false);
+assert.equal(await page.inputValue('#mFecha'), iso(0), 'empieza en hoy');
+await page.waitForFunction(() => /^2 · /.test(document.querySelector('#mDiaTxt').textContent));
+assert.equal(await page.locator('#mapa .leaflet-tooltip.mapa-etq-dj').count(), 5, 'los 5 DJs de DATA');
+// Día con un evento sin ubicación (su link no trae coordenadas)
+await page.fill('#mFecha', iso(1));
+await page.dispatchEvent('#mFecha', 'change');
+await page.waitForFunction(() => /^1 · /.test(document.querySelector('#mDiaTxt').textContent));
+assert.match(await page.locator('#mEventos .mapa-ev').textContent(), /^6–11 pmDJ UNOLEÓNSIN UBICACIÓNXV · Marta Demo✎$/);
+await page.click('#mBuscar');
+assert.equal(await page.locator('#mCercano .cercano-aviso').textContent(), 'Falta: inicio, horas, ubicación (toca el mapa).');
+// Tocar el mapa pone el punto amarillo ahí
+await page.locator('#mapa').scrollIntoViewIfNeeded();
+const cajaMapa = await page.locator('#mapa').boundingBox();
+await page.mouse.click(cajaMapa.x + cajaMapa.width * 0.3, cajaMapa.y + cajaMapa.height * 0.8);
+await page.waitForSelector('#mapa .pin-evento');
+assert.match(await page.inputValue('#mUbic'), /^-?\d+\.\d{6}, -?\d+\.\d{6}$/);
+// Ubicación escrita: el punto se mueve ahí; con hora y horas, busca y dibuja la ruta del #1
+await page.fill('#mUbic', '21.125, -101.686');
+await page.dispatchEvent('#mUbic', 'change');
+await page.fill('#mInicio', '20:00');
+await page.fill('#mHoras', '4');
+rutasPedidas.length = 0;
+await page.click('#mBuscar');
+await page.waitForSelector('#mCercano .cercano-dj');
+const filasMapa = () => page.locator('#mCercano .cercano-dj').evaluateAll((fs) => fs.map((f) =>
+  [f.querySelector('.pill') ? f.querySelector('.pill').textContent : '', f.querySelector('.cercano-estado').textContent, f.classList.contains('elegido')]));
+assert.deepEqual(await filasMapa(), [
+  ['NUEVO DJ', 'DISPONIBLE', true], ['DJ TRES', 'DISPONIBLE', false], ['DJ DOS', 'DISPONIBLE', false], ['DJ UNO', 'OCUPADO', false],
+]);
+assert.equal(await page.inputValue('#mUbic'), '21.125000, -101.686000');
+const rutaDibujada = () => page.locator('#mapa .leaflet-overlay-pane path').evaluateAll((ps) =>
+  ps.filter((p) => p.getAttribute('stroke') === '#2563eb' && !p.getAttribute('stroke-dasharray')).length);
+await page.waitForFunction(() => [...document.querySelectorAll('#mapa .leaflet-overlay-pane path')].some((p) => p.getAttribute('stroke') === '#2563eb' && !p.getAttribute('stroke-dasharray')));
+assert.equal(await rutaDibujada(), 1);
+assert.ok(rutasPedidas.some((u) => /directions\/driving-car\?api_key=CLAVE_PRUEBA&start=-101\.69,21\.12&end=-101\.686,21\.125/.test(u)), 'ruta del #1 (NUEVO DJ)');
+assert.match(await page.locator('#mapa .leaflet-tooltip.mapa-etq-dj.top').textContent(), /^1 · NUEVO DJ$/);
+assert.equal(await page.locator('#mapaMsg').isVisible(), false);
+// Tocar otro DJ de la lista: su ruta
+await page.locator('#mCercano .cercano-usar').nth(1).click(); // DJ TRES (sí se puede: en el mapa es para ver)
+await page.waitForFunction(() => /^2 · DJ TRES$/.test((document.querySelector('#mapa .mapa-etq-dj.top') || {}).textContent));
+await page.waitForFunction(() => [...document.querySelectorAll('#mapa .leaflet-overlay-pane path')].some((p) => p.getAttribute('stroke') === '#2563eb' && !p.getAttribute('stroke-dasharray')));
+assert.ok(rutasPedidas.some((u) => /start=-101\.6,21\.2&end=/.test(u)), 'ruta de DJ TRES');
+assert.deepEqual((await filasMapa()).map((f) => f[2]), [false, true, false, false]);
+if (CAPTURAS) await page.locator('#vistaMapa').screenshot({ path: path.join(CAPTURAS, 'agenda-mapa.png') });
+// AGENDAR AQUÍ: pasa fecha, horario, ubicación, ciudad y DJ al formulario (falta guardar)
+await page.evaluate(() => { document.querySelector('#toast').textContent = ''; });
+await page.click('#mAgendar');
+assert.equal(await page.inputValue('input[name=fecha]'), '26 diciembre 2026');
+assert.equal(await page.inputValue('input[name=inicio]'), '20:00');
+assert.equal(await page.inputValue('input[name=horas]'), '4');
+assert.equal(await page.inputValue('input[name=coordenadas]'), '21.125000, -101.686000');
+assert.equal(await page.inputValue('input[name=ciudad]'), 'LEON');
+assert.equal(await page.inputValue('select[name=dj]'), 'DJ TRES');
+assert.equal(await page.locator('#tituloForm').textContent(), 'Agendar');
+assert.match(await page.locator('#toast').textContent(), /Pasado a Agendar · DJ DJ TRES/);
+await page.click('#btnCancelar');
+// Sin clave de OpenRouteService: línea recta roja con aviso
+const sinClave = h.contexto.PropertiesService;
+h.contexto.PropertiesService = { getScriptProperties: () => ({ getProperty: () => null }) };
+await page.click('#mBuscar');
+await page.waitForFunction(() => !document.querySelector('#mapaMsg').hidden);
+assert.equal(await page.locator('#mapaMsg').textContent(), 'Sin clave de OpenRouteService: distancia en línea recta.');
+assert.equal(await page.locator('#mapa .leaflet-overlay-pane path[stroke="#c62828"][stroke-dasharray]').count(), 1);
+h.contexto.PropertiesService = sinClave;
+// Un evento del día con ubicación: tocarlo busca DJ para él y el botón lo abre para editar
+await page.fill('#mFecha', iso(4));
+await page.dispatchEvent('#mFecha', 'change');
+await page.waitForFunction(() => /Pedro Muestra/.test(document.querySelector('#mEventos').textContent));
+assert.equal(await page.locator('#mCercano').isVisible(), false, 'otro día: se limpia lo buscado');
+assert.match(await page.locator('#mapa .leaflet-tooltip.mapa-etq:not(.mapa-etq-dj)').textContent(), /^6 pm · BUSCAR$/);
+await page.click('#mEventos [data-ev]');
+await page.waitForSelector('#mCercano .cercano-dj');
+assert.equal(await page.inputValue('#mInicio'), '18:00');
+assert.equal(await page.inputValue('#mHoras'), '5');
+assert.match(await page.locator('#mCercano .cercano-aviso').textContent(), /TEPIC no tiene DJs en DATA: se muestran todos/);
+assert.equal(await page.locator('#mEventos .mapa-ev.activo').count(), 1);
+assert.equal(await page.locator('#mAgendar').textContent(), 'ABRIR EVENTO');
+await page.click('#mAgendar');
+assert.match(await page.locator('#tituloForm').textContent(), /^Editar.*Pedro Muestra/);
+assert.equal(await page.inputValue('input[name=nombre]'), 'Pedro Muestra');
+await page.click('#btnCancelar');
+await page.click('.pestana[data-vista="agenda"]');
+assert.equal(await page.locator('.tabla-caja').isVisible(), true);
+assert.equal(await page.locator('#vistaMapa').isVisible(), false);
 
 // 4) Guardar vacío: errores, sin llamar al servidor
 const escriturasAntes = h.registro.escrituras;
@@ -596,6 +703,28 @@ await movil.waitForSelector('#cercano .cercano-dj');
 assert.ok(await movil.evaluate(() => document.documentElement.scrollWidth) <= 390, 'DJ CERCANO cabe en celular');
 if (CAPTURAS) await movil.locator('#cercano').screenshot({ path: path.join(CAPTURAS, 'agenda-cercano-celular.png') });
 await movil.click('#btnCancelar');
+// MAPA en celular: campos, mapa y lista uno abajo del otro, sin desbordar
+await movil.click('.pestana[data-vista="mapa"]');
+await movil.waitForSelector('#mapa.leaflet-container');
+await movil.fill('#mFecha', iso(1));
+await movil.dispatchEvent('#mFecha', 'change');
+await movil.waitForFunction(() => /Marta Demo/.test(document.querySelector('#mEventos').textContent));
+await movil.fill('#mUbic', '21.125, -101.686');
+await movil.dispatchEvent('#mUbic', 'change');
+await movil.fill('#mInicio', '20:00');
+await movil.fill('#mHoras', '4');
+await movil.click('#mBuscar');
+await movil.waitForSelector('#mCercano .cercano-dj');
+await movil.waitForFunction(() => [...document.querySelectorAll('#mapa .leaflet-overlay-pane path')].some((p) => p.getAttribute('stroke') === '#2563eb' && !p.getAttribute('stroke-dasharray')));
+await movil.waitForTimeout(500); // que termine de acercarse
+assert.ok(await movil.evaluate(() => document.documentElement.scrollWidth) <= 390, 'el MAPA cabe en celular');
+const orden = await movil.evaluate(() => ['.mapa-control', '.mapa-caja', '.mapa-info'].map((s) => document.querySelector(s).getBoundingClientRect().top));
+assert.ok(orden[0] < orden[1] && orden[1] < orden[2], 'campos, mapa y lista en orden: ' + orden);
+if (CAPTURAS) {
+  await movil.evaluate(() => document.querySelector('#panelLista').scrollIntoView());
+  await movil.screenshot({ path: path.join(CAPTURAS, 'agenda-mapa-celular.png'), fullPage: false });
+}
+await movil.click('.pestana[data-vista="agenda"]');
 if (CAPTURAS) {
   await movil.evaluate(() => document.querySelector('#panelLista').scrollIntoView());
   await movil.screenshot({ path: path.join(CAPTURAS, 'agenda-celular-derecha.png') });

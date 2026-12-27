@@ -12,7 +12,7 @@
 
 // Versión de este archivo. SÚBELA EN CADA CAMBIO: la copia instalada en Apps Script
 // descarga este archivo de GitHub y lo usa solo si su versión es más nueva que la suya.
-const VERSION_SERVIDOR = 6;
+const VERSION_SERVIDOR = 7;
 
 const CONFIG = {
   TABLA: 'TABLA AGENDA', // nombre de la tabla de eventos
@@ -42,6 +42,8 @@ const DJ_CERCANO = {
   MAX_DESTINOS: 50,       // cuántos DJs se mandan a calcular ruta (los más cercanos en línea recta)
   PROPIEDAD_CLAVE: 'ORS_KEY',
   URL_MATRIZ: 'https://api.openrouteservice.org/v2/matrix/driving-car',
+  URL_RUTA: 'https://api.openrouteservice.org/v2/directions/driving-car',
+  MAX_LINKS: 15,          // links cortos que se resuelven por día en el MAPA (lo resuelto se guarda 6 h)
 };
 // Zonas de cada ciudad (las mismas del MAPA): centro y medio ancho en km. Solo se usan si el
 // formulario aún no tiene ciudad.
@@ -133,17 +135,53 @@ function paginaHtml_() {
   const respaldo = function () { return HtmlService.createHtmlOutputFromFile('Index').getContent(); };
   if (!CONFIG.URL_PAGINA) return respaldo();
   const cache = CacheService.getScriptCache();
-  const guardada = cache.get('pagina');
+  const guardada = leerEnPedazos_(cache, 'pagina');
   if (guardada) return guardada;
   try {
     const html = descargar_(CONFIG.URL_PAGINA);
     // Solo se usa si de verdad es esta página (no una página de error).
     if (html.indexOf('id="panelForm"') >= 0 && html.indexOf('google.script.run') >= 0) {
-      try { cache.put('pagina', html, CONFIG.MINUTOS_CACHE * 60); } catch (e) { /* demasiado grande para la caché */ }
+      guardarEnPedazos_(cache, 'pagina', html, CONFIG.MINUTOS_CACHE * 60);
       return html;
     }
   } catch (e) { /* sin conexión con GitHub: se usa el respaldo */ }
   return respaldo();
+}
+
+// La caché de Apps Script guarda hasta 100 KB por clave: la página (más grande) va en pedazos.
+const PEDAZO_CACHE = 24000; // caracteres: aun con 4 bytes cada uno quedan menos de 100 KB
+
+function guardarEnPedazos_(cache, clave, texto, segundos) {
+  const valores = {};
+  let n = 0;
+  for (let i = 0; i < texto.length; n++) {
+    let fin = Math.min(i + PEDAZO_CACHE, texto.length);
+    const c = texto.charCodeAt(fin - 1);
+    if (fin < texto.length && c >= 0xD800 && c <= 0xDBFF) fin--; // no partir un emoji en dos
+    valores[clave + ':' + n] = texto.slice(i, fin);
+    i = fin;
+  }
+  valores[clave + ':n'] = String(n);
+  try { cache.putAll(valores, segundos); } catch (e) { /* sin caché: se descarga cada vez */ }
+}
+
+function leerEnPedazos_(cache, clave) {
+  try {
+    const n = Number(cache.get(clave + ':n'));
+    if (!n) return null;
+    const claves = [];
+    for (let i = 0; i < n; i++) claves.push(clave + ':' + i);
+    const pedazos = cache.getAll(claves);
+    let texto = '';
+    for (let i = 0; i < n; i++) {
+      const p = pedazos[claves[i]];
+      if (typeof p !== 'string') return null; // la caché soltó un pedazo: se vuelve a descargar
+      texto += p;
+    }
+    return texto;
+  } catch (e) {
+    return null;
+  }
 }
 
 /** Descarga un archivo de GitHub. «?v=minuto» evita la copia de 5 minutos que guarda GitHub. */
@@ -181,7 +219,7 @@ function guardarEvento(datos) { return funcion_('guardarEvento')(datos); }
 /** Para funciones nuevas sin pegar código: la página puede llamar servidor('nombre', dato). */
 function servidor(nombre, dato) { return funcion_(String(nombre))(dato); }
 
-const API_PUBLICA = { obtenerDatos: obtenerDatos_, guardarEvento: guardarEvento_, eliminarEvento: eliminarEvento_, djCercano: djCercano_, pagina: paginaHtml_ };
+const API_PUBLICA = { obtenerDatos: obtenerDatos_, guardarEvento: guardarEvento_, eliminarEvento: eliminarEvento_, djCercano: djCercano_, mapa: mapa_, rutaDj: rutaDj_, pagina: paginaHtml_ };
 
 function funcion_(nombre) {
   const api = servidorRemoto_() || API_PUBLICA;
@@ -450,6 +488,70 @@ function djCercano_(dato) {
   });
 
   return { punto: punto, ciudad: ciudad, ampliado: ampliado, ruta: ruta, aviso: aviso, djs: djs };
+}
+
+/**
+ * MAPA: los eventos de un día con su ubicación (COORDENADAS, o el link de Maps del domicilio) y los
+ * DJs de la pestaña DATA. dato = { fecha: serial }.
+ */
+function mapa_(dato) {
+  const dia = Math.floor(Number(dato && dato.fecha));
+  if (!isFinite(dia) || dia <= 0) throw new Error('Falta la fecha.');
+  const t = leer_();
+  let links = 0;
+  const eventos = t.eventos
+    .filter(function (e) { return !e.vacia && typeof e.fecha === 'number' && Math.floor(e.fecha) === dia; })
+    .map(function (e) {
+      let p = coordenadas_(String(e.coordenadas || ''), false);
+      if (!p) {
+        const link = /https?:\/\/\S+/.exec(String(e.coordenadas || '') + ' ' + String(e.domicilio || ''));
+        if (link && links < DJ_CERCANO.MAX_LINKS) { links++; p = ubicacionGuardada_(link[0]); }
+      }
+      return {
+        fila: e.fila, huella: huella_(e), dj: e.dj, ciudad: e.ciudad, inicio: e.inicio, horas: e.horas,
+        nombre: e.nombre, tipoEvento: e.tipoEvento, realizado: e.realizado, punto: p,
+      };
+    })
+    .sort(function (a, b) { return (minutosDe_(a.inicio) || 0) - (minutosDe_(b.inicio) || 0) || a.fila - b.fila; });
+  return { dia: dia, djs: djsConUbicacion_(t), eventos: eventos };
+}
+
+/** Ruta por calle entre dos puntos para dibujarla: { puntos: [[lat, lng]…], km, min }. */
+function rutaDj_(dato) {
+  const a = dato && dato.desde, b = dato && dato.hasta;
+  const ok = function (p) { return p && isFinite(Number(p.lat)) && isFinite(Number(p.lng)); };
+  if (!ok(a) || !ok(b)) throw new Error('Faltan los puntos de la ruta.');
+  const clave = claveOrs_();
+  if (!clave) throw new Error('Sin clave de OpenRouteService.');
+  const url = DJ_CERCANO.URL_RUTA + '?api_key=' + encodeURIComponent(clave) +
+    '&start=' + Number(a.lng) + ',' + Number(a.lat) + '&end=' + Number(b.lng) + ',' + Number(b.lat);
+  const r = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('No se pudo calcular la ruta.');
+  const f = (JSON.parse(r.getContentText()).features || [])[0];
+  const coords = f && f.geometry && f.geometry.coordinates;
+  if (!coords || !coords.length) throw new Error('No se pudo calcular la ruta.');
+  const sum = (f.properties && f.properties.summary) || {};
+  return {
+    puntos: coords.map(function (c) { return [c[1], c[0]]; }),
+    km: sum.distance === undefined ? null : Math.round(sum.distance / 100) / 10,
+    min: sum.duration === undefined ? null : Math.round(sum.duration / 60),
+  };
+}
+
+/** Como ubicacion_, pero recuerda 6 horas lo que ya resolvió (los links cortos tardan). */
+function ubicacionGuardada_(url) {
+  let cache = null, clave = '';
+  try {
+    cache = CacheService.getScriptCache();
+    clave = 'ubic:' + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, url));
+    const guardado = cache.get(clave);
+    if (guardado) return JSON.parse(guardado);
+  } catch (e) {
+    cache = null;
+  }
+  const p = ubicacion_(url);
+  if (cache) { try { cache.put(clave, JSON.stringify(p), p ? 21600 : 1800); } catch (e) { /* sin caché */ } }
+  return p;
 }
 
 /** DJs de la pestaña DATA con coordenadas válidas: [{ nombre, ciudad, lat, lng }]. */

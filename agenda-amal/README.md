@@ -15,6 +15,16 @@ Junto al DJ del formulario está **📍 CERCANO**. Con la fecha, el inicio, las 
 - Los DJs y sus ubicaciones salen de la pestaña **DATA**, columnas P:R (CIUDAD, NOMBRE, COORDENADAS), desde la fila 3. Si una ciudad no tiene DJs ahí, se muestran todos y se avisa.
 - La ruta real se calcula con OpenRouteService. Su clave **no va en el código**: en Apps Script, **Configuración del proyecto (⚙️) > Propiedades de la secuencia de comandos > Agregar propiedad**, nombre `ORS_KEY` y de valor la clave. Sin clave (o si falla) usa la distancia en línea recta y lo dice.
 
+## MAPA (para planear antes de agendar)
+
+Pestaña **Mapa**, junto a Eventos y Finalizados. Se elige un día y salen en el mapa los **eventos de ese día** (con el color y la hora de su DJ; los que no tienen ubicación se avisan en la lista) y los **DJs de DATA** (puntos rojos).
+
+- **Tocar el mapa** pone ahí el evento que se planea (punto amarillo, se puede arrastrar). También se puede pegar coordenadas o un link de Maps.
+- **📍 DJ CERCANO** ordena a los DJs por tiempo de manejo y dice si están libres, ocupados o en su 2º evento; dibuja la ruta del #1. Tocar otro DJ de la lista dibuja la suya.
+- **Tocar un evento del día** busca DJ para ese evento (sin contarlo como ocupado); ✎ lo abre para editar.
+- **AGENDAR AQUÍ** pasa fecha, horario, ubicación, ciudad y el DJ elegido al formulario (falta guardar). Con un evento elegido, el botón dice **ABRIR EVENTO** y lo abre con ese DJ.
+- El mapa es de OpenStreetMap (Leaflet); la ruta por calle usa la misma clave `ORS_KEY`.
+
 ## Qué hace con la hoja
 
 - **Evento nuevo:** la tabla crece una fila al final y luego se ordena por FECHA, igual que ahora. No se insertan filas completas, así que la lista de lugares rechazados (Y:AC) no se mueve.
@@ -55,7 +65,7 @@ Se actualiza solo: no hay que pegar nada ni publicar otra versión.
 - **La página (`Index.html`)** se descarga de este repositorio cada vez que se abre (`URL_PAGINA`).
 - **El servidor (`Codigo.gs`)** también (`URL_SERVIDOR`). La copia instalada en Apps Script usa la de GitHub solo si su `VERSION_SERVIDOR` es más nueva; si GitHub no responde o el código trae errores, sigue con la suya.
 - Lo descargado se guarda 1 minuto (`MINUTOS_CACHE`), así que un cambio tarda uno o dos minutos en llegar.
-- Arriba, junto a la hora en que se leyó la hoja, se ve la versión del servidor que está corriendo (por ejemplo `12:00 · V6`).
+- Arriba, junto a la hora en que se leyó la hoja, se ve la versión del servidor que está corriendo (por ejemplo `12:00 · V7`).
 - El código descargado corre con los mismos permisos que la copia instalada; no puede pedir otros. Si un cambio necesitara un permiso nuevo, habría que pegar `Codigo.gs` otra vez y publicar una versión nueva.
 - Quien pueda modificar este repositorio puede cambiar lo que corre en la agenda.
 
@@ -78,7 +88,7 @@ Las listas (ciudades, DJs, sonido, tipo de evento, horas extra) y sus colores se
 
 ## Pruebas (con datos inventados, sin tocar la hoja real)
 
-Requisitos: Node 20 o más reciente. La revisión de la interfaz necesita además Playwright con Chromium.
+Requisitos: Node 20 o más reciente. La revisión de la interfaz necesita además Playwright con Chromium y el paquete `leaflet@1.9.4` (instálalo en una carpeta con `npm i leaflet@1.9.4` y pásala en `LEAFLET_DIR`; el mapa se prueba sin internet).
 
 ```bash
 node --test agenda-amal/test/servidor.test.mjs

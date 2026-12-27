@@ -138,6 +138,38 @@
   .cercano-estado.ocupado { color: #c62828; background: #fdecea; border-color: #f3b4ae; }
   .cercano-estado.segundo { color: #8a5a00; background: var(--nota); border-color: var(--nota-borde); }
   .cercano-det { flex-basis: 100%; font-size: 11px; color: var(--text); padding-left: 22px; }
+  /* MAPA */
+  .mapa-vista { display: grid; grid-template-columns: 340px minmax(0, 1fr); grid-template-areas: "control mapa" "info mapa"; grid-template-rows: auto 1fr; gap: 10px 12px; align-items: start; }
+  .mapa-control { grid-area: control; }
+  .mapa-info { grid-area: info; min-width: 0; }
+  .mapa-caja { grid-area: mapa; position: relative; min-width: 0; }
+  .mapa { height: max(440px, calc(100vh - 170px)); border: 1px solid var(--line); border-radius: 10px; background: #e8e4da; z-index: 0; }
+  .mapa-msg { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 500; background: #fff; border: 1px solid #f3b4ae; color: #c62828; border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 600; box-shadow: var(--sombra); }
+  .mapa-campos { display: grid; grid-template-columns: 1.4fr 1fr .7fr; gap: 8px; }
+  .mapa-campos .m-ubic { grid-column: 1 / -1; }
+  .mapa-acciones { display: flex; gap: 8px; margin-top: 8px; }
+  .mapa-acciones .btn { flex: 1; height: 32px; justify-content: center; }
+  .mapa-dia { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 8px 10px; }
+  .mapa-dia-cab { display: flex; gap: 8px; align-items: baseline; }
+  .mapa-dia-cab b { font-family: var(--titulo); font-size: 13px; letter-spacing: .03em; }
+  .mapa-dia-cab span { font-family: var(--mono); font-size: 10.5px; color: var(--text); }
+  .mapa-eventos { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+  .mapa-ev { display: flex; gap: 4px; }
+  .mapa-ev-ver { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; appearance: none; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; cursor: pointer; text-align: left; font: inherit; font-size: 12px; color: var(--text); }
+  .mapa-ev-ver:hover { border-color: var(--acento); }
+  .mapa-ev.activo .mapa-ev-ver { border-color: var(--acento); background: #eef3ff; box-shadow: inset 0 0 0 1px var(--acento); }
+  .mapa-ev-hora { font-family: var(--mono); font-size: 11px; font-weight: 600; }
+  .mapa-ev-txt { flex-basis: 100%; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mapa-ev-sin { font-size: 10.5px; color: var(--naranja); font-weight: 600; }
+  .mapa-ev-editar { display: flex; align-items: center; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--acento); cursor: pointer; font-size: 13px; }
+  .pin-evento { width: 22px; height: 22px; border-radius: 50%; background: #ffd400; border: 3px solid #1f2633; box-shadow: 0 1px 4px rgba(0,0,0,.45); box-sizing: border-box; }
+  .leaflet-tooltip.mapa-etq { font: 600 10.5px/1.2 var(--mono); padding: 1px 5px; border-radius: 4px; box-shadow: none; border: 1px solid rgba(0,0,0,.25); }
+  .leaflet-tooltip.mapa-etq-dj { background: #fff; color: #c62828; }
+  .leaflet-tooltip.mapa-etq-dj.top { color: #fff; background: #c62828; }
+  @media (max-width: 760px) {
+    .mapa-vista { grid-template-columns: minmax(0, 1fr); grid-template-areas: "control" "mapa" "info"; }
+    .mapa { height: 58vh; min-height: 320px; }
+  }
   .cercano-ruta { display: flex; align-items: center; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--acento); text-decoration: none; font-size: 13px; }
   .campo.error input, .campo.error select, .campo.error .chips { border-color: var(--naranja); box-shadow: 0 0 0 2px rgba(217,72,15,.18); }
   .w-fecha { flex: 0 1 200px; } .w-hora { flex: 0 1 125px; } .w-num { flex: 0 1 70px; } .w-auto { flex: 0 0 auto; max-width: 100%; }
@@ -371,6 +403,7 @@
       <div class="pestanas" role="tablist">
         <button type="button" role="tab" class="pestana activa" data-vista="agenda" aria-selected="true">Eventos</button>
         <button type="button" role="tab" class="pestana" data-vista="fin" aria-selected="false">Finalizados</button>
+        <button type="button" role="tab" class="pestana" data-vista="mapa" aria-selected="false">Mapa</button>
       </div>
       <span id="conteo" class="badge"></span>
       <input type="search" id="buscar" placeholder="Buscar">
@@ -389,6 +422,31 @@
         </thead>
         <tbody id="lista"></tbody>
       </table>
+    </div>
+    <div id="vistaMapa" class="mapa-vista" hidden>
+      <div class="mapa-control">
+        <div class="mapa-campos">
+          <label class="campo"><span>Fecha</span><input type="date" id="mFecha"></label>
+          <label class="campo"><span>Inicio</span><input type="time" id="mInicio"></label>
+          <label class="campo"><span>Horas</span><input type="number" id="mHoras" min="0" step="0.5" inputmode="decimal"></label>
+          <label class="campo m-ubic"><span>Ubicación</span><input type="text" id="mUbic" autocomplete="off" placeholder="Toca el mapa, o pega coordenadas o link de Maps"></label>
+        </div>
+        <div class="mapa-acciones">
+          <button type="button" id="mBuscar" class="btn btn-cercano">📍 DJ CERCANO</button>
+          <button type="button" id="mAgendar" class="btn btn-acento">AGENDAR AQUÍ</button>
+        </div>
+      </div>
+      <div class="mapa-caja">
+        <div id="mapa" class="mapa"></div>
+        <div id="mapaMsg" class="mapa-msg" hidden></div>
+      </div>
+      <div class="mapa-info">
+        <div id="mCercano" class="cercano" hidden></div>
+        <div class="mapa-dia">
+          <div class="mapa-dia-cab"><b>EVENTOS DEL DÍA</b><span id="mDiaTxt"></span></div>
+          <div id="mEventos" class="mapa-eventos"></div>
+        </div>
+      </div>
     </div>
   </section>
 </main>
@@ -673,6 +731,7 @@
     pintarRecordatorios();
     pintarSelectoresDj();
     revisarOcupados();
+    if (!primera && S.vista === 'mapa') cargarDiaMapa();
   }
 
   /* ---------- formulario ---------- */
@@ -1063,27 +1122,31 @@
   }
   function pintarCercano(r) {
     var cont = $('cercano');
+    cont.innerHTML = htmlCercano(r, null);
+    cont.hidden = false;
+  }
+  // Lista de DJ CERCANO. En el formulario tocar un DJ lo pone en el evento; en el mapa («enMapa»: el
+  // índice elegido) dibuja su ruta.
+  function htmlCercano(r, enMapa) {
     var cab = '<div class="cercano-cab"><b>DJ CERCANO</b><span class="cercano-msg">' +
       (r.error ? '' : esc((r.ciudad || 'Sin ciudad') + ' · ' + (r.ruta === 'real' ? 'ruta por calle' : 'línea recta'))) +
       '</span><button type="button" class="cercano-x" data-cerrar aria-label="Cerrar">×</button></div>';
-    if (r.error) {
-      cont.innerHTML = cab + '<div class="cercano-aviso">' + esc(r.error) + '</div>';
-      cont.hidden = false;
-      return;
-    }
+    if (r.error) return cab + '<div class="cercano-aviso">' + esc(r.error) + '</div>';
     var avisos = [];
     if (r.ampliado) avisos.push((r.ciudad || 'Esa ciudad') + ' no tiene DJs en DATA: se muestran todos.');
     if (r.aviso) avisos.push(r.aviso);
-    var actual = normal(form.elements.dj.value);
+    var actual = enMapa ? '' : normal(form.elements.dj.value);
     var filas = r.djs.map(function (d, i) {
       var o = opcion('dj', d.nombre);
       var dist = (d.min !== null && d.min !== undefined ? d.min + ' min · ' : '') + d.km + ' km';
       var clase = d.estado === 'DISPONIBLE' ? 'libre' : d.estado === 'OCUPADO' ? 'ocupado' : 'segundo';
       var ruta = 'https://www.google.com/maps/dir/?api=1&origin=' + d.lat + ',' + d.lng +
         '&destination=' + r.punto.lat + ',' + r.punto.lng + '&travelmode=driving';
-      return '<div class="cercano-dj' + (o && normal(o.valor) === actual ? ' elegido' : '') + '">' +
-        '<button type="button" class="cercano-usar" data-usar="' + esc(o ? o.valor : '') + '"' +
-          (o ? '' : ' disabled title="No está en la lista de DJs de la hoja"') + '>' +
+      var elegido = enMapa ? i === enMapa.elegido : o && normal(o.valor) === actual;
+      var accion = enMapa ? ' data-ver="' + i + '"'
+        : ' data-usar="' + esc(o ? o.valor : '') + '"' + (o ? '' : ' disabled title="No está en la lista de DJs de la hoja"');
+      return '<div class="cercano-dj' + (elegido ? ' elegido' : '') + '">' +
+        '<button type="button" class="cercano-usar"' + accion + '>' +
           '<span class="cercano-n">' + (i + 1) + '</span>' + (chipColor('dj', o ? o.valor : d.nombre) || esc(d.nombre)) +
           '<span class="cercano-dist">' + esc(dist) + '</span>' +
           '<span class="cercano-estado ' + clase + '">' + esc(d.estado) + '</span>' +
@@ -1092,9 +1155,8 @@
         '</button>' +
         '<a class="cercano-ruta" target="_blank" rel="noopener" href="' + esc(ruta) + '" title="Ruta en Google Maps">↗</a></div>';
     }).join('');
-    cont.innerHTML = cab + (avisos.length ? '<div class="cercano-aviso">' + esc(avisos.join(' ')) + '</div>' : '') +
+    return cab + (avisos.length ? '<div class="cercano-aviso">' + esc(avisos.join(' ')) + '</div>' : '') +
       '<div class="cercano-lista">' + (filas || '<div class="gris">Sin DJs.</div>') + '</div>';
-    cont.hidden = false;
   }
   function usarDjCercano(valor) {
     armarDj(valor);
@@ -1104,6 +1166,319 @@
     revisarOcupados();
     if (S.cercano) pintarCercano(S.cercano);
     toast('DJ: ' + sel.value);
+  }
+
+  /* ---------- MAPA: planear un día antes de agendar ---------- */
+  // Leaflet (el mismo del MAPA) se carga solo al abrir la pestaña; «integrity» evita que lo cambien en el camino.
+  var LEAFLET = {
+    js: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js', jsHuella: 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=',
+    css: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css', cssHuella: 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=',
+  };
+  var M = { mapa: null, djs: null, eventos: null, ruta: null, pin: null, rutas: {}, pedidoRuta: 0 };
+  S.mapa = { dia: null, datos: null, punto: null, fila: null, cercano: null, elegido: 0, pedido: 0, pedidoDia: 0 };
+  var COLOR_RUTA = '#2563eb';
+
+  function cargarLeaflet(listo, falla) {
+    if (window.L) { listo(); return; }
+    if (cargarLeaflet.esperan) { cargarLeaflet.esperan.push([listo, falla]); return; }
+    cargarLeaflet.esperan = [[listo, falla]];
+    var css = document.createElement('link');
+    css.rel = 'stylesheet'; css.href = LEAFLET.css; css.integrity = LEAFLET.cssHuella; css.crossOrigin = 'anonymous';
+    var js = document.createElement('script');
+    js.src = LEAFLET.js; js.integrity = LEAFLET.jsHuella; js.crossOrigin = 'anonymous';
+    function fin(ok) {
+      var q = cargarLeaflet.esperan;
+      cargarLeaflet.esperan = null;
+      if (!ok) { js.remove(); css.remove(); }
+      q.forEach(function (x) { (ok ? x[0] : x[1])(); });
+    }
+    js.onload = function () { fin(!!window.L); };
+    js.onerror = function () { fin(false); };
+    document.head.appendChild(css);
+    document.head.appendChild(js);
+  }
+  function avisoMapa(msg) { $('mapaMsg').textContent = msg || ''; $('mapaMsg').hidden = !msg; }
+  function textoPunto(p) { return Number(p.lat).toFixed(6) + ', ' + Number(p.lng).toFixed(6); }
+  function puntoDeTexto(t) {
+    var x = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(t || '');
+    if (!x) return null;
+    var p = { lat: Number(x[1]), lng: Number(x[2]) };
+    return Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180 ? p : null;
+  }
+  function serialDeIso(v) { var x = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ''); return x ? serialDe(+x[1], +x[2], +x[3]) : null; }
+  function eventoMapa(fila) {
+    return ((S.mapa.datos && S.mapa.datos.eventos) || []).filter(function (e) { return e.fila === fila; })[0] || null;
+  }
+
+  function abrirMapa() {
+    if (!$('mFecha').value) $('mFecha').value = isoDeSerial(S.datos.hoy);
+    cargarDiaMapa();
+    cargarLeaflet(function () {
+      avisoMapa('');
+      if (!M.mapa) {
+        crearMapa();
+        pintarMarcadores(true);
+        ponerPin(S.mapa.punto);
+        dibujarRuta(false);
+      }
+      M.mapa.invalidateSize();
+    }, function () {
+      avisoMapa('No se pudo cargar el mapa. Revisa el internet y vuelve a tocar Mapa.');
+    });
+  }
+  function crearMapa() {
+    M.mapa = L.map('mapa').setView([21.5041, -104.8946], 11);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(M.mapa);
+    M.ruta = L.layerGroup().addTo(M.mapa);
+    M.djs = L.layerGroup().addTo(M.mapa);
+    M.eventos = L.layerGroup().addTo(M.mapa);
+    // Tocar el mapa pone ahí el evento que se está planeando.
+    M.mapa.on('click', function (ev) { ponerPunto({ lat: ev.latlng.lat, lng: ev.latlng.lng }, true); });
+  }
+
+  // Eventos del día (con su ubicación) y DJs de DATA.
+  function cargarDiaMapa() {
+    var dia = serialDeIso($('mFecha').value);
+    if (!dia) return;
+    var mio = ++S.mapa.pedidoDia;
+    var nuevo = dia !== S.mapa.dia;
+    if (nuevo) {
+      S.mapa.dia = dia;
+      S.mapa.datos = null;
+      S.mapa.fila = null;
+      limpiarCercanoMapa();
+      $('mDiaTxt').textContent = textoDiaCorto(dia);
+      $('mEventos').innerHTML = '<div class="gris">Cargando…</div>';
+    }
+    llamar('servidor', ['mapa', { fecha: dia }], function (r) {
+      if (mio !== S.mapa.pedidoDia) return;
+      S.mapa.datos = r;
+      if (S.mapa.fila && !eventoMapa(S.mapa.fila)) S.mapa.fila = null;
+      pintarDiaMapa();
+      pintarMarcadores(nuevo);
+    }, function (msg) {
+      if (mio !== S.mapa.pedidoDia) return;
+      $('mEventos').innerHTML = '<div class="cercano-aviso">' + esc(msg) + '</div>';
+    });
+  }
+  function pintarDiaMapa() {
+    var r = S.mapa.datos;
+    if (!r) return;
+    $('mDiaTxt').textContent = r.eventos.length + ' · ' + textoDiaCorto(r.dia);
+    $('mEventos').innerHTML = r.eventos.map(function (e) {
+      var h = horario12(e.inicio, e.horas);
+      return '<div class="mapa-ev" data-fila="' + e.fila + '">' +
+        '<button type="button" class="mapa-ev-ver" data-ev="' + e.fila + '" title="Buscar DJ para este evento">' +
+          '<span class="mapa-ev-hora">' + esc(h ? h.join('') : 'sin hora') + '</span>' +
+          chipColor('dj', e.dj || 'BUSCAR') + chipColor('ciudad', e.ciudad, ciudadCorta(e.ciudad)) +
+          (e.punto ? '' : '<span class="mapa-ev-sin">SIN UBICACIÓN</span>') +
+          '<span class="mapa-ev-txt">' + esc([e.tipoEvento, e.nombre].filter(Boolean).join(' · ')) + '</span>' +
+        '</button>' +
+        (eventoDeFila(e.fila) ? '<button type="button" class="mapa-ev-editar" data-editar="' + e.fila + '" title="Abrir en Agendar" aria-label="Abrir en Agendar">✎</button>' : '') +
+      '</div>';
+    }).join('') || '<div class="gris">Sin eventos ese día.</div>';
+    marcarEventoMapa();
+  }
+  function marcarEventoMapa() {
+    Array.prototype.forEach.call($('mEventos').querySelectorAll('.mapa-ev'), function (x) {
+      x.classList.toggle('activo', Number(x.getAttribute('data-fila')) === S.mapa.fila);
+    });
+    $('mAgendar').textContent = S.mapa.fila ? 'ABRIR EVENTO' : 'AGENDAR AQUÍ';
+  }
+
+  function pintarMarcadores(encuadrar) {
+    if (!M.mapa || !S.mapa.datos) return;
+    var r = S.mapa.datos, c = S.mapa.cercano;
+    M.djs.clearLayers();
+    M.eventos.clearLayers();
+    var lugar = {};
+    if (c && !c.error) c.djs.forEach(function (d, i) { lugar[d.nombre + '|' + d.lat + '|' + d.lng] = i; });
+    // DJs: puntos rojos; después de buscar, con su lugar (1, 2…). Tocar uno de la lista dibuja su ruta.
+    r.djs.forEach(function (d) {
+      var i = lugar[d.nombre + '|' + d.lat + '|' + d.lng];
+      var m = L.circleMarker([d.lat, d.lng], { radius: 6, color: '#7f1010', weight: 2, fillColor: '#e53935', fillOpacity: 1, bubblingMouseEvents: false });
+      m.bindTooltip(esc((i === undefined ? '' : (i + 1) + ' · ') + d.nombre), {
+        permanent: true, direction: 'right', offset: [6, 0], className: 'mapa-etq mapa-etq-dj' + (i !== undefined && i === S.mapa.elegido ? ' top' : ''),
+      });
+      if (i !== undefined) m.on('click', function () { elegirDjMapa(i); });
+      m.addTo(M.djs);
+    });
+    // Eventos del día: con el color de su DJ y «hora · DJ». Tocar uno busca DJ para ese evento.
+    var puntos = [];
+    r.eventos.forEach(function (e) {
+      if (!e.punto) return;
+      var o = e.dj ? opcion('dj', e.dj) : null;
+      var h = hora12(e.inicio);
+      var m = L.circleMarker([e.punto.lat, e.punto.lng], { radius: 9, color: '#1f2633', weight: 2, fillColor: (o && o.fondo) || '#9aa0a6', fillOpacity: 1, bubblingMouseEvents: false });
+      m.bindTooltip(esc((h ? h.texto + ' ' + h.periodo + ' · ' : '') + (e.dj || 'SIN DJ')), { permanent: true, direction: 'top', offset: [0, -9], className: 'mapa-etq' });
+      m.on('click', function () { planearEvento(e.fila); });
+      m.addTo(M.eventos);
+      puntos.push([e.punto.lat, e.punto.lng]);
+    });
+    if (encuadrar) {
+      if (!puntos.length) r.djs.forEach(function (d) { puntos.push([d.lat, d.lng]); });
+      if (puntos.length) M.mapa.fitBounds(puntos, { padding: [40, 40], maxZoom: 13 });
+    }
+  }
+  // El punto amarillo es el evento que se planea; se puede arrastrar.
+  function ponerPin(p) {
+    if (!M.mapa) return;
+    if (!p) { if (M.pin) { M.pin.remove(); M.pin = null; } return; }
+    if (M.pin) { M.pin.setLatLng([p.lat, p.lng]); return; }
+    M.pin = L.marker([p.lat, p.lng], {
+      draggable: true, zIndexOffset: 1000, keyboard: false,
+      icon: L.divIcon({ className: '', html: '<div class="pin-evento"></div>', iconSize: [22, 22], iconAnchor: [11, 11] }),
+    }).addTo(M.mapa);
+    M.pin.on('dragend', function () { var ll = M.pin.getLatLng(); ponerPunto({ lat: ll.lat, lng: ll.lng }, false); });
+  }
+  function ponerPunto(p, tocado) {
+    // Tocar fuera de un evento que ya tiene su ubicación es planear uno nuevo; si no tenía, se le pone.
+    var e = S.mapa.fila ? eventoMapa(S.mapa.fila) : null;
+    if (tocado && e && e.punto) S.mapa.fila = null;
+    S.mapa.punto = p;
+    $('mUbic').value = textoPunto(p);
+    ponerPin(p);
+    marcarEventoMapa();
+    if (S.mapa.cercano && !S.mapa.cercano.error) buscarMapa(); else limpiarCercanoMapa();
+  }
+  function planearEvento(fila) {
+    var e = eventoMapa(fila);
+    if (!e) return;
+    S.mapa.fila = fila;
+    $('mInicio').value = inputHora(e.inicio);
+    $('mHoras').value = esNumero(e.horas) ? e.horas : '';
+    S.mapa.punto = e.punto;
+    $('mUbic').value = e.punto ? textoPunto(e.punto) : '';
+    ponerPin(e.punto);
+    marcarEventoMapa();
+    if (e.punto) {
+      if (M.mapa) M.mapa.setView([e.punto.lat, e.punto.lng], Math.max(M.mapa.getZoom(), 12));
+      buscarMapa();
+    } else {
+      limpiarCercanoMapa();
+      pintarCercanoMapa({ error: 'Ese evento no tiene ubicación: toca el mapa donde es, o pega su link de Maps.' });
+    }
+  }
+
+  function buscarMapa() {
+    var dia = serialDeIso($('mFecha').value);
+    var hm = /^(\d{1,2}):(\d{2})/.exec($('mInicio').value);
+    var horas = Number($('mHoras').value);
+    var ubic = $('mUbic').value.trim();
+    var faltan = [];
+    if (!dia) faltan.push('fecha');
+    if (!hm) faltan.push('inicio');
+    if (!(horas > 0)) faltan.push('horas');
+    if (!ubic) faltan.push('ubicación (toca el mapa)');
+    if (faltan.length) { pintarCercanoMapa({ error: 'Falta: ' + faltan.join(', ') + '.' }); return; }
+    var btn = $('mBuscar');
+    btn.disabled = true;
+    btn.textContent = 'BUSCANDO…';
+    var mio = ++S.mapa.pedido;
+    function listo() { btn.disabled = false; btn.textContent = '📍 DJ CERCANO'; }
+    var dato = { fecha: dia, inicio: Number(hm[1]) * 60 + Number(hm[2]), horas: horas, ubicacion: ubic, fila: S.mapa.fila };
+    llamar('servidor', ['djCercano', dato], function (r) {
+      if (mio !== S.mapa.pedido) return;
+      listo();
+      S.mapa.cercano = r;
+      S.mapa.elegido = 0;
+      S.mapa.punto = { lat: r.punto.lat, lng: r.punto.lng };
+      ponerPin(S.mapa.punto);
+      pintarCercanoMapa(r);
+      pintarMarcadores(false);
+      dibujarRuta(true);
+    }, function (msg) {
+      if (mio !== S.mapa.pedido) return;
+      listo();
+      pintarCercanoMapa({ error: msg });
+    });
+  }
+  function pintarCercanoMapa(r) {
+    $('mCercano').innerHTML = htmlCercano(r, { elegido: S.mapa.elegido });
+    $('mCercano').hidden = false;
+  }
+  function limpiarCercanoMapa() {
+    S.mapa.pedido++;
+    S.mapa.cercano = null;
+    S.mapa.elegido = 0;
+    M.pedidoRuta++;
+    $('mCercano').hidden = true;
+    $('mCercano').innerHTML = '';
+    $('mBuscar').disabled = false;
+    $('mBuscar').textContent = '📍 DJ CERCANO';
+    if (M.ruta) M.ruta.clearLayers();
+    avisoMapa('');
+    pintarMarcadores(false);
+  }
+  function elegirDjMapa(i) {
+    S.mapa.elegido = i;
+    pintarCercanoMapa(S.mapa.cercano);
+    pintarMarcadores(false);
+    dibujarRuta(true);
+  }
+  // Ruta del DJ elegido (el #1 al buscar) hasta el evento: por calle, o en línea recta con aviso.
+  function dibujarRuta(encuadrar) {
+    if (!M.mapa) return;
+    M.ruta.clearLayers();
+    avisoMapa('');
+    var c = S.mapa.cercano;
+    if (!c || c.error || !c.djs.length) return;
+    var d = c.djs[S.mapa.elegido], p = c.punto;
+    var recta = [[d.lat, d.lng], [p.lat, p.lng]];
+    if (encuadrar) M.mapa.fitBounds(recta, { padding: [60, 60], maxZoom: 15 });
+    function enRecta(msg) {
+      L.polyline(recta, { color: '#c62828', weight: 3, dashArray: '6 8' }).addTo(M.ruta);
+      avisoMapa(msg);
+    }
+    if (c.ruta !== 'real') { enRecta(c.aviso || 'Distancia en línea recta.'); return; }
+    var clave = d.lat + ',' + d.lng + '>' + p.lat + ',' + p.lng;
+    if (M.rutas[clave]) { L.polyline(M.rutas[clave], { color: COLOR_RUTA, weight: 5, opacity: 0.85 }).addTo(M.ruta); return; }
+    var mio = ++M.pedidoRuta;
+    L.polyline(recta, { color: COLOR_RUTA, weight: 2, dashArray: '4 6', opacity: 0.6 }).addTo(M.ruta); // mientras llega
+    llamar('servidor', ['rutaDj', { desde: { lat: d.lat, lng: d.lng }, hasta: { lat: p.lat, lng: p.lng } }], function (r) {
+      if (mio !== M.pedidoRuta) return;
+      M.rutas[clave] = r.puntos;
+      M.ruta.clearLayers();
+      L.polyline(r.puntos, { color: COLOR_RUTA, weight: 5, opacity: 0.85 }).addTo(M.ruta);
+    }, function () {
+      if (mio !== M.pedidoRuta) return;
+      M.ruta.clearLayers();
+      enRecta('No se pudo dibujar la ruta por calle: se ve en línea recta.');
+    });
+  }
+
+  // Pasa lo planeado al formulario (fecha, horario, ubicación, ciudad y el DJ elegido); falta guardar.
+  function agendarDesdeMapa() {
+    var c = S.mapa.cercano && !S.mapa.cercano.error ? S.mapa.cercano : null;
+    var d = c && c.djs[S.mapa.elegido];
+    var o = d ? opcion('dj', d.nombre) : null;
+    var f = form.elements;
+    var abrir = S.mapa.fila;
+    if (abrir) {
+      var ev = eventoDeFila(abrir);
+      if (!ev) { toast('Ese evento no está en la agenda cargada.'); return; }
+      llenarForm(ev);
+      if (!f.coordenadas.value.trim() && S.mapa.punto) f.coordenadas.value = textoPunto(S.mapa.punto);
+    } else {
+      if (S.edicion) limpiarForm();
+      var dia = serialDeIso($('mFecha').value);
+      if (dia) { f.fecha.value = textoFechaCampo(dia); vistaFecha('fecha'); }
+      if ($('mInicio').value) f.inicio.value = $('mInicio').value;
+      if ($('mHoras').value) f.horas.value = $('mHoras').value;
+      var ubic = $('mUbic').value.trim();
+      if (S.mapa.punto) f.coordenadas.value = textoPunto(S.mapa.punto);
+      if (/https?:\/\//.test(ubic) && f.domicilio.value.indexOf(ubic) < 0) f.domicilio.value = (f.domicilio.value ? f.domicilio.value + ' ' : '') + ubic;
+      var ciudad = c && c.ciudad;
+      var chip = ciudad && Array.prototype.filter.call(form.querySelectorAll('[data-chips="ciudad"] .chip'), function (b) {
+        return !b.hidden && normal(b.getAttribute('data-valor')) === normal(ciudad);
+      })[0];
+      if (chip && normal(f.ciudad.value) !== normal(ciudad)) chip.click();
+    }
+    if (o) armarDj(o.valor);
+    revisarOcupados();
+    mostrarForm(true);
+    $('panelForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    toast((abrir ? 'Evento abierto' : 'Pasado a Agendar') + (o ? ' · DJ ' + o.valor : '') + '. Revisa y GUARDA.');
   }
 
   // Borra el evento que se está editando, también de la hoja (los de abajo suben).
@@ -1402,7 +1777,7 @@
       var dias = Math.floor(a.fecha) - Math.floor(b.fecha);
       return (fin ? -dias : dias) || (minutos(a.inicio) || 0) - (minutos(b.inicio) || 0) || a.fila - b.fila;
     });
-    $('verPasados').closest('.toggle').hidden = fin;
+    $('verPasados').closest('.toggle').hidden = S.vista !== 'agenda';
 
     $('conteo').textContent = evs.length;
     if (!evs.length) {
@@ -1556,6 +1931,38 @@
     var b = ev.target.closest('[data-usar]');
     if (b && !b.disabled && b.getAttribute('data-usar')) usarDjCercano(b.getAttribute('data-usar'));
   });
+  // MAPA
+  $('mFecha').addEventListener('change', cargarDiaMapa);
+  $('mBuscar').addEventListener('click', buscarMapa);
+  $('mAgendar').addEventListener('click', agendarDesdeMapa);
+  ['mInicio', 'mHoras'].forEach(function (id) {
+    $(id).addEventListener('change', function () { if (S.mapa.cercano && !S.mapa.cercano.error) buscarMapa(); });
+  });
+  $('mUbic').addEventListener('change', function () {
+    var p = puntoDeTexto(this.value);
+    if (p) { ponerPunto(p, true); if (M.mapa) M.mapa.setView([p.lat, p.lng], Math.max(M.mapa.getZoom(), 12)); return; }
+    S.mapa.punto = null; // un link: se ubica al buscar
+    ponerPin(null);
+    limpiarCercanoMapa();
+  });
+  $('mUbic').addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter') { ev.preventDefault(); this.blur(); buscarMapa(); }
+  });
+  $('mCercano').addEventListener('click', function (ev) {
+    if (ev.target.closest('[data-cerrar]')) { limpiarCercanoMapa(); return; }
+    var b = ev.target.closest('[data-ver]');
+    if (b) elegirDjMapa(Number(b.getAttribute('data-ver')));
+  });
+  $('mEventos').addEventListener('click', function (ev) {
+    var ed = ev.target.closest('[data-editar]');
+    if (ed) {
+      var e = eventoDeFila(Number(ed.getAttribute('data-editar')));
+      if (e) { llenarForm(e); mostrarForm(true); $('panelForm').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      return;
+    }
+    var b = ev.target.closest('[data-ev]');
+    if (b) planearEvento(Number(b.getAttribute('data-ev')));
+  });
   $('btnMostrarForm').addEventListener('click', function () { limpiarForm(); mostrarForm(true); });
   $('btnActualizar').addEventListener('click', function () { cargar(false); });
   form.elements.total.addEventListener('input', calcularResta);
@@ -1625,7 +2032,12 @@
         x.classList.toggle('activa', activa);
         x.setAttribute('aria-selected', String(activa));
       });
+      var mapa = S.vista === 'mapa';
+      ['conteo', 'buscar', 'filtroCiudad'].forEach(function (id) { $(id).hidden = mapa; });
+      document.querySelector('.tabla-caja').hidden = mapa;
+      $('vistaMapa').hidden = !mapa;
       pintarLista();
+      if (mapa) abrirMapa();
     });
   });
   $('verPasados').addEventListener('change', function () { S.verPasados = this.checked; pintarLista(); });

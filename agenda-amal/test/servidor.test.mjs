@@ -293,6 +293,17 @@ function conRutas(h, { clave = 'CLAVE_PRUEBA', falla = false, redirecciones = {}
         return { getResponseCode: () => 302, getHeaders: () => ({ Location: redirecciones[url] }), getContentText: () => '' };
       }
       if (!url.includes('openrouteservice')) throw new Error('URL inesperada ' + url);
+      if (url.includes('/directions/')) {
+        r.peticiones.push({ url, opts });
+        if (falla) return { getResponseCode: () => 500, getContentText: () => 'error' };
+        return {
+          getResponseCode: () => 200,
+          getContentText: () => JSON.stringify({ features: [{
+            geometry: { coordinates: [[-101.6, 21.2], [-101.65, 21.15], [-101.686, 21.125]] },
+            properties: { summary: { distance: 4230, duration: 365 } },
+          }] }),
+        };
+      }
       r.peticiones.push({ url, opts, cuerpo: JSON.parse(opts.payload) });
       if (falla) return { getResponseCode: () => 500, getContentText: () => 'error' };
       const cuerpo = JSON.parse(opts.payload);
@@ -408,6 +419,60 @@ test('DJ CERCANO: datos que faltan o ubicación que no se entiende', () => {
   assert.throws(() => sinDjs.llamar('servidor', 'djCercano', pedidoCercano()), /pestaña DATA/);
 });
 
+test('MAPA: eventos del día con su ubicación (coordenadas o link de Maps) y los DJs de DATA', () => {
+  const h = crearHoja({
+    eventos: [
+      ...BASE_CERCANO(),
+      eventoEjemplo(2, { DJ: 'DJ TRES', 'INICIO DEL EVENTO': 12 / 24, COORDENADAS: '21.11, -101.66', DOMICILIO: 'Salón' }),
+      eventoEjemplo(2, { DJ: 'DJ TRES', 'INICIO DEL EVENTO': 0.9, DOMICILIO: 'Jardín https://maps.app.goo.gl/corto' }),
+      eventoEjemplo(2, { DJ: '', DOMICILIO: 'Calle 5, 23' }), // sin ubicación
+      eventoEjemplo(3, { COORDENADAS: '21.0, -101.0' }), // otro día
+    ],
+    djs: DJS_DATA,
+  });
+  const rutas = conRutas(h, { redirecciones: { 'https://maps.app.goo.gl/corto': 'https://www.google.com/maps/place/J/@21.14,-101.7,17z' } });
+  const cache = {};
+  h.contexto.CacheService = { getScriptCache: () => ({ get: (k) => cache[k] || null, put: (k, v) => { cache[k] = v; } }) };
+  h.contexto.Utilities.base64Encode = (b) => Buffer.from(b).toString('base64');
+  h.contexto.Utilities.computeDigest = (_, s) => [...createHash('md5').update(s).digest()];
+  h.contexto.Utilities.DigestAlgorithm = { MD5: 'MD5' };
+  const r = h.llamar('servidor', 'mapa', { fecha: HOY + 2 });
+  assert.equal(r.dia, HOY + 2);
+  assert.deepEqual(r.djs.map((d) => d.nombre), ['DJ UNO', 'DJ DOS', 'DJ TRES', 'DJ GDL']);
+  // Ordenados por hora; el link del domicilio (https://maps.example/x) no trae coordenadas
+  assert.deepEqual(r.eventos.map((e) => [e.dj, e.punto]), [
+    ['DJ DOS', null],
+    ['DJ TRES', { lat: 21.11, lng: -101.66 }],
+    ['DJ UNO', null],
+    ['', null],
+    ['DJ TRES', { lat: 21.14, lng: -101.7 }],
+  ]);
+  assert.ok(r.eventos.every((e) => e.fila && e.huella));
+  // El link corto se recuerda: la segunda vez no se vuelve a resolver
+  const antes = Object.keys(cache).length;
+  assert.ok(antes >= 1);
+  h.contexto.UrlFetchApp.fetch = () => { throw new Error('no debía volver a resolver'); };
+  const otra = h.llamar('servidor', 'mapa', { fecha: HOY + 2 });
+  assert.deepEqual(otra.eventos[4].punto, { lat: 21.14, lng: -101.7 });
+  assert.equal(rutas.peticiones.length, 0, 'el mapa del día no gasta rutas');
+  assert.throws(() => h.llamar('servidor', 'mapa', {}), /Falta la fecha/);
+});
+
+test('MAPA: ruta por calle entre un DJ y el evento, para dibujarla', () => {
+  const h = crearHoja({ eventos: BASE(), djs: DJS_DATA });
+  const rutas = conRutas(h);
+  const r = h.llamar('servidor', 'rutaDj', { desde: { lat: 21.2, lng: -101.6 }, hasta: EVENTO_LEON });
+  assert.deepEqual(r.puntos, [[21.2, -101.6], [21.15, -101.65], [21.125, -101.686]]);
+  assert.equal(r.km, 4.2);
+  assert.equal(r.min, 6);
+  assert.match(rutas.peticiones[0].url, /directions\/driving-car\?api_key=CLAVE_PRUEBA&start=-101\.6,21\.2&end=-101\.686,21\.125$/);
+  conRutas(h, { clave: null });
+  assert.throws(() => h.llamar('servidor', 'rutaDj', { desde: { lat: 21.2, lng: -101.6 }, hasta: EVENTO_LEON }), /Sin clave/);
+  conRutas(h, { falla: true });
+  assert.throws(() => h.llamar('servidor', 'rutaDj', { desde: { lat: 21.2, lng: -101.6 }, hasta: EVENTO_LEON }), /No se pudo calcular la ruta/);
+  assert.throws(() => h.llamar('servidor', 'rutaDj', { desde: {}, hasta: EVENTO_LEON }), /Faltan los puntos/);
+});
+
 test('sin el servicio Google Sheets API: mensaje claro', () => {
   const h = crearHoja({ eventos: BASE() });
   h.contexto.Sheets = undefined;
@@ -426,7 +491,7 @@ test('la página se toma de GitHub; si falla, del archivo Index', () => {
   let descargas = 0;
   let respuesta = { codigo: 200, texto: PAGINA };
   const guardado = {};
-  h.contexto.CacheService = { getScriptCache: () => ({ get: (k) => guardado[k] || null, put: (k, v) => { guardado[k] = v; } }) };
+  h.contexto.CacheService = { getScriptCache: () => cacheDePrueba(guardado) };
   h.contexto.UrlFetchApp = {
     fetch: () => {
       descargas++;
@@ -442,14 +507,14 @@ test('la página se toma de GitHub; si falla, del archivo Index', () => {
   assert.equal(h.contexto.paginaHtml_(), PAGINA);
   assert.equal(descargas, 1, 'la segunda vez sale de la caché');
 
-  delete guardado.pagina;
+  for (const k of Object.keys(guardado)) delete guardado[k];
   respuesta = { codigo: 404, texto: '404: Not Found' };
   assert.equal(h.contexto.paginaHtml_(), 'ARCHIVO Index');
   respuesta = { codigo: 200, texto: '<html>página de error</html>' };
   assert.equal(h.contexto.paginaHtml_(), 'ARCHIVO Index', 'no usa algo que no es la agenda');
   respuesta = 'sin red';
   assert.equal(h.contexto.paginaHtml_(), 'ARCHIVO Index');
-  assert.equal(guardado.pagina, undefined, 'lo que falló no se guarda');
+  assert.deepEqual(Object.keys(guardado), [], 'lo que falló no se guarda');
 
   CONFIG.URL_PAGINA = '';
   const antes = descargas;
@@ -460,7 +525,32 @@ test('la página se toma de GitHub; si falla, del archivo Index', () => {
 test('la página de GitHub es la misma que la del repositorio', () => {
   const html = fs.readFileSync(new URL('../Index.html', import.meta.url), 'utf8');
   assert.ok(html.includes('id="panelForm"') && html.includes('google.script.run'));
-  assert.ok(Buffer.byteLength(html) < 100 * 1024, 'cabe en la caché de Apps Script (100 KB)');
+  assert.ok(Buffer.byteLength(html) < 1000 * 1024, 'cabe en la caché en pedazos');
+});
+
+test('la página grande se guarda en la caché en pedazos de menos de 100 KB', () => {
+  const h = crearHoja({ eventos: BASE() });
+  const guardado = {};
+  h.contexto.CacheService = { getScriptCache: () => cacheDePrueba(guardado) };
+  let descargas = 0;
+  const real = fs.readFileSync(new URL('../Index.html', import.meta.url), 'utf8');
+  // Más grande que la real y con emojis justo en el corte de cada pedazo
+  const relleno = 'x'.repeat(23999) + '📍';
+  const PAGINA = real + '<!--' + relleno.repeat(6) + 'ñ🎧-->';
+  h.contexto.UrlFetchApp = { fetch: () => { descargas++; return { getResponseCode: () => 200, getContentText: () => PAGINA }; } };
+  assert.equal(h.contexto.paginaHtml_(), PAGINA);
+  const pedazos = Object.keys(guardado).filter((k) => /^pagina:\d+$/.test(k));
+  assert.ok(pedazos.length > 1);
+  assert.equal(guardado['pagina:n'], String(pedazos.length));
+  for (const k of pedazos) {
+    assert.ok(Buffer.byteLength(guardado[k]) < 100 * 1024, k + ' cabe');
+    assert.ok(!/[\uD800-\uDBFF]$/.test(guardado[k]), k + ' no parte un emoji');
+  }
+  assert.equal(h.contexto.paginaHtml_(), PAGINA);
+  assert.equal(descargas, 1, 'la segunda vez sale de la caché');
+  delete guardado['pagina:2']; // la caché puede soltar un pedazo: se vuelve a descargar
+  assert.equal(h.contexto.paginaHtml_(), PAGINA);
+  assert.equal(descargas, 2);
 });
 
 test('DJs por ciudad: los que trabajaron ahí en los últimos meses o tienen eventos', () => {
@@ -480,6 +570,21 @@ test('DJs por ciudad: los que trabajaron ahí en los últimos meses o tienen eve
 const CODIGO = fs.readFileSync(new URL('../Codigo.gs', import.meta.url), 'utf8');
 const VERSION = Number(/const VERSION_SERVIDOR = (\d+);/.exec(CODIGO)[1]);
 const conVersion = (codigo, v) => codigo.replace(/const VERSION_SERVIDOR = \d+;/, `const VERSION_SERVIDOR = ${v};`);
+
+// Caché como la de Apps Script (con putAll/getAll), guardada en «guardado».
+function cacheDePrueba(guardado) {
+  return {
+    get: (k) => (k in guardado ? guardado[k] : null),
+    put: (k, v) => { guardado[k] = v; },
+    getAll: (ks) => Object.fromEntries(ks.filter((k) => k in guardado).map((k) => [k, guardado[k]])),
+    putAll: (vals) => {
+      for (const [k, v] of Object.entries(vals)) {
+        if (Buffer.byteLength(v) > 100 * 1024) throw new Error('Argumento demasiado grande: value');
+      }
+      Object.assign(guardado, vals);
+    },
+  };
+}
 
 function conGithub(h, codigoRemoto) {
   const r = { descargas: 0, urls: [], cache: {} };
