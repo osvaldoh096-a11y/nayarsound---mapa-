@@ -33,7 +33,26 @@ const h = crearHoja({
     eventoEjemplo(40, { 'NOMBRE CLIENTE': 'Evento Lejano', ANTICIPO: '', 'INICIO DEL EVENTO': 22 / 24, 'TOT.HORAS': 8 }),
     eventoEjemplo(70, { DJ: '', 'NOMBRE CLIENTE': 'Sin DJ Aún' }), // León, sin DJ
   ],
+  // Pestaña DATA (DJ CERCANO): ubicaciones inventadas
+  djs: [
+    ['LEON', 'DJ UNO', '21.13, -101.68'],
+    ['LEON', 'DJ DOS', '21.10, -101.70'],
+    ['LEON', 'DJ TRES', '21.20, -101.60'],
+    ['LEON', 'NUEVO DJ', '21.12, -101.69'],
+    ['GUADALAJARA', 'DJ DOS', '20.66, -103.35'],
+  ],
 });
+// OpenRouteService simulado (minutos inventados): DJ TRES llega antes aunque esté más lejos en línea recta
+const MINUTOS_RUTA = { '21.2,-101.6': 6, '21.1,-101.7': 9, '21.13,-101.68': 14, '21.12,-101.69': 3 };
+h.contexto.PropertiesService = { getScriptProperties: () => ({ getProperty: (k) => (k === 'ORS_KEY' ? 'CLAVE_PRUEBA' : null) }) };
+h.contexto.UrlFetchApp = {
+  fetch(url, opts) {
+    if (!url.includes('openrouteservice')) throw new Error('sin red');
+    const locs = JSON.parse(opts.payload).locations.slice(1);
+    const min = locs.map(([lng, lat]) => MINUTOS_RUTA[lat + ',' + lng]);
+    return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ durations: [min.map((m) => m * 60)], distances: [min.map((m) => m * 700)] }) };
+  },
+};
 
 const errores = [];
 const browser = await chromium.launch();
@@ -272,6 +291,48 @@ assert.match(await page.locator('tr.evento', { hasText: 'Cliente Pasado' }).loca
 await page.click('.pestana[data-vista="agenda"]');
 assert.equal(await page.locator('tr.evento').count(), 7);
 assert.equal(await page.locator('#verPasados').isVisible(), true);
+
+// 3c) DJ CERCANO: junto al DJ; con fecha, hora y ubicación ordena por ruta real y dice quién está libre
+await page.click('#btnCancelar');
+await page.fill('input[name=horas]', '');
+await page.click('#btnCercano');
+await page.waitForSelector('#cercano:not([hidden])');
+assert.equal(await page.locator('#cercano .cercano-aviso').textContent(), 'Falta: fecha, inicio, horas, ubicación (coordenadas o link de Maps en domicilio).');
+await page.fill('input[name=fecha]', '26 diciembre'); // Marta Demo: DJ UNO en León 6–11 pm
+await page.fill('input[name=inicio]', '20:00');
+await page.fill('input[name=horas]', '4');
+await page.click('[data-chips=ciudad] .chip[data-valor="LEON"]');
+await page.fill('input[name=coordenadas]', '21.125, -101.686');
+await page.click('#btnCercano');
+await page.waitForSelector('#cercano .cercano-dj');
+const filasCercano = () => page.locator('#cercano .cercano-dj').evaluateAll((fs) => fs.map((f) =>
+  [f.querySelector('.pill') ? f.querySelector('.pill').textContent : '', f.querySelector('.cercano-dist').textContent, f.querySelector('.cercano-estado').textContent]));
+assert.deepEqual(await filasCercano(), [
+  ['NUEVO DJ', '3 min · 2.1 km', 'DISPONIBLE'],
+  ['DJ TRES', '6 min · 4.2 km', 'DISPONIBLE'],
+  ['DJ DOS', '9 min · 6.3 km', 'DISPONIBLE'],
+  ['DJ UNO', '14 min · 9.8 km', 'OCUPADO'],
+]);
+assert.match(await page.locator('#cercano .cercano-msg').textContent(), /^LEON · ruta por calle$/);
+assert.match(await page.locator('#cercano .cercano-dj').nth(3).textContent(), /Evento 6 pm–11 pm/);
+// El que no está en la lista de DJs de la hoja no se puede elegir
+assert.equal(await page.locator('#cercano .cercano-usar').first().isDisabled(), true);
+assert.match(await page.locator('#cercano .cercano-dj').first().textContent(), /No está en la lista de DJs/);
+assert.match(await page.locator('#cercano .cercano-ruta').nth(1).getAttribute('href'), /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&origin=21\.2,-101\.6&destination=21\.125,-101\.686/);
+if (CAPTURAS) await page.locator('#panelForm').screenshot({ path: path.join(CAPTURAS, 'agenda-cercano.png') });
+await page.evaluate(() => { document.querySelector('#toast').textContent = ''; });
+await page.locator('#cercano .cercano-usar').nth(1).click(); // DJ TRES
+assert.equal(await page.inputValue('select[name=dj]'), 'DJ TRES');
+await page.waitForFunction(() => /DJ: DJ TRES/.test(document.querySelector('#toast').textContent));
+assert.equal(await page.locator('#cercano .cercano-dj.elegido .pill').textContent(), 'DJ TRES');
+// Con un link de Google Maps en domicilio (sin coordenadas) también busca
+await page.fill('input[name=coordenadas]', '');
+await page.fill('input[name=domicilio]', 'Salón X https://www.google.com/maps/search/?api=1&query=21.125,-101.686');
+await page.click('#btnCercano');
+await page.waitForFunction(() => document.querySelectorAll('#cercano .cercano-dj').length === 4);
+await page.click('#cercano [data-cerrar]');
+assert.equal(await page.locator('#cercano').isVisible(), false);
+await page.click('#btnCancelar');
 
 // 4) Guardar vacío: errores, sin llamar al servidor
 const escriturasAntes = h.registro.escrituras;
@@ -524,6 +585,17 @@ const conRendija = await movil.evaluate(() => {
 });
 assert.deepEqual(conRendija, []);
 assert.ok(anchoDoc <= 390, 'sin desbordes horizontales en celular: ' + anchoDoc);
+// DJ CERCANO en celular: cabe sin desbordar
+await movil.click('#btnCancelar');
+await movil.fill('input[name=fecha]', '26 diciembre');
+await movil.fill('input[name=inicio]', '20:00');
+await movil.click('[data-chips=ciudad] .chip[data-valor="LEON"]');
+await movil.fill('input[name=coordenadas]', '21.125, -101.686');
+await movil.click('#btnCercano');
+await movil.waitForSelector('#cercano .cercano-dj');
+assert.ok(await movil.evaluate(() => document.documentElement.scrollWidth) <= 390, 'DJ CERCANO cabe en celular');
+if (CAPTURAS) await movil.locator('#cercano').screenshot({ path: path.join(CAPTURAS, 'agenda-cercano-celular.png') });
+await movil.click('#btnCancelar');
 if (CAPTURAS) {
   await movil.evaluate(() => document.querySelector('#panelLista').scrollIntoView());
   await movil.screenshot({ path: path.join(CAPTURAS, 'agenda-celular-derecha.png') });

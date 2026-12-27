@@ -12,7 +12,7 @@
 
 // Versión de este archivo. SÚBELA EN CADA CAMBIO: la copia instalada en Apps Script
 // descarga este archivo de GitHub y lo usa solo si su versión es más nueva que la suya.
-const VERSION_SERVIDOR = 5;
+const VERSION_SERVIDOR = 6;
 
 const CONFIG = {
   TABLA: 'TABLA AGENDA', // nombre de la tabla de eventos
@@ -27,6 +27,29 @@ const CONFIG = {
   // código trae errores, se usa la copia instalada. Vacío = usar siempre la copia instalada.
   URL_SERVIDOR: 'https://raw.githubusercontent.com/osvaldoh096-a11y/nayarsound---mapa-/claude/elegant-pascal-2veuyu/agenda-amal/Codigo.gs',
   MINUTOS_CACHE: 1,      // cuánto tiempo se reutiliza lo descargado (página y servidor)
+};
+
+// DJ CERCANO (como en el MAPA): qué DJ queda más cerca de un evento, por ruta real por calle,
+// y si está libre a esa hora. Los DJs y sus ubicaciones salen de la pestaña DATA (P = CIUDAD,
+// Q = NOMBRE, R = COORDENADAS, desde la fila 3). La ruta se calcula con OpenRouteService; su
+// clave NO va en este archivo: se guarda en Apps Script > Configuración del proyecto >
+// Propiedades de la secuencia de comandos, con el nombre ORS_KEY. Sin clave (o si falla) se usa
+// la distancia en línea recta y se avisa.
+const DJ_CERCANO = {
+  HOJA: 'DATA',
+  FILA: 3, COL_CIUDAD: 16, COL_NOMBRE: 17, COL_COORD: 18, ULTIMA_FILA: 500,
+  TRASLADO_MIN: 60,       // colchón entre el fin de un evento y el inicio del siguiente
+  MAX_DESTINOS: 50,       // cuántos DJs se mandan a calcular ruta (los más cercanos en línea recta)
+  PROPIEDAD_CLAVE: 'ORS_KEY',
+  URL_MATRIZ: 'https://api.openrouteservice.org/v2/matrix/driving-car',
+};
+// Zonas de cada ciudad (las mismas del MAPA): centro y medio ancho en km. Solo se usan si el
+// formulario aún no tiene ciudad.
+const ZONAS_CIUDAD = {
+  TEPIC: { lat: 21.5041, lng: -104.8946, km: 8 },
+  GUADALAJARA: { lat: 20.6597, lng: -103.3496, km: 20 },
+  LEON: { lat: 21.1250, lng: -101.6860, km: 15 },
+  QUERETARO: { lat: 20.5888, lng: -100.3899, km: 15 },
 };
 // Cuando este código corre descargado de GitHub, la copia instalada le pasa el ID de la hoja.
 if (typeof AJUSTES_INSTALADOS !== 'undefined' && AJUSTES_INSTALADOS) CONFIG.ID_HOJA = AJUSTES_INSTALADOS.ID_HOJA;
@@ -158,7 +181,7 @@ function guardarEvento(datos) { return funcion_('guardarEvento')(datos); }
 /** Para funciones nuevas sin pegar código: la página puede llamar servidor('nombre', dato). */
 function servidor(nombre, dato) { return funcion_(String(nombre))(dato); }
 
-const API_PUBLICA = { obtenerDatos: obtenerDatos_, guardarEvento: guardarEvento_, eliminarEvento: eliminarEvento_, pagina: paginaHtml_ };
+const API_PUBLICA = { obtenerDatos: obtenerDatos_, guardarEvento: guardarEvento_, eliminarEvento: eliminarEvento_, djCercano: djCercano_, pagina: paginaHtml_ };
 
 function funcion_(nombre) {
   const api = servidorRemoto_() || API_PUBLICA;
@@ -330,6 +353,241 @@ function eliminarEvento_(datos) {
   } finally {
     candado.releaseLock();
   }
+}
+
+/**
+ * DJ CERCANO. dato = { fecha: serial, inicio: minutos desde las 0:00, horas, ubicacion: texto
+ * (coordenadas o link de Google Maps, también corto), ciudad?, fila? (el evento que se edita,
+ * para no compararlo consigo mismo) }.
+ * Devuelve los DJs ordenados por tiempo de manejo (o por km si no hubo ruta real), cada uno con
+ * DISPONIBLE / OCUPADO / 2º EVENTO para esa fecha y hora. El estado no cambia el orden.
+ */
+function djCercano_(dato) {
+  if (!dato || typeof dato !== 'object') throw new Error('No llegaron los datos del evento.');
+  const dia = Math.floor(Number(dato.fecha));
+  const inicio = Number(dato.inicio);
+  const horas = Number(dato.horas);
+  const faltan = [];
+  if (!isFinite(dia) || dia <= 0) faltan.push('fecha');
+  if (dato.inicio === '' || dato.inicio === null || !isFinite(inicio) || inicio < 0 || inicio >= 1440) faltan.push('inicio');
+  if (!isFinite(horas) || horas <= 0) faltan.push('horas');
+  if (!String(dato.ubicacion || '').trim()) faltan.push('ubicación');
+  if (faltan.length) throw new Error('Falta: ' + faltan.join(', ') + '.');
+
+  const punto = ubicacion_(String(dato.ubicacion));
+  if (!punto) throw new Error('No encontré la ubicación. Pega coordenadas (21.12, -101.64) o un link de Google Maps.');
+
+  const t = leer_();
+  const todos = djsConUbicacion_(t);
+  if (!todos.length) throw new Error('No hay DJs con ubicación en la pestaña DATA (columnas P:R).');
+
+  const ciudad = normal_(dato.ciudad) || ciudadDePunto_(punto);
+  let pool = ciudad ? todos.filter(function (d) { return normal_(d.ciudad) === ciudad; }) : todos.slice();
+  const ampliado = !pool.length;
+  if (ampliado) pool = todos.slice();
+
+  pool.forEach(function (d) { d.km = kmEntre_(punto, d); d.min = null; });
+  pool.sort(function (a, b) { return a.km - b.km; });
+  pool = pool.slice(0, DJ_CERCANO.MAX_DESTINOS);
+
+  let ruta = 'real';
+  let aviso = '';
+  const clave = claveOrs_();
+  if (!clave) {
+    ruta = 'recta';
+    aviso = 'Sin clave de OpenRouteService: distancia en línea recta.';
+  } else {
+    try {
+      matrizOrs_(clave, punto, pool);
+      pool.sort(function (a, b) {
+        return (a.min === null ? Infinity : a.min) - (b.min === null ? Infinity : b.min) || a.km - b.km;
+      });
+    } catch (e) {
+      ruta = 'recta';
+      aviso = 'No se pudo calcular la ruta real: distancia en línea recta.';
+      pool.forEach(function (d) { d.min = null; });
+    }
+  }
+
+  const delDia = t.eventos.filter(function (e) {
+    return !e.vacia && typeof e.fecha === 'number' && Math.floor(e.fecha) === dia && e.fila !== Number(dato.fila);
+  });
+  const fin = inicio + horas * 60;
+  const djs = pool.map(function (d) {
+    const r = { nombre: d.nombre, ciudad: d.ciudad, km: Math.round(d.km * 10) / 10, min: d.min === null ? null : Math.round(d.min), lat: d.lat, lng: d.lng };
+    const suyos = delDia.filter(function (e) { return normal_(e.dj) === normal_(d.nombre); });
+    let choque = null;
+    suyos.forEach(function (e) {
+      if (choque) return;
+      const ini = minutosDe_(e.inicio);
+      const dur = Number(e.horas);
+      if (ini === null || !isFinite(dur) || dur <= 0) { choque = 'Evento sin horario ese día'; return; }
+      const finE = ini + dur * 60;
+      if (inicio < finE + DJ_CERCANO.TRASLADO_MIN && ini < fin + DJ_CERCANO.TRASLADO_MIN) {
+        choque = 'Evento ' + horaTexto_(ini) + '–' + horaTexto_(finE);
+      }
+    });
+    if (choque) {
+      r.estado = 'OCUPADO';
+      r.detalle = choque;
+    } else if (suyos.length) {
+      r.estado = '2º EVENTO';
+      let antes = null, despues = null;
+      suyos.forEach(function (e) {
+        const ini = minutosDe_(e.inicio);
+        const finE = ini + Number(e.horas) * 60;
+        if (finE <= inicio) { if (!antes || finE > antes) antes = finE; }
+        else if (ini >= fin) { if (despues === null || ini < despues) despues = ini; }
+      });
+      r.detalle = antes !== null
+        ? 'Termina otro a las ' + horaTexto_(antes) + ' · ' + tiempoTexto_(inicio - antes) + ' para llegar'
+        : despues !== null ? 'Tiene otro a las ' + horaTexto_(despues) + ' · ' + tiempoTexto_(despues - fin) + ' después' : '';
+    } else {
+      r.estado = 'DISPONIBLE';
+      r.detalle = '';
+    }
+    return r;
+  });
+
+  return { punto: punto, ciudad: ciudad, ampliado: ampliado, ruta: ruta, aviso: aviso, djs: djs };
+}
+
+/** DJs de la pestaña DATA con coordenadas válidas: [{ nombre, ciudad, lat, lng }]. */
+function djsConUbicacion_(t) {
+  const c = DJ_CERCANO;
+  const res = api_().Spreadsheets.Values.get(t.id, rangoA1_(c.HOJA, c.FILA, c.COL_CIUDAD, c.ULTIMA_FILA, c.COL_COORD), {
+    valueRenderOption: 'UNFORMATTED_VALUE',
+    dateTimeRenderOption: 'SERIAL_NUMBER',
+  });
+  const out = [];
+  (res.values || []).forEach(function (f) {
+    const nombre = String(f[1] === undefined || f[1] === null ? '' : f[1]).trim();
+    const p = coordenadas_(String(f[2] === undefined || f[2] === null ? '' : f[2]), false);
+    if (nombre && p) out.push({ nombre: nombre, ciudad: String(f[0] || '').trim(), lat: p.lat, lng: p.lng });
+  });
+  return out;
+}
+
+/** Coordenadas en un texto. En links se piden decimales (para no confundir otros números). */
+function coordenadas_(texto, esLink) {
+  let s = String(texto || '');
+  try { s = decodeURIComponent(s); } catch (e) { /* se usa tal cual */ }
+  // Texto suelto: solo «lat, lng» (así «Calle 5, 23» no se toma como coordenadas).
+  const m = esLink
+    ? /(-?\d{1,3}\.\d+)[\s+]*,[\s+]*(-?\d{1,3}\.\d+)/.exec(s) || /!3d(-?\d{1,3}\.\d+)!4d(-?\d{1,3}\.\d+)/.exec(s)
+    : /^\s*(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(s);
+  if (!m) return null;
+  const lat = parseFloat(m[1]), lng = parseFloat(m[2]);
+  if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return { lat: lat, lng: lng };
+}
+
+/** Ubicación del evento: coordenadas o un link de Google Maps (los cortos se siguen hasta el largo). */
+function ubicacion_(texto) {
+  const link = /https?:\/\/\S+/.exec(texto);
+  if (!link) return coordenadas_(texto, false);
+  let url = link[0];
+  let p = coordenadas_(url, true);
+  for (let i = 0; !p && i < 5; i++) {
+    let r;
+    try {
+      r = UrlFetchApp.fetch(url, { followRedirects: false, muteHttpExceptions: true });
+    } catch (e) {
+      return null;
+    }
+    const enc = r.getHeaders ? r.getHeaders() : {};
+    const destino = enc.Location || enc.location;
+    if (destino) {
+      url = destino;
+      p = coordenadas_(url, true);
+      continue;
+    }
+    // Sin más redirecciones: a veces las coordenadas vienen dentro de la página.
+    const html = String(r.getContentText ? r.getContentText() : '');
+    const m = /!3d(-?\d{1,3}\.\d+)!4d(-?\d{1,3}\.\d+)/.exec(html) || /@(-?\d{1,3}\.\d+),(-?\d{1,3}\.\d+)/.exec(html);
+    if (m) p = { lat: parseFloat(m[1]), lng: parseFloat(m[2]) };
+    break;
+  }
+  return p;
+}
+
+function ciudadDePunto_(p) {
+  const claves = Object.keys(ZONAS_CIUDAD);
+  for (let i = 0; i < claves.length; i++) {
+    const z = ZONAS_CIUDAD[claves[i]];
+    const dLat = z.km / 111.32;
+    const dLng = z.km / (111.32 * Math.cos(z.lat * Math.PI / 180));
+    if (Math.abs(p.lat - z.lat) <= dLat && Math.abs(p.lng - z.lng) <= dLng) return claves[i];
+  }
+  return '';
+}
+
+function kmEntre_(a, b) {
+  const rad = function (x) { return x * Math.PI / 180; };
+  const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+function claveOrs_() {
+  try {
+    return String(PropertiesService.getScriptProperties().getProperty(DJ_CERCANO.PROPIEDAD_CLAVE) || '').trim();
+  } catch (e) {
+    return '';
+  }
+}
+
+/** Tiempo y distancia de manejo del evento a cada DJ, en una sola llamada. */
+function matrizOrs_(clave, punto, djs) {
+  const r = UrlFetchApp.fetch(DJ_CERCANO.URL_MATRIZ, {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { Authorization: clave },
+    payload: JSON.stringify({
+      locations: [[punto.lng, punto.lat]].concat(djs.map(function (d) { return [d.lng, d.lat]; })),
+      sources: [0],
+      destinations: djs.map(function (_, i) { return i + 1; }),
+      metrics: ['distance', 'duration'],
+    }),
+    muteHttpExceptions: true,
+  });
+  if (r.getResponseCode() !== 200) throw new Error('OpenRouteService respondió ' + r.getResponseCode());
+  const d = JSON.parse(r.getContentText());
+  const dist = d.distances && d.distances[0];
+  const dur = d.durations && d.durations[0];
+  if (!dist || !dur) throw new Error('OpenRouteService sin distancias');
+  djs.forEach(function (dj, i) {
+    if (dist[i] !== null && dist[i] !== undefined) dj.km = dist[i] / 1000;
+    dj.min = dur[i] === null || dur[i] === undefined ? null : dur[i] / 60;
+  });
+}
+
+/** Minutos desde las 0:00 de una celda de hora (número de la hoja o texto como «6 pm», «18:30»). */
+function minutosDe_(v) {
+  if (typeof v === 'number') {
+    if (!isFinite(v)) return null;
+    return Math.round((v - Math.floor(v)) * 1440) % 1440;
+  }
+  const m = /(\d{1,2})(?::(\d{2}))?\s*(a\.?\s*m\.?|p\.?\s*m\.?)?/i.exec(String(v || ''));
+  if (!m) return null;
+  let h = Number(m[1]);
+  const min = Number(m[2] || 0);
+  const ampm = (m[3] || '').toLowerCase().charAt(0);
+  if (ampm === 'p' && h < 12) h += 12;
+  if (ampm === 'a' && h === 12) h = 0;
+  if (h > 23 || min > 59) return null;
+  return h * 60 + min;
+}
+
+function horaTexto_(min) {
+  const m = ((Math.round(min) % 1440) + 1440) % 1440;
+  const h = Math.floor(m / 60);
+  return (h % 12 || 12) + (m % 60 ? ':' + ('0' + (m % 60)).slice(-2) : '') + (h < 12 ? ' am' : ' pm');
+}
+
+function tiempoTexto_(min) {
+  const h = Math.floor(min / 60), m = Math.round(min % 60);
+  return h ? h + ' h' + (m ? ' ' + m + ' min' : '') : m + ' min';
 }
 
 /* ------------------------------------------------------------------ */

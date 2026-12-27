@@ -115,6 +115,30 @@
   input:focus, select:focus, textarea:focus { outline: none; border-color: var(--acento); box-shadow: 0 0 0 3px rgba(37,99,235,.15); background: #fff; }
   input::placeholder, textarea::placeholder { color: #b3ab9b; }
   select option { background: #fff; color: var(--text); }
+  /* DJ CERCANO: junto al DJ; la lista sale debajo */
+  .dj-fila { display: flex; gap: 6px; }
+  .dj-fila select { flex: 1 1 auto; min-width: 0; }
+  .btn-cercano { height: 32px; flex: 0 0 auto; }
+  .cercano { border: 1px solid var(--line); border-radius: 8px; background: #fbfaf6; padding: 8px 10px; margin-bottom: 8px; }
+  .cercano-cab { display: flex; align-items: center; gap: 8px; }
+  .cercano-cab b { font-family: var(--titulo); font-size: 13px; letter-spacing: .03em; }
+  .cercano-msg { flex: 1; font-family: var(--mono); font-size: 10.5px; letter-spacing: .04em; color: var(--text); }
+  .cercano-x { appearance: none; border: 0; background: none; font-size: 20px; line-height: 1; cursor: pointer; color: var(--text); padding: 0 4px; }
+  .cercano-aviso { color: var(--naranja); font-size: 12px; margin-top: 4px; font-weight: 500; }
+  .cercano-lista { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; max-height: 300px; overflow: auto; }
+  .cercano-dj { display: flex; gap: 4px; }
+  .cercano-usar { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; appearance: none; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; cursor: pointer; text-align: left; font: inherit; font-size: 12px; color: var(--text); }
+  .cercano-usar:hover { border-color: var(--acento); }
+  .cercano-usar[disabled] { cursor: default; opacity: .6; }
+  .cercano-dj.elegido .cercano-usar { border-color: var(--acento); background: #eef3ff; box-shadow: inset 0 0 0 1px var(--acento); }
+  .cercano-n { font-family: var(--mono); font-size: 11px; min-width: 14px; }
+  .cercano-dist { font-family: var(--mono); font-size: 11px; }
+  .cercano-estado { margin-left: auto; font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: .05em; padding: 2px 6px; border-radius: 4px; border: 1px solid; white-space: nowrap; }
+  .cercano-estado.libre { color: #137333; background: #e6f4ea; border-color: #a8dab5; }
+  .cercano-estado.ocupado { color: #c62828; background: #fdecea; border-color: #f3b4ae; }
+  .cercano-estado.segundo { color: #8a5a00; background: var(--nota); border-color: var(--nota-borde); }
+  .cercano-det { flex-basis: 100%; font-size: 11px; color: var(--text); padding-left: 22px; }
+  .cercano-ruta { display: flex; align-items: center; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--acento); text-decoration: none; font-size: 13px; }
   .campo.error input, .campo.error select, .campo.error .chips { border-color: var(--naranja); box-shadow: 0 0 0 2px rgba(217,72,15,.18); }
   .w-fecha { flex: 0 1 200px; } .w-hora { flex: 0 1 125px; } .w-num { flex: 0 1 70px; } .w-auto { flex: 0 0 auto; max-width: 100%; }
   .w-sel { flex: 1 1 150px; } .w-txt { flex: 1 1 170px; } .w-tel { flex: 0 1 150px; } .w-ancho { flex: 2 1 240px; }
@@ -305,7 +329,9 @@
       <div class="fila">
         <div class="campo w-auto" data-campo="sonidoDe"><span>Sonido de <b>*</b></span><div class="chips" data-chips="sonidoDe"></div><input type="hidden" name="sonidoDe"></div>
         <div class="campo w-auto" data-campo="tipoSonido"><span>Sonido</span><div class="chips" data-chips="tipoSonido" data-opcional="1"></div><input type="hidden" name="tipoSonido"></div>
-        <label class="campo w-sel" data-campo="dj"><span>DJ <b>*</b></span><select name="dj"></select></label>
+        <div class="campo w-sel" data-campo="dj"><span>DJ <b>*</b></span>
+          <div class="dj-fila"><select name="dj" aria-label="DJ"></select><button type="button" id="btnCercano" class="btn btn-cercano" title="DJ más cercano y libre">📍 CERCANO</button></div>
+        </div>
         <label class="campo w-dinero" data-campo="horasExtra" title="Se anotan al terminar el evento"><span>Extra</span><select name="horasExtra"></select></label>
         <div class="campo w-auto"><span>&nbsp;</span>
           <div class="grupo">
@@ -314,6 +340,7 @@
           </div>
         </div>
       </div>
+      <div id="cercano" class="cercano" hidden></div>
       <div class="fila">
         <label class="campo w-txt" data-campo="nombre"><span>Cliente</span><input type="text" name="nombre" autocomplete="off"></label>
         <label class="campo w-tel" data-campo="telefono"><span>Teléfono <b>*</b></span><input type="tel" name="telefono" inputmode="tel" autocomplete="off"></label>
@@ -810,6 +837,7 @@
     $('tituloForm').innerHTML = 'Agendar';
     $('btnGuardar').textContent = 'GUARDAR';
     $('btnEliminar').hidden = true;
+    cerrarCercano();
     $('errores').hidden = true;
     Array.prototype.forEach.call(form.querySelectorAll('.campo.error'), function (c) { c.classList.remove('error'); });
     vistaFecha('fecha');
@@ -984,6 +1012,98 @@
       btn.textContent = textoBtn;
       mostrarErrores(msg);
     });
+  }
+
+  /* ---------- DJ CERCANO (como en el MAPA) ---------- */
+  // Con fecha, inicio, horas y ubicación del formulario, el servidor ordena a los DJs por ruta real
+  // y dice si están libres. Tocar uno lo pone como DJ del evento.
+  function cerrarCercano() {
+    S.cercanoPedido = (S.cercanoPedido || 0) + 1; // una respuesta tardía ya no se pinta
+    S.cercano = null;
+    $('cercano').hidden = true;
+    $('cercano').innerHTML = '';
+    $('btnCercano').disabled = false;
+    $('btnCercano').textContent = '📍 CERCANO';
+  }
+  function ubicacionForm() {
+    var coord = form.elements.coordenadas.value.trim();
+    if (coord) return coord;
+    var link = /https?:\/\/\S+/.exec(form.elements.domicilio.value);
+    return link ? link[0] : '';
+  }
+  function buscarCercano() {
+    var f = form.elements;
+    var fecha = leerFecha(f.fecha.value, 'evento').serial;
+    var hm = /^(\d{1,2}):(\d{2})/.exec(f.inicio.value);
+    var horas = Number(f.horas.value);
+    var ubic = ubicacionForm();
+    var faltan = [];
+    if (!fecha) faltan.push('fecha');
+    if (!hm) faltan.push('inicio');
+    if (!(horas > 0)) faltan.push('horas');
+    if (!ubic) faltan.push('ubicación (coordenadas o link de Maps en domicilio)');
+    if (faltan.length) { pintarCercano({ error: 'Falta: ' + faltan.join(', ') + '.' }); return; }
+    var btn = $('btnCercano');
+    btn.disabled = true;
+    btn.textContent = 'BUSCANDO…';
+    var mio = S.cercanoPedido = (S.cercanoPedido || 0) + 1;
+    var dato = { fecha: fecha, inicio: Number(hm[1]) * 60 + Number(hm[2]), horas: horas, ubicacion: ubic,
+      ciudad: f.ciudad.value, fila: S.edicion ? S.edicion.fila : null };
+    function listo() { btn.disabled = false; btn.textContent = '📍 CERCANO'; }
+    llamar('servidor', ['djCercano', dato], function (r) {
+      if (mio !== S.cercanoPedido) return;
+      listo();
+      S.cercano = r;
+      pintarCercano(r);
+    }, function (msg) {
+      if (mio !== S.cercanoPedido) return;
+      listo();
+      pintarCercano({ error: msg });
+    });
+  }
+  function pintarCercano(r) {
+    var cont = $('cercano');
+    var cab = '<div class="cercano-cab"><b>DJ CERCANO</b><span class="cercano-msg">' +
+      (r.error ? '' : esc((r.ciudad || 'Sin ciudad') + ' · ' + (r.ruta === 'real' ? 'ruta por calle' : 'línea recta'))) +
+      '</span><button type="button" class="cercano-x" data-cerrar aria-label="Cerrar">×</button></div>';
+    if (r.error) {
+      cont.innerHTML = cab + '<div class="cercano-aviso">' + esc(r.error) + '</div>';
+      cont.hidden = false;
+      return;
+    }
+    var avisos = [];
+    if (r.ampliado) avisos.push((r.ciudad || 'Esa ciudad') + ' no tiene DJs en DATA: se muestran todos.');
+    if (r.aviso) avisos.push(r.aviso);
+    var actual = normal(form.elements.dj.value);
+    var filas = r.djs.map(function (d, i) {
+      var o = opcion('dj', d.nombre);
+      var dist = (d.min !== null && d.min !== undefined ? d.min + ' min · ' : '') + d.km + ' km';
+      var clase = d.estado === 'DISPONIBLE' ? 'libre' : d.estado === 'OCUPADO' ? 'ocupado' : 'segundo';
+      var ruta = 'https://www.google.com/maps/dir/?api=1&origin=' + d.lat + ',' + d.lng +
+        '&destination=' + r.punto.lat + ',' + r.punto.lng + '&travelmode=driving';
+      return '<div class="cercano-dj' + (o && normal(o.valor) === actual ? ' elegido' : '') + '">' +
+        '<button type="button" class="cercano-usar" data-usar="' + esc(o ? o.valor : '') + '"' +
+          (o ? '' : ' disabled title="No está en la lista de DJs de la hoja"') + '>' +
+          '<span class="cercano-n">' + (i + 1) + '</span>' + (chipColor('dj', o ? o.valor : d.nombre) || esc(d.nombre)) +
+          '<span class="cercano-dist">' + esc(dist) + '</span>' +
+          '<span class="cercano-estado ' + clase + '">' + esc(d.estado) + '</span>' +
+          (d.detalle ? '<span class="cercano-det">' + esc(d.detalle) + '</span>' : '') +
+          (o ? '' : '<span class="cercano-det">No está en la lista de DJs</span>') +
+        '</button>' +
+        '<a class="cercano-ruta" target="_blank" rel="noopener" href="' + esc(ruta) + '" title="Ruta en Google Maps">↗</a></div>';
+    }).join('');
+    cont.innerHTML = cab + (avisos.length ? '<div class="cercano-aviso">' + esc(avisos.join(' ')) + '</div>' : '') +
+      '<div class="cercano-lista">' + (filas || '<div class="gris">Sin DJs.</div>') + '</div>';
+    cont.hidden = false;
+  }
+  function usarDjCercano(valor) {
+    armarDj(valor);
+    var sel = form.elements.dj;
+    var c = form.querySelector('[data-campo="dj"]');
+    if (c.classList.contains('error')) { c.classList.remove('error'); cerrarErroresSiListo(); }
+    revisarOcupados();
+    if (S.cercano) pintarCercano(S.cercano);
+    toast('DJ: ' + sel.value);
   }
 
   // Borra el evento que se está editando, también de la hoja (los de abajo suben).
@@ -1430,6 +1550,12 @@
   form.addEventListener('submit', guardar);
   $('btnCancelar').addEventListener('click', function () { limpiarForm(); });
   $('btnEliminar').addEventListener('click', eliminar);
+  $('btnCercano').addEventListener('click', buscarCercano);
+  $('cercano').addEventListener('click', function (ev) {
+    if (ev.target.closest('[data-cerrar]')) { cerrarCercano(); return; }
+    var b = ev.target.closest('[data-usar]');
+    if (b && !b.disabled && b.getAttribute('data-usar')) usarDjCercano(b.getAttribute('data-usar'));
+  });
   $('btnMostrarForm').addEventListener('click', function () { limpiarForm(); mostrarForm(true); });
   $('btnActualizar').addEventListener('click', function () { cargar(false); });
   form.elements.total.addEventListener('input', calcularResta);

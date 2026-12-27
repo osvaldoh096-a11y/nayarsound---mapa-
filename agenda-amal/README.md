@@ -8,6 +8,13 @@ Es una página sencilla para agendar y editar eventos sin abrir la hoja completa
 - **Arriba a la derecha:** **Hoja completa**, para entrar a la hoja cuando haga falta.
 - **Se actualiza sola:** vuelve a leer la hoja cada 2 minutos mientras está abierta (y al regresar a la pestaña), sin borrar lo que se esté escribiendo.
 
+## DJ CERCANO (como en el MAPA)
+
+Junto al DJ del formulario está **📍 CERCANO**. Con la fecha, el inicio, las horas y la ubicación del evento (Coordenadas, o un link de Google Maps en Domicilio, también corto), muestra los DJs de esa ciudad ordenados por **tiempo de manejo real** y si están **DISPONIBLE**, **OCUPADO** (choca de horario, con 60 min de traslado) o en su **2º EVENTO** del día (con el tiempo que le queda). Tocar uno lo pone como DJ del evento; ↗ abre la ruta en Google Maps.
+
+- Los DJs y sus ubicaciones salen de la pestaña **DATA**, columnas P:R (CIUDAD, NOMBRE, COORDENADAS), desde la fila 3. Si una ciudad no tiene DJs ahí, se muestran todos y se avisa.
+- La ruta real se calcula con OpenRouteService. Su clave **no va en el código**: en Apps Script, **Configuración del proyecto (⚙️) > Propiedades de la secuencia de comandos > Agregar propiedad**, nombre `ORS_KEY` y de valor la clave. Sin clave (o si falla) usa la distancia en línea recta y lo dice.
+
 ## Qué hace con la hoja
 
 - **Evento nuevo:** la tabla crece una fila al final y luego se ordena por FECHA, igual que ahora. No se insertan filas completas, así que la lista de lugares rechazados (Y:AC) no se mueve.
@@ -48,7 +55,7 @@ Se actualiza solo: no hay que pegar nada ni publicar otra versión.
 - **La página (`Index.html`)** se descarga de este repositorio cada vez que se abre (`URL_PAGINA`).
 - **El servidor (`Codigo.gs`)** también (`URL_SERVIDOR`). La copia instalada en Apps Script usa la de GitHub solo si su `VERSION_SERVIDOR` es más nueva; si GitHub no responde o el código trae errores, sigue con la suya.
 - Lo descargado se guarda 1 minuto (`MINUTOS_CACHE`), así que un cambio tarda uno o dos minutos en llegar.
-- Arriba, junto a la hora en que se leyó la hoja, se ve la versión del servidor que está corriendo (por ejemplo `12:00 · V5`).
+- Arriba, junto a la hora en que se leyó la hoja, se ve la versión del servidor que está corriendo (por ejemplo `12:00 · V6`).
 - El código descargado corre con los mismos permisos que la copia instalada; no puede pedir otros. Si un cambio necesitara un permiso nuevo, habría que pegar `Codigo.gs` otra vez y publicar una versión nueva.
 - Quien pueda modificar este repositorio puede cambiar lo que corre en la agenda.
 

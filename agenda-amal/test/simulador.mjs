@@ -50,7 +50,7 @@ function moverFormula(f, delta) {
  * Crea una hoja simulada.
  * eventos: arreglo de objetos { 'CIUDAD': 'LEON', ... } con nombres de columna.
  */
-export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo = false } = {}) {
+export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo = false, djs = [] } = {}) {
   const celdas = new Map(); // "fila:col" → { v, f, fmt }
   const clave = (r, c) => r + ':' + c;
   const leerCelda = (r, c) => celdas.get(clave(r, c)) || { v: '', f: null, fmt: null };
@@ -152,7 +152,12 @@ export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo 
       Values: {
         get(id, a1, opts) {
           if (opts.valueRenderOption !== 'UNFORMATTED_VALUE' || opts.dateTimeRenderOption !== 'SERIAL_NUMBER') throw new Error('opciones inesperadas');
-          const { c1, r1, c2, r2 } = parseA1(a1);
+          const { hoja: nombreHoja, c1, r1, c2, r2 } = parseA1(a1);
+          if (nombreHoja === 'DATA') {
+            // Pestaña DATA: DJs en P:R (CIUDAD, NOMBRE, COORDENADAS) desde la fila 3.
+            if (c1 !== 16 || c2 !== 18 || r1 !== 3) throw new Error('rango de DATA inesperado: ' + a1);
+            return djs.length ? { values: djs.map((f) => f.slice()) } : {};
+          }
           const values = [];
           for (let r = r1; r <= r2; r++) {
             const fila = [];

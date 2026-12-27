@@ -272,6 +272,142 @@ test('después de eliminar, el evento nuevo usa el renglón liberado', () => {
   assert.equal(h.celda(18, 'R').f, '=ROW()-12'); // la fila nueva tiene sus fórmulas
 });
 
+// ---- DJ CERCANO (DJs y rutas inventados) ----
+const DJS_DATA = [
+  ['LEON', 'DJ UNO', '21.13, -101.68'],
+  ['LEON', 'DJ DOS', '21.10, -101.70'],
+  ['LEON', 'DJ TRES', '21.20, -101.60'],
+  ['LEON', 'SIN COORD', ''],
+  ['GUADALAJARA', 'DJ GDL', '20.66, -103.35'],
+];
+const EVENTO_LEON = { lat: 21.125, lng: -101.686 };
+// Minutos de manejo inventados: DJ TRES está más lejos en línea recta pero llega antes.
+const MINUTOS_RUTA = { 'DJ UNO': 14, 'DJ DOS': 9, 'DJ TRES': 6, 'DJ GDL': 240 };
+function conRutas(h, { clave = 'CLAVE_PRUEBA', falla = false, redirecciones = {} } = {}) {
+  const r = { peticiones: [] };
+  h.contexto.PropertiesService = { getScriptProperties: () => ({ getProperty: (k) => (k === 'ORS_KEY' ? clave : null) }) };
+  h.contexto.UrlFetchApp = {
+    fetch(url, opts = {}) {
+      if (url.includes('raw.githubusercontent')) return { getResponseCode: () => 404, getContentText: () => '' };
+      if (redirecciones[url]) {
+        return { getResponseCode: () => 302, getHeaders: () => ({ Location: redirecciones[url] }), getContentText: () => '' };
+      }
+      if (!url.includes('openrouteservice')) throw new Error('URL inesperada ' + url);
+      r.peticiones.push({ url, opts, cuerpo: JSON.parse(opts.payload) });
+      if (falla) return { getResponseCode: () => 500, getContentText: () => 'error' };
+      const cuerpo = JSON.parse(opts.payload);
+      const nombres = cuerpo.locations.slice(1).map(([lng, lat]) => DJS_DATA.find((d) => {
+        const [la, ln] = d[2].split(',').map(Number);
+        return la === lat && ln === lng;
+      })[1]);
+      return {
+        getResponseCode: () => 200,
+        getContentText: () => JSON.stringify({
+          durations: [nombres.map((n) => MINUTOS_RUTA[n] * 60)],
+          distances: [nombres.map((n) => MINUTOS_RUTA[n] * 700)],
+        }),
+      };
+    },
+  };
+  return r;
+}
+const pedidoCercano = (extra = {}) => ({ fecha: HOY + 2, inicio: 20 * 60, horas: 4, ubicacion: '21.125, -101.686', ciudad: 'LEON', ...extra });
+const BASE_CERCANO = () => [
+  ...BASE(), // HOY+2: DJ UNO en León 6 pm–11 pm (fila 16)
+  eventoEjemplo(2, { DJ: 'DJ DOS', 'INICIO DEL EVENTO': 10 / 24, 'TOT.HORAS': 3, 'NOMBRE CLIENTE': 'Mañanero' }),
+];
+
+test('DJ CERCANO: ordena por tiempo de manejo real y dice quién está libre a esa hora', () => {
+  const h = crearHoja({ eventos: BASE_CERCANO(), djs: DJS_DATA });
+  const rutas = conRutas(h);
+  const r = h.llamar('servidor', 'djCercano', pedidoCercano());
+  assert.equal(r.ciudad, 'LEON');
+  assert.equal(r.ruta, 'real');
+  assert.equal(r.aviso, '');
+  assert.equal(r.ampliado, false);
+  assert.deepEqual(r.djs.map((d) => d.nombre), ['DJ TRES', 'DJ DOS', 'DJ UNO']); // por minutos, no por línea recta; sin DJ GDL ni el que no tiene coordenadas
+  assert.deepEqual(r.djs.map((d) => d.min), [6, 9, 14]);
+  assert.equal(r.djs[0].km, 4.2);
+  assert.deepEqual(r.djs.map((d) => d.estado), ['DISPONIBLE', '2º EVENTO', 'OCUPADO']);
+  assert.equal(r.djs[1].detalle, 'Termina otro a las 1 pm · 7 h para llegar');
+  assert.equal(r.djs[2].detalle, 'Evento 6 pm–11 pm');
+  // Una sola llamada a OpenRouteService, con la clave guardada en el proyecto (no en el código)
+  assert.equal(rutas.peticiones.length, 1);
+  assert.equal(rutas.peticiones[0].opts.headers.Authorization, 'CLAVE_PRUEBA');
+  assert.deepEqual(rutas.peticiones[0].cuerpo.locations[0], [-101.686, 21.125]);
+  assert.deepEqual(rutas.peticiones[0].cuerpo.sources, [0]);
+  assert.doesNotMatch(fs.readFileSync(new URL('../Codigo.gs', import.meta.url), 'utf8'), /eyJvcmci/, 'la clave no va en el código');
+});
+
+test('DJ CERCANO: el colchón de traslado (60 min) cuenta como choque', () => {
+  const h = crearHoja({ eventos: BASE_CERCANO(), djs: DJS_DATA });
+  conRutas(h);
+  // DJ DOS termina a la 1 pm: a las 1:30 pm no alcanza (menos de 60 min); a las 2 pm sí
+  const a = h.llamar('servidor', 'djCercano', pedidoCercano({ inicio: 13 * 60 + 30, horas: 2 }));
+  assert.equal(a.djs.find((d) => d.nombre === 'DJ DOS').estado, 'OCUPADO');
+  const b = h.llamar('servidor', 'djCercano', pedidoCercano({ inicio: 14 * 60, horas: 2 }));
+  assert.equal(b.djs.find((d) => d.nombre === 'DJ DOS').estado, '2º EVENTO');
+  // DJ UNO empieza a las 6 pm: un evento de 2 a 5 pm no deja 60 min → ocupado
+  assert.equal(b.djs.find((d) => d.nombre === 'DJ UNO').estado, '2º EVENTO');
+  const c = h.llamar('servidor', 'djCercano', pedidoCercano({ inicio: 14 * 60, horas: 3.5 }));
+  assert.equal(c.djs.find((d) => d.nombre === 'DJ UNO').estado, 'OCUPADO');
+});
+
+test('DJ CERCANO: al editar, el evento no choca consigo mismo; sin horario = ocupado', () => {
+  const h = crearHoja({ eventos: [...BASE_CERCANO(), eventoEjemplo(2, { DJ: 'DJ TRES', 'INICIO DEL EVENTO': '' })], djs: DJS_DATA });
+  conRutas(h);
+  const r = h.llamar('servidor', 'djCercano', pedidoCercano({ fila: 16 }));
+  assert.equal(r.djs.find((d) => d.nombre === 'DJ UNO').estado, 'DISPONIBLE');
+  const tres = r.djs.find((d) => d.nombre === 'DJ TRES');
+  assert.equal(tres.estado, 'OCUPADO');
+  assert.equal(tres.detalle, 'Evento sin horario ese día');
+});
+
+test('DJ CERCANO: sin clave o si falla la ruta, usa línea recta y avisa', () => {
+  const h = crearHoja({ eventos: BASE_CERCANO(), djs: DJS_DATA });
+  const sinClave = conRutas(h, { clave: null });
+  const r = h.llamar('servidor', 'djCercano', pedidoCercano());
+  assert.equal(r.ruta, 'recta');
+  assert.match(r.aviso, /Sin clave/);
+  assert.equal(sinClave.peticiones.length, 0);
+  assert.deepEqual(r.djs.map((d) => d.nombre), ['DJ UNO', 'DJ DOS', 'DJ TRES']); // por km
+  assert.ok(r.djs.every((d) => d.min === null));
+  conRutas(h, { falla: true });
+  const f = h.llamar('servidor', 'djCercano', pedidoCercano());
+  assert.equal(f.ruta, 'recta');
+  assert.match(f.aviso, /No se pudo calcular la ruta real/);
+});
+
+test('DJ CERCANO: ciudad sin DJs amplía a todos; sin ciudad la detecta por la ubicación', () => {
+  const h = crearHoja({ eventos: BASE_CERCANO(), djs: DJS_DATA });
+  conRutas(h);
+  const r = h.llamar('servidor', 'djCercano', pedidoCercano({ ciudad: 'TEPIC' }));
+  assert.equal(r.ampliado, true);
+  assert.equal(r.djs.length, 4);
+  const s = h.llamar('servidor', 'djCercano', pedidoCercano({ ciudad: '' }));
+  assert.equal(s.ciudad, 'LEON');
+  assert.equal(s.djs.length, 3);
+});
+
+test('DJ CERCANO: acepta links de Google Maps, también cortos', () => {
+  const h = crearHoja({ eventos: BASE_CERCANO(), djs: DJS_DATA });
+  conRutas(h, { redirecciones: { 'https://maps.app.goo.gl/abc': 'https://www.google.com/maps/place/X/@21.125,-101.686,17z' } });
+  const r = h.llamar('servidor', 'djCercano', pedidoCercano({ ubicacion: 'https://maps.app.goo.gl/abc' }));
+  assert.deepEqual(r.punto, EVENTO_LEON);
+  const l = h.llamar('servidor', 'djCercano', pedidoCercano({ ubicacion: 'https://www.google.com/maps/search/?api=1&query=21.125,-101.686' }));
+  assert.deepEqual(l.punto, EVENTO_LEON);
+});
+
+test('DJ CERCANO: datos que faltan o ubicación que no se entiende', () => {
+  const h = crearHoja({ eventos: BASE_CERCANO(), djs: DJS_DATA });
+  conRutas(h);
+  assert.throws(() => h.llamar('servidor', 'djCercano', pedidoCercano({ inicio: '', ubicacion: '' })), /Falta: inicio, ubicación\./);
+  assert.throws(() => h.llamar('servidor', 'djCercano', pedidoCercano({ ubicacion: 'Calle 5, 23' })), /No encontré la ubicación/);
+  const sinDjs = crearHoja({ eventos: BASE_CERCANO() });
+  conRutas(sinDjs);
+  assert.throws(() => sinDjs.llamar('servidor', 'djCercano', pedidoCercano()), /pestaña DATA/);
+});
+
 test('sin el servicio Google Sheets API: mensaje claro', () => {
   const h = crearHoja({ eventos: BASE() });
   h.contexto.Sheets = undefined;
