@@ -811,3 +811,258 @@ test('cada cambio del servidor sube VERSION_SERVIDOR (si no, la copia instalada 
 test('fechas: serial de la hoja', () => {
   assert.equal(SERIAL('2026-12-25'), 46381);
 });
+
+// ---------------- OPTIMIZAR ASIGNACIONES ----------------
+const DJS_OPT = [
+  ['LEON', 'DJ UNO', '21.13, -101.68'],  // centro
+  ['LEON', 'DJ DOS', '21.05, -101.75'],  // suroeste
+  ['LEON', 'DJ TRES', '21.20, -101.60'], // noreste
+  ['GUADALAJARA', 'DJ GDL', '20.66, -103.35'],
+];
+const CERCA_TRES = '21.19, -101.61';
+const CERCA_DOS = '21.06, -101.74';
+const CENTRO = '21.13, -101.68';
+function kmRecta(a, b) {
+  const rad = (x) => (x * Math.PI) / 180;
+  const [la1, lo1] = a.split(',').map(Number), [la2, lo2] = b.split(',').map(Number);
+  const h = Math.sin(rad(la2 - la1) / 2) ** 2 + Math.cos(rad(la1)) * Math.cos(rad(la2)) * Math.sin(rad(lo2 - lo1) / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+const FACTOR_CALLE = 1.3; // la «ruta por calle» simulada: 1.3 veces la línea recta
+// OpenRouteService Matrix simulado. Cualquier otra llamada a la red falla y se anota.
+function conMatriz(h, { clave = 'CLAVE_PRUEBA', falla = false } = {}) {
+  const r = { pedidos: [], otras: [], lotes: 0 };
+  h.contexto.PropertiesService = { getScriptProperties: () => ({ getProperty: (k) => (k === 'ORS_KEY' ? clave : null) }) };
+  h.contexto.Maps = { newDirectionFinder() { r.otras.push('google'); throw new Error('sin red'); } };
+  h.contexto.UrlFetchApp = {
+    fetch(url) { r.otras.push(url); throw new Error('sin red'); },
+    fetchAll(pedidos) {
+      r.lotes++;
+      return pedidos.map((p) => {
+        assert.equal(p.url, 'https://api.openrouteservice.org/v2/matrix/driving-car');
+        assert.equal(p.headers.Authorization, clave);
+        const body = JSON.parse(p.payload);
+        r.pedidos.push(body);
+        if (falla) return { getResponseCode: () => 429, getContentText: () => '{"error":"cuota"}' };
+        const lugar = (i) => body.locations[i][1] + ',' + body.locations[i][0];
+        const distances = body.sources.map((s) => body.destinations.map((d) => kmRecta(lugar(s), lugar(d)) * FACTOR_CALLE * 1000));
+        return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ distances }) };
+      });
+    },
+  };
+  return r;
+}
+const evOpt = (dias, dj, coords, extra = {}) => eventoEjemplo(dias, { CIUDAD: 'LEON', DJ: dj, COORDENADAS: coords, DOMICILIO: '', ...extra });
+const sinEscribir = (h) => assert.deepEqual([h.registro.escrituras, h.registro.updateTable, h.registro.sortRange], [0, 0, 0], 'nunca escribe en la hoja');
+
+test('OPTIMIZAR: dos DJs cruzados → sugiere el intercambio, con totales; una llamada a la matriz por grupo; no escribe', () => {
+  const h = crearHoja({ eventos: [
+    evOpt(2, 'DJ DOS', CERCA_TRES, { 'NOMBRE CLIENTE': 'Cerca de Tres' }),
+    evOpt(2, 'DJ TRES', CERCA_DOS, { 'NOMBRE CLIENTE': 'Cerca de Dos' }),
+  ], djs: DJS_OPT });
+  const red = conMatriz(h);
+  const r = h.llamar('servidor', 'optimizar', { dias: 15 });
+  sinEscribir(h);
+  assert.equal(red.lotes, 1);
+  assert.equal(red.pedidos.length, 1);
+  assert.deepEqual(red.pedidos[0].sources, [0, 1]);
+  assert.deepEqual(red.pedidos[0].destinations, [2, 3, 4], 'los 3 DJs de León');
+  assert.deepEqual(red.pedidos[0].metrics, ['distance']);
+  assert.deepEqual(red.otras, []);
+  assert.equal(r.dias, 15);
+  assert.equal(r.desde, HOY);
+  assert.equal(r.hasta, HOY + 15);
+  assert.equal(r.analizados, 2);
+  assert.equal(r.numReacomodos, 2);
+  assert.equal(r.reacomodos.length, 1, 'un intercambio');
+  const [cambio] = r.reacomodos;
+  assert.equal(cambio.ciudad, 'LEON');
+  assert.equal(cambio.dia, HOY + 2);
+  const movs = Object.fromEntries(cambio.movimientos.map((m) => [m.nombre, m]));
+  assert.equal(movs['Cerca de Tres'].djActual, 'DJ DOS');
+  assert.equal(movs['Cerca de Tres'].djPropuesto, 'DJ TRES');
+  assert.equal(movs['Cerca de Dos'].djActual, 'DJ TRES');
+  assert.equal(movs['Cerca de Dos'].djPropuesto, 'DJ DOS');
+  const km = (a, b) => Math.round(kmRecta(a, b) * FACTOR_CALLE * 10) / 10;
+  assert.equal(movs['Cerca de Tres'].kmActual, km(CERCA_TRES, '21.05,-101.75'));
+  assert.equal(movs['Cerca de Tres'].kmPropuesto, km(CERCA_TRES, '21.20,-101.60'));
+  const actual = kmRecta(CERCA_TRES, '21.05,-101.75') + kmRecta(CERCA_DOS, '21.20,-101.60');
+  const optimo = kmRecta(CERCA_TRES, '21.20,-101.60') + kmRecta(CERCA_DOS, '21.05,-101.75');
+  assert.equal(r.kmActual, Math.round(actual * FACTOR_CALLE * 10) / 10);
+  assert.equal(r.kmOptimizado, Math.round(optimo * FACTOR_CALLE * 10) / 10);
+  assert.ok(Math.abs(r.ahorroKm - (actual - optimo) * FACTOR_CALLE) < 0.06);
+  assert.ok(Math.abs(cambio.ahorroKm - r.ahorroKm) < 0.06);
+  assert.deepEqual(r.respaldo, []);
+  assert.equal(r.sinClave, false);
+  assert.equal(r.datos.eventos.length, 2, 'trae los datos frescos para la lista');
+});
+
+test('OPTIMIZAR: un DJ libre más cerca → un solo cambio; ordenados de mayor a menor ahorro', () => {
+  const h = crearHoja({ eventos: [
+    evOpt(3, 'DJ DOS', CENTRO, { 'NOMBRE CLIENTE': 'Centro' }),        // DOS está lejos; UNO (libre) está ahí
+    evOpt(5, 'DJ TRES', CERCA_DOS, { 'NOMBRE CLIENTE': 'Suroeste' }),  // otro día: DOS libre y más cerca
+  ], djs: DJS_OPT });
+  conMatriz(h);
+  const r = h.llamar('servidor', 'optimizar', { dias: 7 });
+  assert.equal(r.reacomodos.length, 2);
+  assert.deepEqual(r.reacomodos.map((x) => x.movimientos.map((m) => m.djActual + '→' + m.djPropuesto)), [['DJ TRES→DJ DOS'], ['DJ DOS→DJ UNO']]);
+  assert.ok(r.reacomodos[0].ahorroKm > r.reacomodos[1].ahorroKm);
+  assert.equal(r.numReacomodos, 2);
+  sinEscribir(h);
+});
+
+test('OPTIMIZAR: si el ahorro no llega a 3 km no sugiere nada y los totales quedan iguales', () => {
+  const lugar = '21.095, -101.71';
+  const ahorro = (kmRecta(lugar, '21.05,-101.75') - kmRecta(lugar, '21.13,-101.68')) * FACTOR_CALLE;
+  assert.ok(ahorro > 0 && ahorro < 3, 'el caso de prueba ahorra menos de 3 km: ' + ahorro);
+  const h = crearHoja({ eventos: [evOpt(2, 'DJ DOS', lugar)], djs: DJS_OPT });
+  conMatriz(h);
+  const r = h.llamar('servidor', 'optimizar', { dias: 15 });
+  assert.equal(r.analizados, 1);
+  assert.deepEqual(r.reacomodos, []);
+  assert.equal(r.numReacomodos, 0);
+  assert.equal(r.kmActual, r.kmOptimizado);
+  assert.equal(r.ahorroKm, 0);
+  assert.equal(r.umbralKm, 3);
+});
+
+test('OPTIMIZAR: BLOQUEADO se queda con su DJ, no se analiza y ese DJ no se propone a otro evento del día', () => {
+  const h = crearHoja({ eventos: [
+    evOpt(2, 'DJ UNO', CERCA_DOS, { BLOQUEADO: 'SI', 'NOMBRE CLIENTE': 'Bloqueado' }),
+    evOpt(2, 'DJ DOS', CENTRO, { 'NOMBRE CLIENTE': 'Centro' }), // UNO sería el mejor, pero está ocupado
+  ], djs: DJS_OPT });
+  const red = conMatriz(h);
+  const r = h.llamar('servidor', 'optimizar', { dias: 15 });
+  assert.equal(r.analizados, 1);
+  assert.equal(r.excluidos.bloqueados, 1);
+  assert.deepEqual(red.pedidos[0].sources, [0]);
+  assert.equal(red.pedidos[0].destinations.length, 2, 'DOS y TRES; UNO no');
+  assert.ok(!r.reacomodos.some((x) => x.movimientos.some((m) => m.djPropuesto === 'DJ UNO' || m.nombre === 'Bloqueado')));
+});
+
+test('OPTIMIZAR: sin DJ en DATA (o BUSCAR) o sin ubicación no se analiza; su DJ sigue ocupado; Tepic no tiene DJs', () => {
+  const h = crearHoja({ eventos: [
+    evOpt(1, 'BUSCAR', CENTRO),
+    evOpt(1, 'DJ FANTASMA', CENTRO),
+    evOpt(1, 'DJ UNO', '', { DOMICILIO: 'https://maps.example/sin-coordenadas' }), // sin ubicación
+    evOpt(1, 'DJ DOS', CENTRO, { 'NOMBRE CLIENTE': 'Centro' }),
+    evOpt(1, 'DJ TRES', '21.48, -104.89', { CIUDAD: 'TEPIC' }),
+  ], djs: DJS_OPT });
+  const red = conMatriz(h);
+  const r = h.llamar('servidor', 'optimizar', { dias: 7 });
+  assert.equal(r.analizados, 1);
+  assert.deepEqual(r.excluidos, { bloqueados: 0, sinDj: 2, sinUbicacion: 1, sinDjsLibres: 1 });
+  assert.equal(red.pedidos.length, 1, 'Tepic se descarta: no hay DJs de Tepic en DATA');
+  assert.ok(!r.reacomodos.some((x) => x.movimientos.some((m) => m.djPropuesto === 'DJ UNO')), 'UNO tiene un evento ese día');
+  assert.deepEqual(red.otras, ['https://maps.example/sin-coordenadas'], 'solo intentó leer el link; nada de OSRM ni Google');
+});
+
+test('OPTIMIZAR: un DJ que ese día trabaja en otra ciudad no se propone', () => {
+  const h = crearHoja({ eventos: [
+    evOpt(2, 'DJ UNO', '20.67, -103.36', { CIUDAD: 'GUADALAJARA' }),
+    evOpt(2, 'DJ DOS', CENTRO),
+  ], djs: DJS_OPT });
+  const red = conMatriz(h);
+  const r = h.llamar('servidor', 'optimizar', { dias: 7 });
+  const leon = red.pedidos.find((p) => p.sources.length === 1 && p.destinations.length === 2);
+  assert.ok(leon, 'en León solo DOS y TRES');
+  assert.ok(!r.reacomodos.some((x) => x.movimientos.some((m) => m.djPropuesto === 'DJ UNO')));
+});
+
+test('OPTIMIZAR: si OpenRouteService falla usa la línea recta, sin reintentar, y avisa qué grupos', () => {
+  const eventos = [evOpt(2, 'DJ DOS', CERCA_TRES), evOpt(2, 'DJ TRES', CERCA_DOS), evOpt(4, 'DJ DOS', CENTRO)];
+  const h = crearHoja({ eventos, djs: DJS_OPT });
+  const red = conMatriz(h, { falla: true });
+  const r = h.llamar('servidor', 'optimizar', { dias: 7 });
+  assert.equal(red.lotes, 1);
+  assert.equal(red.pedidos.length, 2, 'una vez por grupo');
+  assert.deepEqual(red.otras, []);
+  assert.deepEqual(r.respaldo, [{ dia: HOY + 2, ciudad: 'LEON' }, { dia: HOY + 4, ciudad: 'LEON' }]);
+  const actual = kmRecta(CERCA_TRES, '21.05,-101.75') + kmRecta(CERCA_DOS, '21.20,-101.60') + kmRecta(CENTRO, '21.05,-101.75');
+  assert.equal(r.kmActual, Math.round(actual * 10) / 10, 'km en línea recta');
+  assert.equal(r.numReacomodos, 3);
+  // Sin clave: ni se llama
+  const h2 = crearHoja({ eventos, djs: DJS_OPT });
+  const red2 = conMatriz(h2, { clave: '' });
+  const r2 = h2.llamar('servidor', 'optimizar', { dias: 7 });
+  assert.equal(red2.lotes, 0);
+  assert.equal(r2.sinClave, true);
+  assert.equal(r2.respaldo.length, 2);
+});
+
+test('OPTIMIZAR: solo eventos de hoy a hoy+N días; cada análisis vuelve a leer la hoja', () => {
+  const h = crearHoja({ eventos: [
+    evOpt(-1, 'DJ DOS', CENTRO, { 'NOMBRE CLIENTE': 'Ayer' }),
+    evOpt(0, 'DJ DOS', CENTRO, { 'NOMBRE CLIENTE': 'Hoy' }),
+    evOpt(7, 'DJ DOS', CENTRO, { 'NOMBRE CLIENTE': 'En 7' }),
+    evOpt(10, 'DJ DOS', CENTRO, { 'NOMBRE CLIENTE': 'En 10' }),
+    evOpt(31, 'DJ DOS', CENTRO, { 'NOMBRE CLIENTE': 'En 31' }),
+  ], djs: DJS_OPT });
+  conMatriz(h);
+  const nombres = (r) => r.reacomodos.map((x) => x.movimientos[0].nombre).sort();
+  assert.deepEqual(nombres(h.llamar('servidor', 'optimizar', { dias: 7 })), ['En 7', 'Hoy']);
+  assert.deepEqual(nombres(h.llamar('servidor', 'optimizar', { dias: 15 })), ['En 10', 'En 7', 'Hoy']);
+  assert.deepEqual(nombres(h.llamar('servidor', 'optimizar', { dias: 30 })), ['En 10', 'En 7', 'Hoy']);
+  // Si en la hoja le ponen DJ UNO al de hoy, el siguiente análisis ya no lo sugiere
+  const hoy = h.llamar('obtenerDatos').eventos.find((e) => e.nombre === 'Hoy');
+  h.llamar('guardarEvento', { fila: hoy.fila, huella: hoy.huella, campos: { ...nuevo().campos, fecha: iso(0), ciudad: 'leon', dj: 'DJ UNO', coordenadas: CENTRO, nombre: 'Hoy' } });
+  assert.deepEqual(nombres(h.llamar('servidor', 'optimizar', { dias: 7 })), ['En 7']);
+  assert.throws(() => h.llamar('servidor', 'optimizar', { dias: 10 }), /Elige un período: 7, 15, 30 días/);
+});
+
+test('OPTIMIZAR: con más eventos que DJs nadie queda con más eventos de los que tenía', () => {
+  // DJ DOS tiene dos eventos el mismo día (tarde y noche) y hay 3 DJs en León para 4 eventos.
+  const h = crearHoja({ eventos: [
+    evOpt(2, 'DJ DOS', CENTRO, { 'INICIO DEL EVENTO': 0.5, 'NOMBRE CLIENTE': 'Tarde' }),
+    evOpt(2, 'DJ DOS', CERCA_TRES, { 'NOMBRE CLIENTE': 'Noche' }),
+    evOpt(2, 'DJ UNO', CERCA_DOS, { 'NOMBRE CLIENTE': 'Uno' }),
+    evOpt(2, 'DJ TRES', '21.12, -101.69', { 'NOMBRE CLIENTE': 'Tres' }),
+  ], djs: DJS_OPT });
+  conMatriz(h);
+  const r = h.llamar('servidor', 'optimizar', { dias: 7 });
+  assert.equal(r.analizados, 4);
+  const antes = { Tarde: 'DJ DOS', Noche: 'DJ DOS', Uno: 'DJ UNO', Tres: 'DJ TRES' };
+  const despues = { ...antes };
+  r.reacomodos.forEach((x) => x.movimientos.forEach((m) => { despues[m.nombre] = m.djPropuesto; }));
+  const cuenta = (o) => Object.values(o).reduce((c, dj) => ({ ...c, [dj]: (c[dj] || 0) + 1 }), {});
+  const a = cuenta(antes), d = cuenta(despues);
+  for (const dj of Object.keys(d)) assert.ok(d[dj] <= Math.max(a[dj] || 0, 1), dj + ' no puede quedar con más eventos');
+  // El relleno no desplaza a nadie: DOS deja la tarde y la noche, toma los dos del suroeste y el centro-oeste.
+  assert.deepEqual(despues, { Tarde: 'DJ UNO', Noche: 'DJ TRES', Uno: 'DJ DOS', Tres: 'DJ DOS' });
+  assert.equal(r.reacomodos.length, 1, 'todo depende entre sí: un solo reacomodo');
+  assert.ok(r.ahorroKm > 30);
+});
+
+test('OPTIMIZAR: el algoritmo húngaro da el mínimo (también con matrices no cuadradas)', () => {
+  let semilla = 7;
+  const azar = () => { semilla = (semilla * 16807) % 2147483647; return semilla / 2147483647; };
+  // Fuerza bruta: a cada fila una columna distinta (o ninguna si hay más filas que columnas).
+  function minimo(c) {
+    const filas = c.length, cols = c[0].length, usadas = new Array(cols).fill(false);
+    const faltan = Math.min(filas, cols);
+    let mejor = Infinity;
+    (function ir(i, suma, puestas) {
+      if (i === filas) { if (puestas === faltan) mejor = Math.min(mejor, suma); return; }
+      if (filas - i > faltan - puestas) ir(i + 1, suma, puestas); // esta fila sin columna
+      for (let j = 0; j < cols; j++) if (!usadas[j]) { usadas[j] = true; ir(i + 1, suma + c[i][j], puestas + 1); usadas[j] = false; }
+    })(0, 0, 0);
+    return mejor;
+  }
+  for (let caso = 0; caso < 300; caso++) {
+    const filas = 1 + Math.floor(azar() * 5), cols = 1 + Math.floor(azar() * 5);
+    const c = Array.from({ length: filas }, () => Array.from({ length: cols }, () => Math.round(azar() * 50) / 2));
+    const a = h0.llamar('hungaro_', c);
+    assert.equal(a.length, filas);
+    const puestas = a.filter((j) => j >= 0);
+    assert.equal(puestas.length, Math.min(filas, cols), 'todas las asignaciones reales posibles');
+    assert.equal(new Set(puestas).size, puestas.length, 'columnas distintas');
+    const total = a.reduce((s, j, i) => s + (j >= 0 ? c[i][j] : 0), 0);
+    assert.ok(Math.abs(total - minimo(c)) < 1e-9, `caso ${caso}: ${total} vs ${minimo(c)} en ${JSON.stringify(c)}`);
+  }
+});
+const h0 = crearHoja({ eventos: [] });
+
+test('OPTIMIZAR: la página recibe los períodos y el umbral de la configuración', () => {
+  const d = crearHoja({ eventos: BASE() }).llamar('obtenerDatos');
+  assert.deepEqual(d.optimizar, { periodos: [7, 15, 30], periodo: 15, umbralKm: 3 });
+});

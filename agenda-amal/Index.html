@@ -193,6 +193,38 @@
   .mapa-panel .cercano-ruta { background: none; border-color: var(--m-line); color: var(--m-azul); }
   .mapa-panel .cercano-ruta:hover { background: rgba(59,130,246,.08); }
   .mapa-panel .gris { color: var(--m-gris); font-size: 11px; }
+  /* OPTIMIZAR ASIGNACIONES */
+  #mOptimizar.activo { border-color: var(--m-azul); background: rgba(59,130,246,.14); }
+  .opt { display: flex; flex-direction: column; gap: 9px; border-top: 1px solid var(--m-line); padding-top: 10px; }
+  .opt-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .opt-cab .cercano-x { background: none; border: 0; cursor: pointer; padding: 0 2px; line-height: 1; }
+  .opt-nota { color: var(--m-gris); font-size: 10.5px; line-height: 1.45; }
+  .opt-periodo { display: flex; gap: 6px; }
+  .opt-pill { flex: 1; position: relative; }
+  .opt-pill input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .opt-pill span { display: block; text-align: center; padding: 7px 4px; border: 1px solid var(--m-line); border-radius: 999px; font: 700 11px var(--mono); letter-spacing: .03em; color: var(--m-gris); }
+  .opt-pill input:checked + span { border-color: var(--m-azul); background: rgba(59,130,246,.16); color: var(--m-texto); }
+  .opt-pill input:focus-visible + span { outline: 2px solid var(--m-azul); outline-offset: 2px; }
+  .opt-res { display: flex; flex-direction: column; gap: 8px; }
+  .opt-res:empty { display: none; }
+  .opt-resumen { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .opt-dato { min-width: 0; border: 1px solid var(--m-line); border-radius: 5px; padding: 7px 8px; }
+  .opt-dato span { display: block; font-size: 9.5px; letter-spacing: .06em; color: var(--m-gris); }
+  .opt-dato b { display: block; margin-top: 2px; font: 700 15px var(--titulo); color: var(--m-texto); }
+  .opt-dato i { display: block; font-style: normal; font-size: 10px; color: var(--m-gris); }
+  .opt-dato.ahorro b { color: #4ade80; }
+  .opt-lista { display: flex; flex-direction: column; gap: 6px; }
+  .opt-cambio { display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--m-line); border-radius: 5px; padding: 8px 10px; }
+  .opt-int { font-size: 10px; letter-spacing: .05em; color: #ffb020; }
+  .opt-mov + .opt-mov { border-top: 1px dashed var(--m-line); padding-top: 6px; }
+  .opt-donde { font-size: 10.5px; color: var(--m-gris); overflow-wrap: anywhere; }
+  .opt-djs { font: 700 13px var(--titulo); color: var(--m-texto); overflow-wrap: anywhere; }
+  .opt-djs .nuevo { color: #4ade80; }
+  .opt-km { display: flex; justify-content: space-between; gap: 6px; font-size: 10.5px; color: var(--m-gris); }
+  .opt-km .menos { color: #4ade80; font-weight: 700; }
+  .opt-km .mas { color: #ff8080; font-weight: 700; }
+  .opt-vacio { border: 1px dashed var(--m-line); border-radius: 5px; padding: 9px 10px; font-size: 11px; line-height: 1.45; color: var(--m-texto); }
+  .opt-aviso { color: #ff6b6b; font: 500 10.5px/1.4 var(--mono); }
   /* Marcadores (los mismos del MAPA) */
   .mk-dj { display: block; width: 18px; height: 18px; border-radius: 50%; box-sizing: border-box; background: radial-gradient(circle at 35% 30%, #ff8a8a, #ff3b3b 55%, #b30000 100%); border: 2.5px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.6), 0 0 0 2px rgba(255,59,59,.35); cursor: pointer; }
   .mk-dj-top { width: 26px; height: 26px; border-width: 3px; background: radial-gradient(circle at 35% 30%, #ff8a8a, #ff3b3b 55%, #8f0000 100%); box-shadow: 0 2px 6px rgba(0,0,0,.7), 0 0 0 3px rgba(255,59,59,.5); }
@@ -214,7 +246,7 @@
     .mapa-control { grid-area: control; padding: 14px; background: var(--m-panel); }
     .mapa-caja { grid-area: mapa; }
     .mapa-info { grid-area: info; padding: 0 14px; background: var(--m-panel); }
-    .mapa-info .cercano:not([hidden]) { margin-bottom: 14px; }
+    .mapa-info .cercano:not([hidden]), .mapa-info .opt:not([hidden]) { margin-bottom: 14px; }
     .mapa { height: 58vh; min-height: 320px; }
     .mapa-msg { max-width: calc(100% - 24px); }
   }
@@ -489,9 +521,17 @@
           </div>
           <button type="button" id="mBuscar" class="mp-btn">BUSCAR DJ MÁS CERCANO</button>
           <button type="button" id="mAgendar" class="mp-btn mp-btn-2">AGENDAR AQUÍ</button>
+          <button type="button" id="mOptimizar" class="mp-btn mp-btn-2" aria-expanded="false" aria-controls="mOpt">OPTIMIZAR</button>
         </div>
         <div class="mapa-info">
           <div id="mCercano" class="cercano" hidden></div>
+          <div id="mOpt" class="opt" hidden>
+            <div class="opt-cab"><span class="mp-cab">OPTIMIZAR ASIGNACIONES</span><button type="button" class="cercano-x" data-cerrar-opt aria-label="Cerrar">×</button></div>
+            <div class="opt-nota">Revisa los eventos ya agendados y sugiere qué DJs intercambiar para manejar menos. Solo sugiere: no cambia nada en la hoja.</div>
+            <div id="mPeriodos" class="opt-periodo" role="radiogroup" aria-label="Período"></div>
+            <button type="button" id="mAnalizar" class="mp-btn">ANALIZAR ASIGNACIONES</button>
+            <div id="mOptRes" class="opt-res" aria-live="polite"></div>
+          </div>
         </div>
       </aside>
     </div>
@@ -1233,6 +1273,7 @@
   };
   var M = { mapa: null, djs: null, eventos: null, ruta: null, pin: null, rutas: {}, pedidoRuta: 0 };
   S.mapa = { dia: null, datos: null, punto: null, fila: null, cercano: null, elegido: 0, pedido: 0, pedidoDia: 0 };
+  S.opt = { pedido: 0, periodo: null };
   var COLOR_RUTA = '#3b82f6';
   // Leaflet ignora otro movimiento mientras termina un acercamiento animado: se espera a que acabe
   // (si no, al cambiar de día justo después de buscar, el mapa se quedaba donde estaba).
@@ -1443,6 +1484,7 @@
   }
 
   function buscarMapa() {
+    cerrarOptimizar();
     var dia = serialDeIso($('mFecha').value);
     var hm = /^(\d{1,2}):(\d{2})/.exec($('mInicio').value);
     var horas = Number($('mHoras').value);
@@ -1477,6 +1519,7 @@
     });
   }
   function pintarCercanoMapa(r) {
+    cerrarOptimizar(); // no quedan dos paneles encimados
     $('mCercano').innerHTML = htmlCercano(r, { elegido: S.mapa.elegido });
     $('mCercano').hidden = false;
   }
@@ -1493,6 +1536,115 @@
     avisoMapa('');
     pintarMarcadores(false);
   }
+  /* ---------- OPTIMIZAR ASIGNACIONES: sugerencias para los eventos ya agendados (solo lee) ---------- */
+  // Los períodos y el umbral vienen del servidor (constantes OPTIMIZAR en Codigo.gs).
+  function configOpt() {
+    var c = S.datos && S.datos.optimizar;
+    return c && c.periodos && c.periodos.length ? c : { periodos: [7, 15, 30], periodo: 15, umbralKm: 3 };
+  }
+  function abrirOptimizar() {
+    limpiarCercanoMapa(); // cierra DJ CERCANO para que no queden dos paneles encimados
+    var c = configOpt();
+    if (c.periodos.indexOf(S.opt.periodo) < 0) S.opt.periodo = c.periodos.indexOf(c.periodo) >= 0 ? c.periodo : c.periodos[0];
+    $('mPeriodos').innerHTML = c.periodos.map(function (p) {
+      return '<label class="opt-pill"><input type="radio" name="mPeriodo" value="' + p + '"' +
+        (p === S.opt.periodo ? ' checked' : '') + '><span>' + p + ' días</span></label>';
+    }).join('');
+    $('mOpt').hidden = false;
+    $('mOptimizar').classList.add('activo');
+    $('mOptimizar').setAttribute('aria-expanded', 'true');
+  }
+  function cerrarOptimizar() {
+    if ($('mOpt').hidden) return;
+    S.opt.pedido++;
+    $('mOpt').hidden = true;
+    $('mOptRes').innerHTML = '';
+    $('mOptimizar').classList.remove('activo');
+    $('mOptimizar').setAttribute('aria-expanded', 'false');
+    listoAnalizar();
+  }
+  function listoAnalizar() {
+    $('mAnalizar').disabled = false;
+    $('mAnalizar').textContent = 'ANALIZAR ASIGNACIONES';
+  }
+  // Siempre vuelve a leer la hoja y recalcula todo: nunca usa lo de una corrida anterior.
+  function analizarOpt() {
+    var mio = ++S.opt.pedido;
+    $('mAnalizar').disabled = true;
+    $('mAnalizar').textContent = 'ANALIZANDO…';
+    $('mOptRes').innerHTML = '<div class="opt-nota">Leyendo la hoja y calculando rutas…</div>';
+    llamar('servidor', ['optimizar', { dias: S.opt.periodo }], function (r) {
+      if (mio !== S.opt.pedido) return;
+      listoAnalizar();
+      if (r.datos) recibir(r.datos); // la lista también queda con lo recién leído
+      $('mOptRes').innerHTML = htmlOptimizar(r);
+      verOptimizar();
+    }, function (msg) {
+      if (mio !== S.opt.pedido) return;
+      listoAnalizar();
+      $('mOptRes').innerHTML = '<div class="opt-aviso">' + esc(msg) + '</div>';
+    });
+  }
+  // Lleva el resultado a la vista: en escritorio se desplaza el panel (no la página); en celular, la página.
+  function verOptimizar() {
+    var panel = document.querySelector('.mapa-panel');
+    if (getComputedStyle(panel).display === 'contents') $('mOpt').scrollIntoView({ block: 'nearest' });
+    else panel.scrollTop = Math.max(0, $('mOpt').offsetTop - 14);
+  }
+  function kmTxt(x) { return (Math.round(x * 10) / 10).toFixed(1) + ' km'; }
+  function htmlOptimizar(r) {
+    function dato(titulo, valor, extra, clase) {
+      return '<div class="opt-dato' + (clase ? ' ' + clase : '') + '"><span>' + titulo + '</span><b>' + esc(valor) + '</b>' +
+        (extra ? '<i>' + esc(extra) + '</i>' : '') + '</div>';
+    }
+    var html = '<div class="opt-resumen">' +
+      dato('PERÍODO', r.dias + ' días', textoDiaCorto(r.desde) + ' – ' + textoDiaCorto(r.hasta)) +
+      dato('EVENTOS ANALIZADOS', String(r.analizados)) +
+      dato('KM ACTUAL', kmTxt(r.kmActual)) +
+      dato('KM OPTIMIZADO', kmTxt(r.kmOptimizado)) +
+      dato('AHORRO POTENCIAL', kmTxt(r.ahorroKm), '', r.ahorroKm > 0 ? 'ahorro' : '') +
+      dato('REACOMODOS', String(r.numReacomodos)) +
+      '</div>';
+    if (!r.analizados) {
+      html += '<div class="opt-vacio">No hay eventos que se puedan analizar en los próximos ' + r.dias + ' días.</div>';
+    } else if (!r.reacomodos.length) {
+      html += '<div class="opt-vacio">Ningún reacomodo ahorra al menos ' + r.umbralKm + ' km en los próximos ' + r.dias +
+        ' días: conviene dejar los DJs como están.</div>';
+    } else {
+      html += '<div class="opt-lista">' + r.reacomodos.map(htmlReacomodo).join('') + '</div>';
+    }
+    if (r.respaldo.length) {
+      html += '<div class="opt-aviso">' + (r.sinClave ? 'Sin clave de OpenRouteService' : 'No se pudo calcular la ruta por calle') +
+        ': distancia en línea recta en ' + esc(r.respaldo.map(function (g) { return g.ciudad + ' ' + textoDiaCorto(g.dia); }).join(', ')) + '.</div>';
+    }
+    var ex = r.excluidos || {}, partes = [];
+    if (ex.bloqueados) partes.push(ex.bloqueados + (ex.bloqueados === 1 ? ' bloqueado' : ' bloqueados'));
+    if (ex.sinDj) partes.push(ex.sinDj + ' con DJ que no está en DATA (o BUSCAR)');
+    if (ex.sinUbicacion) partes.push(ex.sinUbicacion + ' sin ubicación');
+    if (ex.sinDjsLibres) partes.push(ex.sinDjsLibres + ' sin DJs libres en su ciudad');
+    if (partes.length) html += '<div class="opt-nota">No se analizaron: ' + esc(partes.join(' · ')) + '.</div>';
+    return html;
+  }
+  function htmlReacomodo(x) {
+    var donde = x.ciudad + ' · ' + textoDiaCorto(x.dia);
+    var movs = x.movimientos.map(function (m) {
+      var h = hora12(m.inicio);
+      var quien = [h ? h.texto + ' ' + h.periodo : '', m.tipoEvento, m.nombre].filter(Boolean).join(' · ');
+      var dif = m.ahorroKm >= 0
+        ? '<span class="menos">−' + kmTxt(m.ahorroKm) + '</span>'
+        : '<span class="mas">+' + kmTxt(-m.ahorroKm) + '</span>';
+      return '<div class="opt-mov">' +
+        '<div class="opt-donde">' + esc(donde + (quien ? ' · ' + quien : '')) + '</div>' +
+        '<div class="opt-djs">' + esc(m.djActual) + ' → <span class="nuevo">' + esc(m.djPropuesto) + '</span></div>' +
+        '<div class="opt-km"><span>' + kmTxt(m.kmActual) + ' → ' + kmTxt(m.kmPropuesto) + '</span>' + dif + '</div>' +
+        '</div>';
+    }).join('');
+    var cab = x.movimientos.length > 1
+      ? '<div class="opt-int">INTERCAMBIO · ' + x.movimientos.length + ' cambios juntos · ahorra ' + kmTxt(x.ahorroKm) + '</div>'
+      : '';
+    return '<div class="opt-cambio">' + cab + movs + '</div>';
+  }
+
   function elegirDjMapa(i) {
     S.mapa.elegido = i;
     pintarCercanoMapa(S.mapa.cercano);
@@ -2032,6 +2184,16 @@
   $('mUbic').addEventListener('keydown', function (ev) {
     if (ev.key === 'Enter') { ev.preventDefault(); this.blur(); buscarMapa(); }
   });
+  $('mOptimizar').addEventListener('click', function () { if ($('mOpt').hidden) abrirOptimizar(); else cerrarOptimizar(); });
+  $('mOpt').addEventListener('click', function (ev) { if (ev.target.closest('[data-cerrar-opt]')) cerrarOptimizar(); });
+  $('mPeriodos').addEventListener('change', function (ev) {
+    if (ev.target.name !== 'mPeriodo') return;
+    S.opt.periodo = Number(ev.target.value);
+    S.opt.pedido++; // otro período: lo anterior ya no aplica
+    listoAnalizar();
+    $('mOptRes').innerHTML = '';
+  });
+  $('mAnalizar').addEventListener('click', analizarOpt);
   $('mCercano').addEventListener('click', function (ev) {
     if (ev.target.closest('[data-cerrar]')) { limpiarCercanoMapa(); return; }
     var b = ev.target.closest('[data-ver]');

@@ -29,6 +29,19 @@ Pestaña **Mapa**, junto a Eventos y Finalizados, con la misma estética del MAP
 
 **Ciudad:** la zona donde cae la ubicación (Tepic, Guadalajara, León, Querétaro, Monterrey) o, si está afuera, la ciudad más cercana hasta 80 km. En el formulario, si aún no hay ciudad, DJ CERCANO la pone sola.
 
+## OPTIMIZAR ASIGNACIONES (en la pestaña Mapa)
+
+Botón **OPTIMIZAR**, debajo de «Agendar aquí». Abre su propio panel (y cierra el de DJ CERCANO). Revisa los eventos **ya agendados** y sugiere qué DJs convendría intercambiar para manejar menos. **Solo sugiere: nunca escribe en la hoja.**
+
+- Se elige el período (**7, 15 o 30 días**, de entrada 15) y se toca **ANALIZAR ASIGNACIONES**. Cada vez se vuelve a leer la hoja y se recalcula todo (la lista de eventos también se actualiza).
+- Muestra el período, cuántos eventos se analizaron, los km de la asignación actual y de la optimizada, el ahorro y cuántos reacomodos. Debajo, los reacomodos de mayor a menor ahorro: ciudad, fecha, «DJ actual → DJ propuesto», km antes → después y el ahorro. Si ninguno ahorra al menos 3 km, lo dice.
+- **Cómo decide:** compara solo eventos de la misma fecha y ciudad. Los candidatos son los DJs de DATA de esa ciudad. Calcula los km por calle de cada evento a cada DJ con OpenRouteService (la misma clave `ORS_KEY` de DJ CERCANO, una llamada por grupo) y busca la combinación con menos km en total (algoritmo húngaro).
+- **No se analizan** (y se dice cuántos): los BLOQUEADO (se quedan con su DJ, y ese DJ no se propone para otro evento ese día), los que tienen un DJ que no está en DATA o BUSCAR, y los que no tienen ubicación (su DJ también sigue ocupado ese día). Un DJ que ese día trabaja en otra ciudad tampoco se propone.
+- **Intercambios:** si el DJ propuesto para un evento sale de otro, los cambios se sugieren juntos («INTERCAMBIO») y el mínimo de 3 km se mide con el ahorro de todo el intercambio. Así nunca se sugiere un DJ que se quedaría en dos lugares.
+- **DJ con dos eventos el mismo día** (tarde y noche): puede seguir con los dos. Nadie queda con más eventos de los que ya tenía, y un DJ libre puede tomar uno.
+- **Si OpenRouteService falla** (cuota, red o sin clave), ese grupo usa la línea recta, sin reintentar, y se avisa en rojo cuáles.
+- **Ajustes:** al inicio del bloque OPTIMIZAR en `Codigo.gs`: `PERIODOS` (7, 15, 30), `PERIODO_INICIAL` (15), `UMBRAL_KM` (3) y `MAX_LINKS` (links cortos de Maps que se resuelven por análisis).
+
 ## Qué hace con la hoja
 
 - **Evento nuevo:** la tabla crece una fila al final y luego se ordena por FECHA, igual que ahora. No se insertan filas completas, así que la lista de lugares rechazados (Y:AC) no se mueve.

@@ -56,10 +56,16 @@ h.contexto.UrlFetchApp = {
       return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ features: [{
         geometry: { coordinates: [[x1, y1], [x1, y2], [x2, y2]] }, properties: { summary: { distance: 5000, duration: 600 } } }] }) };
     }
-    const locs = JSON.parse(opts.payload).locations.slice(1);
+    const cuerpo = JSON.parse(opts.payload);
+    if (!cuerpo.metrics.includes('duration')) { // OPTIMIZAR: matriz de varios eventos a varios DJs, solo km
+      const km = (a, b) => { const [lng1, lat1] = cuerpo.locations[a], [lng2, lat2] = cuerpo.locations[b]; return Math.hypot((lat2 - lat1) * 111.32, (lng2 - lng1) * 104) * 1.25; };
+      return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ distances: cuerpo.sources.map((s) => cuerpo.destinations.map((d) => km(s, d) * 1000)) }) };
+    }
+    const locs = cuerpo.locations.slice(1);
     const min = locs.map(([lng, lat]) => MINUTOS_RUTA[lat + ',' + lng]);
     return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ durations: [min.map((m) => m * 60)], distances: [min.map((m) => m * 700)] }) };
   },
+  fetchAll(pedidos) { return pedidos.map((p) => this.fetch(p.url, p)); },
 };
 
 const rutasPedidas = [];
@@ -736,6 +742,96 @@ if (CAPTURAS) {
   await movil.locator('.tabla-caja').evaluate((c) => { c.scrollLeft = 0; });
   await movil.screenshot({ path: path.join(CAPTURAS, 'agenda-celular.png') });
 }
+
+// 9) OPTIMIZAR ASIGNACIONES (pestaña MAPA). Dos eventos de León con los DJs cruzados se agregan a la
+//    hoja sin que la página lo sepa: «ANALIZAR» debe leer la hoja de nuevo y sugerir el intercambio.
+const eventoOpt = (nombre, coordenadas, dj) => ({ campos: {
+  fecha: iso(2), inicio: '20:00', horas: '5', tipoEvento: 'BODA', ciudad: 'LEON', nombre, telefono: '477 765 4321',
+  domicilio: '', coordenadas, musica: '', sonidoDe: 'OSVALDO', tipoSonido: 'MACKIE', dj, horasExtra: '', factura: false,
+  bloqueado: false, total: '3000', anticipo: '', fechaAnticipo: '', gasolina: '',
+} });
+h.llamar('guardarEvento', eventoOpt('Opt Noreste', '21.19, -101.61', 'DJ DOS'));   // cerca de DJ TRES
+h.llamar('guardarEvento', eventoOpt('Opt Suroeste', '21.09, -101.71', 'DJ TRES')); // cerca de DJ DOS
+assert.equal(await page.locator('tr.evento', { hasText: 'Opt Noreste' }).count(), 0, 'la página aún no los conoce');
+await page.click('.pestana[data-vista="mapa"]');
+await page.waitForSelector('#mapa.leaflet-container');
+assert.equal(await page.locator('#mOptimizar').textContent(), 'OPTIMIZAR');
+assert.equal(await page.locator('#mOpt').isVisible(), false);
+// Con DJ CERCANO abierto, OPTIMIZAR lo cierra (no quedan dos paneles encimados)
+await page.fill('#mFecha', iso(2));
+await page.dispatchEvent('#mFecha', 'change');
+await page.fill('#mUbic', '21.125, -101.686');
+await page.dispatchEvent('#mUbic', 'change');
+await page.fill('#mInicio', '20:00');
+await page.fill('#mHoras', '4');
+await page.click('#mBuscar');
+await page.waitForSelector('#mCercano .cercano-dj');
+await page.click('#mOptimizar');
+assert.equal(await page.locator('#mCercano').isVisible(), false, 'se cerró DJ CERCANO');
+assert.equal(await page.locator('#mOpt').isVisible(), true);
+assert.equal(await page.locator('#mOptimizar').getAttribute('aria-expanded'), 'true');
+assert.deepEqual(await page.locator('#mPeriodos .opt-pill').allTextContents(), ['7 días', '15 días', '30 días']);
+assert.equal(await page.locator('#mPeriodos input:checked').inputValue(), '15', '15 días de entrada');
+const escriturasOpt = h.registro.escrituras;
+const matricesAntes = rutasPedidas.filter((u) => u.includes('/matrix/')).length;
+await page.click('#mAnalizar');
+await page.waitForSelector('#mOptRes .opt-resumen');
+assert.equal(h.registro.escrituras, escriturasOpt, 'analizar no escribe nada');
+assert.equal(rutasPedidas.filter((u) => u.includes('/matrix/')).length - matricesAntes, 1, 'una matriz para el único grupo (León, en 2 días)');
+const resumen = await page.locator('#mOptRes .opt-dato').evaluateAll((ds) => ds.map((d) => [d.querySelector('span').textContent, d.querySelector('b').textContent]));
+assert.deepEqual(resumen.map((x) => x[0]), ['PERÍODO', 'EVENTOS ANALIZADOS', 'KM ACTUAL', 'KM OPTIMIZADO', 'AHORRO POTENCIAL', 'REACOMODOS']);
+assert.equal(resumen[0][1], '15 días');
+assert.equal(resumen[1][1], '2');
+assert.equal(resumen[5][1], '2');
+assert.match(await page.locator('#mOptRes .opt-dato i').textContent(), /^vie 25 dic – (sáb|sab) 9 ene 2027$/);
+const [kmA, kmO, ahorro] = [2, 3, 4].map((i) => parseFloat(resumen[i][1]));
+assert.ok(kmO < kmA && Math.abs(kmA - kmO - ahorro) < 0.11, `${kmA} → ${kmO}, ahorro ${ahorro}`);
+assert.equal(await page.locator('#mOptRes .opt-cambio').count(), 1);
+assert.match(await page.locator('#mOptRes .opt-int').textContent(), /^INTERCAMBIO · 2 cambios juntos · ahorra \d+\.\d km$/);
+assert.deepEqual((await page.locator('#mOptRes .opt-djs').allTextContents()).sort(), ['DJ DOS → DJ TRES', 'DJ TRES → DJ DOS']);
+assert.match(await page.locator('#mOptRes .opt-donde').first().textContent(), /^LEON · dom 27 dic · 8 pm · BODA · Opt (Noreste|Suroeste)$/);
+assert.match(await page.locator('#mOptRes .opt-km').first().textContent(), /^\d+\.\d km → \d+\.\d km−\d+\.\d km$/);
+assert.match(await page.locator('#mOptRes .opt-nota').last().textContent(), /^No se analizaron: .*sin ubicación/);
+assert.equal(await page.locator('tr.evento', { hasText: 'Opt Noreste' }).count(), 1, 'la lista quedó con los datos recién leídos');
+const enPanel = await page.evaluate(() => {
+  const p = document.querySelector('.mapa-panel').getBoundingClientRect(), r = document.querySelector('#mOptRes .opt-cambio').getBoundingClientRect();
+  return { arriba: r.top >= p.top, abajo: r.bottom <= p.bottom, paginaQuieta: window.scrollY };
+});
+assert.ok(enPanel.arriba && enPanel.abajo, 'el reacomodo se ve sin desplazar a mano: ' + JSON.stringify(enPanel));
+if (CAPTURAS) await page.locator('#vistaMapa').screenshot({ path: path.join(CAPTURAS, 'agenda-optimizar.png') });
+// Otro período borra el resultado anterior; si nada ahorra 3 km o más, lo dice (no una lista vacía)
+await page.click('#mPeriodos .opt-pill:has-text("7 días")');
+assert.equal(await page.locator('#mOptRes').innerHTML(), '');
+const conRutasBuenas = h.contexto.UrlFetchApp;
+h.contexto.UrlFetchApp = { fetchAll: (ps) => ps.map((p) => {
+  const c = JSON.parse(p.payload);
+  return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ distances: c.sources.map(() => c.destinations.map(() => 5000)) }) };
+}), fetch: conRutasBuenas.fetch };
+await page.click('#mAnalizar');
+await page.waitForSelector('#mOptRes .opt-vacio');
+assert.equal(await page.locator('#mOptRes .opt-vacio').textContent(), 'Ningún reacomodo ahorra al menos 3 km en los próximos 7 días: conviene dejar los DJs como están.');
+assert.equal(await page.locator('#mOptRes .opt-cambio').count(), 0);
+// Si OpenRouteService falla: línea recta y aviso con el grupo
+h.contexto.UrlFetchApp = { fetchAll: (ps) => ps.map(() => ({ getResponseCode: () => 429, getContentText: () => '{}' })), fetch: conRutasBuenas.fetch };
+await page.click('#mAnalizar');
+await page.waitForSelector('#mOptRes .opt-aviso');
+assert.equal(await page.locator('#mOptRes .opt-aviso').textContent(), 'No se pudo calcular la ruta por calle: distancia en línea recta en LEON dom 27 dic.');
+h.contexto.UrlFetchApp = conRutasBuenas;
+// DJ CERCANO cierra OPTIMIZAR; el botón lo vuelve a abrir y la × lo cierra
+await page.click('#mBuscar');
+await page.waitForSelector('#mCercano .cercano-dj');
+assert.equal(await page.locator('#mOpt').isVisible(), false, 'se cerró OPTIMIZAR');
+await page.click('#mOptimizar');
+assert.equal(await page.locator('#mPeriodos input:checked').inputValue(), '7', 'recuerda el período elegido');
+await page.click('#mOpt [data-cerrar-opt]');
+assert.equal(await page.locator('#mOpt').isVisible(), false);
+// En celular cabe
+await movil.click('.pestana[data-vista="mapa"]');
+await movil.click('#mOptimizar');
+await movil.click('#mAnalizar');
+await movil.waitForSelector('#mOptRes .opt-cambio');
+assert.ok(await movil.evaluate(() => document.documentElement.scrollWidth) <= 390, 'OPTIMIZAR cabe en celular');
+if (CAPTURAS) await movil.locator('.mapa-info').screenshot({ path: path.join(CAPTURAS, 'agenda-optimizar-celular.png') });
 
 await browser.close();
 fs.rmSync(TEMP, { recursive: true, force: true });

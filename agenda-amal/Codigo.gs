@@ -12,7 +12,7 @@
 
 // Versión de este archivo. SÚBELA EN CADA CAMBIO: la copia instalada en Apps Script
 // descarga este archivo de GitHub y lo usa solo si su versión es más nueva que la suya.
-const VERSION_SERVIDOR = 9;
+const VERSION_SERVIDOR = 10;
 
 const CONFIG = {
   TABLA: 'TABLA AGENDA', // nombre de la tabla de eventos
@@ -226,7 +226,7 @@ function guardarEvento(datos) { return funcion_('guardarEvento')(datos); }
 /** Para funciones nuevas sin pegar código: la página puede llamar servidor('nombre', dato). */
 function servidor(nombre, dato) { return funcion_(String(nombre))(dato); }
 
-const API_PUBLICA = { obtenerDatos: obtenerDatos_, guardarEvento: guardarEvento_, eliminarEvento: eliminarEvento_, djCercano: djCercano_, mapa: mapa_, rutaDj: rutaDj_, pagina: paginaHtml_ };
+const API_PUBLICA = { obtenerDatos: obtenerDatos_, guardarEvento: guardarEvento_, eliminarEvento: eliminarEvento_, djCercano: djCercano_, optimizar: optimizar_, mapa: mapa_, rutaDj: rutaDj_, pagina: paginaHtml_ };
 
 function funcion_(nombre) {
   const api = servidorRemoto_() || API_PUBLICA;
@@ -611,11 +611,9 @@ function mapa_(dato) {
   const eventos = t.eventos
     .filter(function (e) { return !e.vacia && typeof e.fecha === 'number' && Math.floor(e.fecha) === dia; })
     .map(function (e) {
-      let p = coordenadas_(String(e.coordenadas || ''), false);
-      if (!p) {
-        const link = /https?:\/\/\S+/.exec(String(e.coordenadas || '') + ' ' + String(e.domicilio || ''));
-        if (link && links < DJ_CERCANO.MAX_LINKS) { links++; p = ubicacionGuardada_(link[0]); }
-      }
+      const u = puntoDeEvento_(e, links < DJ_CERCANO.MAX_LINKS);
+      if (u.link) links++;
+      const p = u.punto;
       return {
         fila: e.fila, huella: huella_(e), dj: e.dj, ciudad: e.ciudad, inicio: e.inicio, horas: e.horas,
         nombre: e.nombre, tipoEvento: e.tipoEvento, realizado: e.realizado, punto: p,
@@ -648,6 +646,297 @@ function rutaDj_(dato) {
   }
   throw new Error('No se pudo calcular la ruta por calle.');
 }
+
+// ===================== OPTIMIZAR ASIGNACIONES =====================
+// Revisa los eventos YA agendados de los próximos días y sugiere qué DJs convendría intercambiar
+// (solo entre eventos de la misma fecha y ciudad) para que entre todos manejen menos km.
+// Solo lee y sugiere: nunca escribe en la hoja. Cada análisis vuelve a leer la hoja y recalcula todo.
+// Usa la misma clave (ORS_KEY) y el mismo servicio de OpenRouteService que DJ CERCANO.
+const OPTIMIZAR = {
+  PERIODOS: [7, 15, 30],  // días hacia adelante que se pueden elegir
+  PERIODO_INICIAL: 15,
+  UMBRAL_KM: 3,           // ahorro mínimo para sugerir un cambio (para no sugerir cambios triviales)
+  MAX_LINKS: 30,          // links cortos de Google Maps que se resuelven por análisis (lo resuelto se guarda 6 h)
+};
+
+/**
+ * dato = { dias }. Devuelve { dias, desde, hasta, umbralKm, analizados, kmActual, kmOptimizado,
+ * ahorroKm, numReacomodos, reacomodos: [{ dia, ciudad, ahorroKm, movimientos: [...] }],
+ * respaldo: [{ dia, ciudad }], sinClave, excluidos, datos }.
+ * Un reacomodo puede ser un solo cambio (otro DJ más cerca) o un intercambio entre eventos: en un
+ * intercambio, el DJ que se propone para un evento sale de otro, y por eso se sugieren juntos.
+ */
+function optimizar_(dato) {
+  const dias = Number(dato && dato.dias);
+  if (OPTIMIZAR.PERIODOS.indexOf(dias) < 0) throw new Error('Elige un período: ' + OPTIMIZAR.PERIODOS.join(', ') + ' días.');
+  const t = leer_(); // datos frescos de la hoja, nunca los de una corrida anterior
+  const hoy = hoySerial_(t.tz);
+  const hasta = hoy + dias;
+  const catalogo = djsConUbicacion_(t);
+
+  // 1) Eventos futuros del período, agrupados por fecha + ciudad.
+  const grupos = [];
+  const porClave = {};
+  t.eventos.forEach(function (e) {
+    if (e.vacia || typeof e.fecha !== 'number') return;
+    const dia = Math.floor(e.fecha);
+    if (dia < hoy || dia > hasta || normal_(e.realizado) === 'SI') return;
+    const clave = dia + '|' + normal_(e.ciudad);
+    if (!porClave[clave]) grupos.push(porClave[clave] = { dia: dia, ciudad: normal_(e.ciudad), eventos: [] });
+    porClave[clave].eventos.push(e);
+  });
+  // En qué ciudades tiene evento cada DJ cada día: al que ese día trabaja en otra ciudad no se le propone.
+  const ciudadesDelDj = {};
+  t.eventos.forEach(function (e) {
+    if (e.vacia || typeof e.fecha !== 'number' || !normal_(e.dj)) return;
+    const k = Math.floor(e.fecha) + '|' + normal_(e.dj);
+    (ciudadesDelDj[k] = ciudadesDelDj[k] || {})[normal_(e.ciudad)] = true;
+  });
+
+  // 2) Preparar cada grupo: eventos elegibles y DJs candidatos.
+  const excluidos = { bloqueados: 0, sinDj: 0, sinUbicacion: 0, sinDjsLibres: 0 };
+  let links = 0;
+  const listos = [];
+  grupos.forEach(function (g) {
+    const ocupados = {}; // DJs que no se pueden proponer en este grupo
+    const elegibles = [];
+    g.eventos.forEach(function (e) {
+      const nombre = normal_(e.dj);
+      if (normal_(e.bloqueado) === 'SI') { // se queda con su DJ y ese DJ sigue ocupado ese día
+        excluidos.bloqueados++;
+        if (nombre) ocupados[nombre] = true;
+        return;
+      }
+      const suDj = djDelCatalogo_(catalogo, e.dj, g.ciudad);
+      if (!suDj) { excluidos.sinDj++; return; } // sin su ubicación no se puede comparar
+      const u = puntoDeEvento_(e, links < OPTIMIZAR.MAX_LINKS);
+      if (u.link) links++;
+      if (!u.punto) { excluidos.sinUbicacion++; ocupados[nombre] = true; return; }
+      elegibles.push({ e: e, punto: u.punto, dj: suDj });
+    });
+    if (!elegibles.length) return;
+    const pool = [];
+    const vistos = {};
+    catalogo.forEach(function (d) {
+      const n = normal_(d.nombre);
+      if (normal_(d.ciudad) !== g.ciudad || vistos[n] || ocupados[n]) return;
+      const otras = Object.keys(ciudadesDelDj[g.dia + '|' + n] || {});
+      if (otras.some(function (c) { return c !== g.ciudad; })) return;
+      vistos[n] = true;
+      pool.push(d);
+    });
+    if (!pool.length) { excluidos.sinDjsLibres += elegibles.length; return; }
+    // Columnas de la matriz: los candidatos y, si no están entre ellos, los DJs actuales (para medir
+    // la distancia de la asignación actual).
+    const cols = pool.slice();
+    elegibles.forEach(function (x) {
+      const n = normal_(x.dj.nombre);
+      let i = -1;
+      cols.forEach(function (d, j) { if (i < 0 && normal_(d.nombre) === n) i = j; });
+      if (i < 0) { cols.push(x.dj); i = cols.length - 1; }
+      x.actual = i;
+    });
+    listos.push({ dia: g.dia, ciudad: g.ciudad, elegibles: elegibles, cols: cols });
+  });
+
+  // 3) Matriz de distancias: UNA llamada por grupo a OpenRouteService (todas a la vez). Si falla, ese
+  //    grupo usa la línea recta (sin volver a intentar) y se avisa.
+  const clave = claveOrs_();
+  let respuestas = [];
+  if (clave && listos.length) {
+    try {
+      respuestas = UrlFetchApp.fetchAll(listos.map(function (g) { return pedidoMatriz_(clave, g.elegibles, g.cols); }));
+    } catch (err) {
+      respuestas = [];
+    }
+  }
+  const respaldo = [];
+  listos.forEach(function (g, k) {
+    g.km = kmDeMatriz_(respuestas[k], g.elegibles.length, g.cols.length);
+    if (!g.km) {
+      g.km = g.elegibles.map(function (x) { return g.cols.map(function (d) { return kmEntre_(x.punto, d); }); });
+      respaldo.push({ dia: g.dia, ciudad: g.ciudad });
+    }
+  });
+
+  // 4-6) Asignación óptima por grupo, comparación con la actual y suma de todo.
+  let kmActual = 0, kmOptimizado = 0, analizados = 0;
+  const reacomodos = [];
+  listos.forEach(function (g) {
+    const n = g.elegibles.length;
+    const eventosDe = {}; // eventos actuales de cada DJ en el grupo
+    g.elegibles.forEach(function (x) { eventosDe[x.actual] = (eventosDe[x.actual] || 0) + 1; });
+    // Cada DJ entra con tantos lugares como eventos ya tiene ese día (uno si no tiene): así el que
+    // hace tarde y noche puede seguir con los dos, nadie queda con más eventos que antes y el
+    // relleno ficticio nunca desplaza a un evento real.
+    const lugares = [];
+    g.cols.forEach(function (_, j) { for (let k = Math.max(eventosDe[j] || 0, 1); k > 0; k--) lugares.push(j); });
+    // Ante un empate se queda el DJ actual (una diferencia de 1 mm para desempatar).
+    const costo = g.km.map(function (fila, i) {
+      return lugares.map(function (j) { return j === g.elegibles[i].actual ? fila[j] - 1e-6 : fila[j]; });
+    });
+    const asignado = hungaro_(costo).map(function (l) { return l < 0 ? -1 : lugares[l]; });
+    const cambia = g.elegibles.map(function (x, i) { return asignado[i] >= 0 && asignado[i] !== x.actual; });
+    // Cambios que dependen entre sí (el DJ propuesto para uno sale de otro): se sugieren juntos o no.
+    const padre = g.elegibles.map(function (_, i) { return i; });
+    const raiz = function (i) { while (padre[i] !== i) { padre[i] = padre[padre[i]]; i = padre[i]; } return i; };
+    for (let i = 0; i < n; i++) {
+      if (!cambia[i]) continue;
+      for (let j = 0; j < n; j++) {
+        if (j !== i && cambia[j] && g.elegibles[j].actual === asignado[i]) padre[raiz(i)] = raiz(j);
+      }
+    }
+    const juntos = {};
+    for (let i = 0; i < n; i++) if (cambia[i]) (juntos[raiz(i)] = juntos[raiz(i)] || []).push(i);
+    const final = g.elegibles.map(function (x) { return x.actual; });
+    Object.keys(juntos).forEach(function (k) {
+      const miembros = juntos[k];
+      const neto = {};
+      let ahorro = 0;
+      miembros.forEach(function (i) {
+        const x = g.elegibles[i];
+        neto[asignado[i]] = (neto[asignado[i]] || 0) + 1;
+        neto[x.actual] = (neto[x.actual] || 0) - 1;
+        ahorro += g.km[i][x.actual] - g.km[i][asignado[i]];
+      });
+      // Revisión final: nadie queda con más eventos de los que ya tenía (un DJ libre puede tomar uno).
+      const valido = Object.keys(neto).every(function (c) {
+        const antes = eventosDe[c] || 0;
+        return antes + neto[c] <= Math.max(antes, 1);
+      });
+      if (!valido || ahorro < OPTIMIZAR.UMBRAL_KM - 1e-9) return; // se queda la asignación actual
+      miembros.forEach(function (i) { final[i] = asignado[i]; });
+      reacomodos.push({
+        dia: g.dia, ciudad: g.ciudad, ahorroKm: ahorro,
+        movimientos: miembros.map(function (i) {
+          const x = g.elegibles[i];
+          const antes = g.km[i][x.actual], despues = g.km[i][asignado[i]];
+          return {
+            fila: x.e.fila, huella: huella_(x.e), nombre: x.e.nombre, tipoEvento: x.e.tipoEvento, inicio: x.e.inicio,
+            djActual: g.cols[x.actual].nombre, djPropuesto: g.cols[asignado[i]].nombre,
+            kmActual: redondo1_(antes), kmPropuesto: redondo1_(despues), ahorroKm: redondo1_(antes - despues),
+          };
+        }).sort(function (a, b) { return b.ahorroKm - a.ahorroKm; }),
+      });
+    });
+    g.elegibles.forEach(function (x, i) {
+      kmActual += g.km[i][x.actual];
+      kmOptimizado += g.km[i][final[i]];
+    });
+    analizados += n;
+  });
+  reacomodos.sort(function (a, b) { return b.ahorroKm - a.ahorroKm || a.dia - b.dia; });
+  reacomodos.forEach(function (r) { r.ahorroKm = redondo1_(r.ahorroKm); });
+
+  return {
+    dias: dias, desde: hoy, hasta: hasta, umbralKm: OPTIMIZAR.UMBRAL_KM,
+    analizados: analizados,
+    kmActual: redondo1_(kmActual), kmOptimizado: redondo1_(kmOptimizado), ahorroKm: redondo1_(kmActual - kmOptimizado),
+    numReacomodos: reacomodos.reduce(function (s, r) { return s + r.movimientos.length; }, 0),
+    reacomodos: reacomodos, respaldo: respaldo, sinClave: !clave, excluidos: excluidos,
+    datos: respuesta_(t),
+  };
+}
+
+/** El DJ en DATA (con su ubicación); si está en dos ciudades, el de la ciudad del evento. */
+function djDelCatalogo_(catalogo, nombre, ciudad) {
+  const n = normal_(nombre);
+  if (!n) return null;
+  const suyos = catalogo.filter(function (d) { return normal_(d.nombre) === n; });
+  return suyos.filter(function (d) { return normal_(d.ciudad) === ciudad; })[0] || suyos[0] || null;
+}
+
+/** Ubicación de un evento: COORDENADAS o un link de Maps (en COORDENADAS o DOMICILIO). */
+function puntoDeEvento_(e, conLink) {
+  const p = coordenadas_(String(e.coordenadas || ''), false);
+  if (p) return { punto: p, link: false };
+  const link = /https?:\/\/\S+/.exec(String(e.coordenadas || '') + ' ' + String(e.domicilio || ''));
+  if (!link || !conLink) return { punto: null, link: false };
+  return { punto: ubicacionGuardada_(link[0]), link: true };
+}
+
+/** Petición a la matriz de OpenRouteService (driving-car): de cada evento a cada DJ. */
+function pedidoMatriz_(clave, eventos, djs) {
+  const lugares = eventos.map(function (x) { return [x.punto.lng, x.punto.lat]; })
+    .concat(djs.map(function (d) { return [d.lng, d.lat]; }));
+  return {
+    url: DJ_CERCANO.URL_MATRIZ,
+    method: 'post',
+    contentType: 'application/json',
+    headers: { Authorization: clave },
+    payload: JSON.stringify({
+      locations: lugares,
+      sources: eventos.map(function (_, i) { return i; }),
+      destinations: djs.map(function (_, j) { return eventos.length + j; }),
+      metrics: ['distance'],
+    }),
+    muteHttpExceptions: true,
+  };
+}
+
+/** km[evento][dj] de la respuesta de la matriz, o null si no sirve (y entonces se usa la línea recta). */
+function kmDeMatriz_(r, filas, cols) {
+  try {
+    if (!r || r.getResponseCode() !== 200) return null;
+    const d = JSON.parse(r.getContentText()).distances;
+    if (!d || d.length !== filas) return null;
+    const km = d.map(function (fila) {
+      if (!fila || fila.length !== cols) throw new Error('fila incompleta');
+      return fila.map(function (m) {
+        if (typeof m !== 'number' || !isFinite(m)) throw new Error('sin ruta');
+        return m / 1000;
+      });
+    });
+    return km;
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * Algoritmo húngaro (Kuhn-Munkres): a cada fila (evento) una columna (DJ) distinta, con el menor costo
+ * total. Si no es cuadrada se rellena con filas o columnas ficticias de costo 0. Devuelve, por fila,
+ * la columna asignada, o -1 si le tocó una ficticia (hay más eventos que DJs).
+ */
+function hungaro_(costo) {
+  const filas = costo.length;
+  const cols = filas ? costo[0].length : 0;
+  const n = Math.max(filas, cols);
+  const asignado = [];
+  for (let i = 0; i < filas; i++) asignado.push(-1);
+  if (!n) return asignado;
+  const c = function (i, j) { return i < filas && j < cols ? costo[i][j] : 0; };
+  const u = [], v = [], p = [], camino = [];
+  for (let k = 0; k <= n; k++) { u.push(0); v.push(0); p.push(0); camino.push(0); }
+  for (let i = 1; i <= n; i++) {
+    p[0] = i;
+    let j0 = 0;
+    const minv = [], usado = [];
+    for (let k = 0; k <= n; k++) { minv.push(Infinity); usado.push(false); }
+    do {
+      usado[j0] = true;
+      const i0 = p[j0];
+      let delta = Infinity, j1 = 0;
+      for (let j = 1; j <= n; j++) {
+        if (usado[j]) continue;
+        const actual = c(i0 - 1, j - 1) - u[i0] - v[j];
+        if (actual < minv[j]) { minv[j] = actual; camino[j] = j0; }
+        if (minv[j] < delta) { delta = minv[j]; j1 = j; }
+      }
+      for (let j = 0; j <= n; j++) {
+        if (usado[j]) { u[p[j]] += delta; v[j] -= delta; } else { minv[j] -= delta; }
+      }
+      j0 = j1;
+    } while (p[j0] !== 0);
+    do { const j1 = camino[j0]; p[j0] = p[j1]; j0 = j1; } while (j0 !== 0);
+  }
+  for (let j = 1; j <= n; j++) {
+    if (p[j] >= 1 && p[j] <= filas && j <= cols) asignado[p[j] - 1] = j - 1;
+  }
+  return asignado;
+}
+
+function redondo1_(x) { return Math.round(x * 10) / 10; }
 
 /** Como ubicacion_, pero recuerda 6 horas lo que ya resolvió (los links cortos tardan). */
 function ubicacionGuardada_(url) {
@@ -963,6 +1252,7 @@ function respuesta_(t) {
     totalEventos: t.eventos.filter(function (e) { return !e.vacia; }).length,
     djsPorCiudad: djsPorCiudad_(t, hoy),
     versionServidor: VERSION_SERVIDOR,
+    optimizar: { periodos: OPTIMIZAR.PERIODOS, periodo: OPTIMIZAR.PERIODO_INICIAL, umbralKm: OPTIMIZAR.UMBRAL_KM },
     leido: Utilities.formatDate(new Date(), t.tz, 'HH:mm'),
   };
 }
