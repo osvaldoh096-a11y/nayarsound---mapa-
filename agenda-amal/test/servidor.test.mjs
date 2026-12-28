@@ -1069,62 +1069,36 @@ test('OPTIMIZAR: la página recibe los períodos y el umbral de la configuració
 
 /* ---------- LUGARES RECHAZADOS (lista Y:AC a un lado de la tabla) ---------- */
 
-// Respuesta del geocodificador de Google para un lugar inventado.
-const geo = (municipio, estado, extra = []) => ({ status: 'OK', results: [{ address_components: [
-  { long_name: 'Calle Inventada 1', types: ['route'] },
-  ...extra,
-  { long_name: municipio, types: ['locality', 'political'] },
-  { long_name: municipio + ' (municipio)', types: ['administrative_area_level_2', 'political'] },
-  { long_name: estado, types: ['administrative_area_level_1', 'political'] },
-  { long_name: 'México', types: ['country', 'political'] },
-] }] });
-function conGeocoder(h, respuesta) {
-  const pedidos = [];
-  h.contexto.Maps = { newGeocoder() {
-    const g = { idioma: '', region: '' };
-    g.setLanguage = (x) => { g.idioma = x; return g; };
-    g.setRegion = (x) => { g.region = x; return g; };
-    g.reverseGeocode = (lat, lng) => {
-      pedidos.push({ lat, lng, idioma: g.idioma, region: g.region });
-      if (respuesta instanceof Error) throw respuesta;
-      return respuesta;
-    };
-    return g;
-  } };
-  return pedidos;
-}
+// La ubicación no se usa: si se llama al geocodificador, la prueba falla.
+const sinGeocoder = (h) => { h.contexto.Maps = { newGeocoder() { throw new Error('no se debe usar el geocodificador'); } }; };
 const filaRechazo = (h, r) => ['Y', 'Z', 'AA', 'AB', 'AC'].map((c) => h.celda(r, c));
 
-test('rechazo: se anota al final de la lista con la fecha de hoy; estado y municipio salen de la ubicación', () => {
+test('rechazo: se anota al final de la lista con la fecha de hoy; solo estado y municipio escritos a mano', () => {
   const h = crearHoja({ eventos: BASE(), rechazos: 40 });
-  const pedidos = conGeocoder(h, geo('Tala', 'Jalisco'));
+  sinGeocoder(h);
   const rango = JSON.stringify(h.tabla.range);
   const listaAntes = h.columnaY(13, 40);
-  const r = h.llamar('servidor', 'rechazo', { ubicacion: '20.6580, -103.7046', estado: '', municipio: '', fecha: '' });
+  const r = h.llamar('servidor', 'rechazo', { estado: 'Jalisco', municipio: 'Tala', fecha: '' });
   assert.equal(r.ok, true);
-  assert.equal(r.rechazo.fila, 41);
-  assert.deepEqual(pedidos, [{ lat: 20.658, lng: -103.7046, idioma: 'es', region: 'mx' }]);
+  assert.deepEqual(r.rechazo, { fila: 41, fecha: HOY, hoy: HOY, estado: 'JALISCO', municipio: 'TALA' });
   const [y, z, aa, ab, ac] = filaRechazo(h, 41);
   assert.equal(y.v, HOY);
   assert.equal(y.fmt, 'dd-mm', 'FECHA con formato de fecha');
-  assert.equal(z.v, 'JALISCO');
-  assert.equal(aa.v, 'TALA');
-  assert.equal(ab.v, '', 'FECHA NEGADA ya no se usa');
-  assert.equal(ab.fmt, null, 'ni su formato');
-  assert.equal(ac.v, '20.658, -103.7046');
+  assert.deepEqual([z.v, aa.v, ab.v, ac.v], ['JALISCO', 'TALA', '', '']);
+  assert.equal(ab.fmt, null, 'FECHA NEGADA no se toca');
   assert.equal(h.registro.formatos, 1, 'solo el formato de número de FECHA');
-  assert.deepEqual(r.rechazo, { fila: 41, fecha: HOY, hoy: HOY, estado: 'JALISCO', municipio: 'TALA', coordenadas: '20.658, -103.7046' });
   assert.deepEqual(h.columnaY(13, 40), listaAntes, 'lo anterior no cambia');
   assert.equal(JSON.stringify(h.tabla.range), rango, 'la tabla de eventos no se toca');
   assert.equal(h.registro.sortRange, 0);
-  // El siguiente va debajo
-  const r2 = h.llamar('servidor', 'rechazo', { estado: 'nayarit', municipio: 'Compostela' });
+  // Aunque llegue una ubicación (página vieja), no se usa: COORDENADAS queda vacía
+  const r2 = h.llamar('servidor', 'rechazo', { estado: 'nayarit', municipio: 'Compostela', ubicacion: '21.2, -104.9' });
   assert.equal(r2.rechazo.fila, 42);
+  assert.deepEqual(filaRechazo(h, 42).map((c) => c.v), [HOY, 'NAYARIT', 'COMPOSTELA', '', '']);
 });
 
-test('rechazo: sin ubicación se escribe a mano; mayúsculas sin acentos (la Ñ se queda) y nombres de estado como en la lista', () => {
+test('rechazo: mayúsculas sin acentos (la Ñ se queda) y nombres de estado como en la lista', () => {
   const h = crearHoja({ eventos: BASE(), rechazos: 30 });
-  const pedidos = conGeocoder(h, new Error('no se debe usar'));
+  sinGeocoder(h);
   const casos = [
     [{ estado: 'Michoacán de Ocampo', municipio: '  morelia ' }, ['MICHOACAN', 'MORELIA']],
     [{ estado: 'edomex', municipio: 'Ecatepec' }, ['ESTADO DE MEXICO', 'ECATEPEC']],
@@ -1134,41 +1108,41 @@ test('rechazo: sin ubicación se escribe a mano; mayúsculas sin acentos (la Ñ 
     [{ estado: 'Coahuila de Zaragoza', municipio: '' }, ['COAHUILA', '']],
     [{ estado: 'Baja California Sur', municipio: 'La Paz' }, ['BAJA CALIFORNIA SUR', 'LA PAZ']],
     [{ estado: 'Tamaulipas', municipio: '=1+1' }, ['TAMAULIPAS', '=1+1']],
+    [{ estado: 'Tijuana', municipio: '' }, ['TIJUANA', '']],
   ];
   casos.forEach(([dato, [estado, municipio]], i) => {
     const r = h.llamar('servidor', 'rechazo', dato);
     assert.equal(r.rechazo.fila, 31 + i);
-    const [y, z, aa, ab, ac] = filaRechazo(h, 31 + i);
-    assert.deepEqual([y.v, z.v, aa.v, ab.v, ac.v], [HOY, estado, municipio, '', ''], JSON.stringify(dato));
+    assert.deepEqual(filaRechazo(h, 31 + i).map((c) => c.v), [HOY, estado, municipio, '', ''], JSON.stringify(dato));
   });
   assert.equal(h.celda(38, 'AA').v, '=1+1', 'se guarda como texto, no como fórmula');
   assert.equal(h.registro.formatos, casos.length, 'un formato (FECHA) por renglón');
-  assert.equal(pedidos.length, 0);
-});
-
-test('rechazo: lo escrito a mano gana; la ubicación solo llena lo que falta', () => {
-  const h = crearHoja({ eventos: BASE(), rechazos: 20 });
-  conGeocoder(h, geo('Tala', 'Jalisco'));
-  h.llamar('servidor', 'rechazo', { ubicacion: '20.658, -103.70', estado: 'Jalisco', municipio: 'Ahualulco' });
-  assert.deepEqual(filaRechazo(h, 21).slice(1, 3).map((c) => c.v), ['JALISCO', 'AHUALULCO']);
-  h.llamar('servidor', 'rechazo', { ubicacion: '20.658, -103.70', estado: 'Jalisco', municipio: '' });
-  assert.equal(h.celda(22, 'AA').v, 'TALA');
 });
 
 test('rechazo: errores claros y sin escribir nada', () => {
   const h = crearHoja({ eventos: BASE(), rechazos: 20 });
-  conGeocoder(h, new Error('sin cuota'));
+  sinGeocoder(h);
   const antes = h.registro.escrituras;
   assert.throws(() => h.llamar('servidor', 'rechazo', { estado: '', municipio: 'Tala' }), /Falta el estado/);
-  assert.throws(() => h.llamar('servidor', 'rechazo', { ubicacion: '20.658, -103.70', estado: '' }), /Falta el estado/, 'no se pudo detectar');
-  assert.throws(() => h.llamar('servidor', 'rechazo', { estado: 'Jalisco', ubicacion: 'Calle 5, colonia centro' }), /No pude leer la ubicación/);
+  assert.throws(() => h.llamar('servidor', 'rechazo', { estado: '  ', ubicacion: '20.658, -103.70' }), /Falta el estado/, 'la ubicación no lo saca');
   assert.throws(() => h.llamar('servidor', 'rechazo', { estado: 'Jalisco', fecha: '2026-02-30' }), /fecha del registro no es válida/);
   assert.throws(() => h.llamar('servidor', 'rechazo', { estado: 'Jalisco', fecha: iso(1) }), /no puede ser después de hoy/);
   assert.throws(() => h.llamar('servidor', 'rechazo', null), /No llegaron/);
+  assert.throws(() => h.llamar('servidor', 'lugar', { lat: 20.6, lng: -103.4 }), /no tiene la función «lugar»/);
   assert.equal(h.registro.escrituras, antes);
   assert.equal(h.registro.formatos, 0);
   const sin = crearHoja({ eventos: BASE(), sinListaRechazos: true });
   assert.throws(() => sin.llamar('servidor', 'rechazo', { estado: 'Jalisco' }), /No encontré la lista de lugares rechazados/);
+});
+
+test('rechazo: la fecha del registro se puede cambiar (por ejemplo, uno de ayer)', () => {
+  const h = crearHoja({ eventos: BASE(), rechazos: 20 });
+  const r = h.llamar('servidor', 'rechazo', { estado: 'Jalisco', municipio: 'Tala', fecha: iso(-1) });
+  assert.equal(r.rechazo.fecha, HOY - 1);
+  assert.equal(r.rechazo.hoy, HOY);
+  assert.equal(h.celda(21, 'Y').v, HOY - 1);
+  assert.equal(h.celda(21, 'Y').fmt, 'dd-mm');
+  assert.equal(h.llamar('servidor', 'rechazo', { estado: 'Jalisco', fecha: HOY_ISO }).rechazo.fecha, HOY);
 });
 
 test('rechazo: va después del último renglón con algo escrito, aunque solo tenga una columna', () => {
@@ -1189,8 +1163,7 @@ test('rechazo: si la hoja se acaba, se le agregan filas', () => {
 
 test('rechazo: DESHACER borra solo ese renglón y solo si sigue igual', () => {
   const h = crearHoja({ eventos: BASE(), rechazos: 20 });
-  conGeocoder(h, geo('Tala', 'Jalisco'));
-  const r = h.llamar('servidor', 'rechazo', { ubicacion: '20.658, -103.70', fecha: iso(-3) });
+  const r = h.llamar('servidor', 'rechazo', { estado: 'Jalisco', municipio: 'Tala', fecha: iso(-3) });
   const otro = h.llamar('servidor', 'rechazo', { estado: 'Colima', municipio: 'Manzanillo' });
   const lista = h.columnaY(13, 20);
   assert.deepEqual(h.llamar('servidor', 'deshacerRechazo', { fila: r.rechazo.fila, huella: r.huella }), { ok: true, fila: 21 });
@@ -1205,31 +1178,6 @@ test('rechazo: DESHACER borra solo ese renglón y solo si sigue igual', () => {
   // Un encabezado nunca
   assert.throws(() => h.llamar('servidor', 'deshacerRechazo', { fila: 12, huella: '["FECHA","ESTADO","MUNICIPIO","FECHA NEGADA","COORDENADAS"]' }), /ya cambió/);
   assert.equal(h.celda(12, 'Y').v, 'FECHA');
-  // El siguiente rechazo reutiliza el hueco solo si es el último: aquí va después de MANZANILLO
+  // El siguiente va después del último renglón con algo (MANZANILLO), no en el hueco
   assert.equal(h.llamar('servidor', 'rechazo', { estado: 'Jalisco', municipio: 'Tala' }).rechazo.fila, 23);
-});
-
-test('lugar: estado y municipio de un punto para llenar el formulario', () => {
-  const h = crearHoja({ eventos: BASE() });
-  conGeocoder(h, geo('Santiago de Querétaro', 'Querétaro de Arteaga'));
-  assert.deepEqual(h.llamar('servidor', 'lugar', { lat: 20.59, lng: -100.39 }),
-    { punto: { lat: 20.59, lng: -100.39 }, estado: 'QUERETARO', municipio: 'SANTIAGO DE QUERETARO', aviso: '' });
-  assert.deepEqual(h.llamar('servidor', 'lugar', { ubicacion: '20.59, -100.39' }).estado, 'QUERETARO');
-  conGeocoder(h, geo('Zapopan', 'Jal.', [{ long_name: 'Colonia Inventada', types: ['sublocality', 'political'] }]));
-  assert.deepEqual(h.llamar('servidor', 'lugar', { lat: 20.7, lng: -103.4 }).municipio, 'ZAPOPAN', 'locality antes que colonia');
-  conGeocoder(h, { status: 'ZERO_RESULTS', results: [] });
-  const r = h.llamar('servidor', 'lugar', { lat: 20.59, lng: -100.39 });
-  assert.equal(r.estado, '');
-  assert.match(r.aviso, /escríbelos/);
-  assert.throws(() => h.llamar('servidor', 'lugar', { ubicacion: 'por ahí' }), /No pude leer la ubicación/);
-});
-
-test('rechazo: la fecha del registro se puede cambiar (por ejemplo, uno de ayer)', () => {
-  const h = crearHoja({ eventos: BASE(), rechazos: 20 });
-  const r = h.llamar('servidor', 'rechazo', { estado: 'Jalisco', municipio: 'Tala', fecha: iso(-1) });
-  assert.equal(r.rechazo.fecha, HOY - 1);
-  assert.equal(r.rechazo.hoy, HOY);
-  assert.equal(h.celda(21, 'Y').v, HOY - 1);
-  assert.equal(h.celda(21, 'Y').fmt, 'dd-mm');
-  assert.equal(h.llamar('servidor', 'rechazo', { estado: 'Jalisco', fecha: HOY_ISO }).rechazo.fecha, HOY);
 });

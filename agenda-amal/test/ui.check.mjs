@@ -819,42 +819,39 @@ await movil.waitForSelector('#mOptRes .opt-cambio');
 assert.ok(await movil.evaluate(() => document.documentElement.scrollWidth) <= 390, 'OPTIMIZAR cabe en celular');
 if (CAPTURAS) await movil.locator('.mapa-info').screenshot({ path: path.join(CAPTURAS, 'agenda-optimizar-celular.png') });
 
-// 10) ANOTAR RECHAZO (pestaña MAPA): con la ubicación del mapa, el estado y el municipio se llenan solos.
-const geocodigos = [];
-h.contexto.Maps = { newGeocoder() {
-  const g = { setLanguage: () => g, setRegion: () => g, reverseGeocode(lat, lng) {
-    geocodigos.push([lat, lng]);
-    return { status: 'OK', results: [{ address_components: [
-      { long_name: 'Ciudad Inventada', types: ['locality', 'political'] },
-      { long_name: 'Michoacán de Ocampo', types: ['administrative_area_level_1', 'political'] },
-    ] }] };
-  } };
-  return g;
-} };
-await page.fill('#mFecha', iso(12));
-await page.dispatchEvent('#mFecha', 'change');
-await page.fill('#mUbic', '19.7, -101.19');
+// 10) ANOTAR RECHAZO (pestaña MAPA): estado y municipio a mano; el mapa no se usa.
+h.contexto.Maps = { newGeocoder() { throw new Error('no se debe usar el geocodificador'); } };
+await page.fill('#mUbic', '19.7, -101.19'); // hay un punto en el mapa: no debe usarse
 await page.dispatchEvent('#mUbic', 'change');
 await page.click('#mOptimizar');
 assert.equal(await page.locator('#mRechazo').textContent(), 'ANOTAR RECHAZO');
 await page.click('#mRechazo');
 assert.equal(await page.locator('#mOpt').isVisible(), false, 'se cerró OPTIMIZAR');
 assert.equal(await page.locator('#mRech').isVisible(), true);
-await page.waitForFunction(() => document.querySelector('#mRechEstado').value === 'MICHOACAN');
-assert.equal(await page.inputValue('#mRechMunicipio'), 'CIUDAD INVENTADA');
+assert.equal(await page.locator('#mRech').textContent().then((x) => /📍|ubicaci/i.test(x)), false, 'nada de ubicación en el panel');
+assert.equal(await page.inputValue('#mRechEstado'), '');
+assert.equal(await page.inputValue('#mRechMunicipio'), '');
 assert.equal(await page.inputValue('#mRechFecha'), iso(0), 'fecha del registro: hoy');
 assert.equal(await page.getAttribute('#mRechFecha', 'max'), iso(0));
-assert.match(await page.locator('#mRechUbic').textContent(), /^📍 19\.700000, -101\.190000/);
-assert.deepEqual(geocodigos, [[19.7, -101.19]]);
+// Tocar el mapa con el panel abierto no lo llena
+await page.locator('#mapa').click({ position: { x: 200, y: 200 } });
+assert.equal(await page.inputValue('#mRechEstado'), '');
+assert.equal(await page.locator('#mRech').isVisible(), true);
+// Sin estado no se manda
 const escriturasRech = h.registro.escrituras;
+await page.click('#mRechAnotar');
+assert.equal(await page.locator('#mRechRes .opt-aviso').textContent(), 'Falta el estado.');
+assert.equal(h.registro.escrituras, escriturasRech);
+await page.fill('#mRechEstado', 'michoacán');
+await page.fill('#mRechMunicipio', 'Morelia');
 if (CAPTURAS) await page.locator('#vistaMapa').screenshot({ path: path.join(CAPTURAS, 'agenda-rechazo.png') });
 await page.click('#mRechAnotar');
 await page.waitForSelector('#mRechRes .rech-ok');
 const filaR = Number(/FILA (\d+)/.exec(await page.locator('#mRechRes .opt-int').textContent())[1]);
-assert.deepEqual(['Y', 'Z', 'AA', 'AB', 'AC'].map((c) => h.celda(filaR, c).v), [HOY, 'MICHOACAN', 'CIUDAD INVENTADA', '', '19.7, -101.19']);
+assert.deepEqual(['Y', 'Z', 'AA', 'AB', 'AC'].map((c) => h.celda(filaR, c).v), [HOY, 'MICHOACAN', 'MORELIA', '', '']);
 assert.equal(h.registro.escrituras - escriturasRech, 5, 'solo ese renglón');
-assert.equal(await page.locator('#mRechRes .opt-djs').textContent(), 'MICHOACAN · CIUDAD INVENTADA');
-assert.equal(await page.locator('#mRechRes .opt-donde').textContent(), 'registro hoy vie 25 dic · con ubicación');
+assert.equal(await page.locator('#mRechRes .opt-djs').textContent(), 'MICHOACAN · MORELIA');
+assert.equal(await page.locator('#mRechRes .opt-donde').textContent(), 'registro hoy vie 25 dic');
 const rechVisible = await page.evaluate(() => {
   const p = document.querySelector('.mapa-panel').getBoundingClientRect(), r = document.querySelector('#mRechRes .rech-ok').getBoundingClientRect();
   return r.top >= p.top && r.bottom <= p.bottom;
@@ -862,25 +859,21 @@ const rechVisible = await page.evaluate(() => {
 assert.ok(rechVisible, 'la confirmación se ve sin desplazar a mano');
 if (CAPTURAS) await page.locator('#vistaMapa').screenshot({ path: path.join(CAPTURAS, 'agenda-rechazo-anotado.png') });
 assert.equal(await page.inputValue('#mRechEstado'), '', 'listo para el siguiente');
-assert.equal(await page.inputValue('#mUbic'), '', 'sin la ubicación del anterior');
-assert.equal(await page.locator('#mapa .pin-evento').count(), 0);
+assert.notEqual(await page.inputValue('#mUbic'), '', 'el mapa no se toca');
 // DESHACER
 await page.click('#mRechRes [data-deshacer]');
 await page.waitForSelector('#mRechRes .opt-vacio');
 assert.equal(await page.locator('#mRechRes .opt-vacio').textContent(), `Se quitó de la hoja (fila ${filaR}).`);
 assert.deepEqual(['Y', 'Z', 'AA', 'AB', 'AC'].map((c) => h.celda(filaR, c).v), ['', '', '', '', '']);
-// Sin ubicación: se escribe a mano. Sin estado no se manda.
-await page.click('#mRechAnotar');
-assert.equal(await page.locator('#mRechRes .opt-aviso').textContent(), 'Falta el estado (o una ubicación para sacarlo).');
+// Uno de ayer
 await page.fill('#mRechEstado', 'nayarit');
-await page.fill('#mRechFecha', iso(-1)); // uno de ayer
 await page.fill('#mRechMunicipio', 'La Peñita');
+await page.fill('#mRechFecha', iso(-1));
 await page.click('#mRechAnotar');
 await page.waitForSelector('#mRechRes .rech-ok');
 assert.deepEqual(['Y', 'Z', 'AA', 'AB', 'AC'].map((c) => h.celda(filaR, c).v), [HOY - 1, 'NAYARIT', 'LA PEÑITA', '', '']);
-assert.equal(await page.locator('#mRechRes .opt-donde').textContent(), 'registro jue 24 dic · sin ubicación');
+assert.equal(await page.locator('#mRechRes .opt-donde').textContent(), 'registro jue 24 dic');
 assert.equal(await page.inputValue('#mRechFecha'), iso(0), 'vuelve a hoy para el siguiente');
-assert.equal(geocodigos.length, 1);
 // BUSCAR DJ cierra el panel
 await page.fill('#mUbic', '21.125, -101.686');
 await page.dispatchEvent('#mUbic', 'change');
@@ -890,11 +883,10 @@ assert.equal(await page.locator('#mRech').isVisible(), false, 'se cerró LUGAR R
 // En celular cabe
 await movil.click('#mRechazo');
 assert.equal(await movil.locator('#mOpt').isVisible(), false);
-await movil.waitForFunction(() => document.querySelector('#mRechEstado').value === 'MICHOACAN');
-await movil.fill('#mRechEstado', 'Jalisco'); // corregido a mano
+await movil.fill('#mRechEstado', 'Jalisco');
 await movil.click('#mRechAnotar');
 await movil.waitForSelector('#mRechRes .rech-ok');
-assert.equal(await movil.locator('#mRechRes .opt-djs').textContent(), 'JALISCO · CIUDAD INVENTADA');
+assert.equal(await movil.locator('#mRechRes .opt-djs').textContent(), 'JALISCO');
 assert.ok(await movil.evaluate(() => document.documentElement.scrollWidth) <= 390, 'LUGAR RECHAZADO cabe en celular');
 if (CAPTURAS) await movil.locator('.mapa-info').screenshot({ path: path.join(CAPTURAS, 'agenda-rechazo-celular.png') });
 

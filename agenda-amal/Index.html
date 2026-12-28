@@ -225,8 +225,6 @@
   .opt-km .mas { color: #ff8080; font-weight: 700; }
   .opt-vacio { border: 1px dashed var(--m-line); border-radius: 5px; padding: 9px 10px; font-size: 11px; line-height: 1.45; color: var(--m-texto); }
   .opt-aviso { color: #ff6b6b; font: 500 10.5px/1.4 var(--mono); }
-  .rech-ubic { font-size: 11px; line-height: 1.45; color: var(--m-texto); overflow-wrap: anywhere; }
-  .rech-ubic .gris { display: block; }
   .mp-input.mayus { text-transform: uppercase; }
   .rech-ok .opt-int { color: #4ade80; }
   .rech-ok .mp-btn { margin-top: 2px; }
@@ -540,7 +538,6 @@
           <div id="mRech" class="opt rech" hidden>
             <div class="opt-cab"><span class="mp-cab">LUGAR RECHAZADO</span><button type="button" class="cercano-x" data-cerrar-rech aria-label="Cerrar">×</button></div>
             <div class="opt-nota">Para los eventos que no se dieron. Se anota al final de la lista «Lugares a los que se ha rechazado el servicio» de la hoja.</div>
-            <div id="mRechUbic" class="rech-ubic"></div>
             <label class="mp-campo"><span>ESTADO</span><input type="text" id="mRechEstado" class="mp-input mayus" list="estadosMx" autocomplete="off" maxlength="100"></label>
             <label class="mp-campo"><span>MUNICIPIO</span><input type="text" id="mRechMunicipio" class="mp-input mayus" autocomplete="off" maxlength="200"></label>
             <label class="mp-campo"><span>FECHA DEL REGISTRO</span><input type="date" id="mRechFecha" class="mp-input"></label>
@@ -1290,7 +1287,7 @@
   var M = { mapa: null, djs: null, eventos: null, ruta: null, pin: null, rutas: {}, pedidoRuta: 0 };
   S.mapa = { dia: null, datos: null, punto: null, fila: null, cercano: null, elegido: 0, pedido: 0, pedidoDia: 0 };
   S.opt = { pedido: 0, periodo: null };
-  S.rech = { pedido: 0, ultimo: null };
+  S.rech = { ultimo: null };
   var COLOR_RUTA = '#3b82f6';
   // Leaflet ignora otro movimiento mientras termina un acercamiento animado: se espera a que acabe
   // (si no, al cambiar de día justo después de buscar, el mapa se quedaba donde estaba).
@@ -1474,7 +1471,6 @@
     ponerPin(p);
     pintarCiudadMapa();
     if (S.mapa.cercano && !S.mapa.cercano.error) buscarMapa(); else limpiarCercanoMapa();
-    if (!$('mRech').hidden) detectarRechazo();
   }
   function planearEvento(fila) {
     var e = eventoMapa(fila);
@@ -1665,6 +1661,7 @@
   }
 
   /* ---------- LUGAR RECHAZADO: anota en la lista de la hoja (Y:AC) un evento que no se dio ---------- */
+  // Estado y municipio se escriben a mano: el mapa (tocarlo o la ubicación) no se usa aquí.
   var ESTADOS_MX = ['AGUASCALIENTES', 'BAJA CALIFORNIA', 'BAJA CALIFORNIA SUR', 'CAMPECHE', 'CHIAPAS', 'CHIHUAHUA',
     'CIUDAD DE MEXICO', 'COAHUILA', 'COLIMA', 'DURANGO', 'ESTADO DE MEXICO', 'GUANAJUATO', 'GUERRERO', 'HIDALGO', 'JALISCO',
     'MICHOACAN', 'MORELOS', 'NAYARIT', 'NUEVO LEON', 'OAXACA', 'PUEBLA', 'QUERETARO', 'QUINTANA ROO', 'SAN LUIS POTOSI',
@@ -1680,12 +1677,10 @@
     $('mRech').hidden = false;
     $('mRechazo').classList.add('activo');
     $('mRechazo').setAttribute('aria-expanded', 'true');
-    detectarRechazo();
     verEnPanel($('mRech'));
   }
   function cerrarRechazo() {
     if ($('mRech').hidden) return;
-    S.rech.pedido++;
     $('mRech').hidden = true;
     $('mRechazo').classList.remove('activo');
     $('mRechazo').setAttribute('aria-expanded', 'false');
@@ -1700,64 +1695,24 @@
     $('mRechAnotar').disabled = false;
     $('mRechAnotar').textContent = 'ANOTAR EN LA HOJA';
   }
-  function ubicRechazo() { return S.mapa.punto ? textoPunto(S.mapa.punto) : $('mUbic').value.trim(); }
-  function pintarUbicRechazo(nota, aviso) {
-    var u = ubicRechazo();
-    $('mRechUbic').innerHTML = (u
-      ? '📍 ' + esc(u.length > 70 ? u.slice(0, 70) + '…' : u) + (nota ? ' <span class="gris">' + esc(nota) + '</span>' : '')
-      : '<span class="gris">Sin ubicación (es opcional): toca el mapa o pega el link en UBICACIÓN, o escribe el estado y el municipio.</span>') +
-      (aviso ? '<div class="opt-aviso">' + esc(aviso) + '</div>' : '');
-  }
-  // Con ubicación, el estado y el municipio se llenan solos (se pueden corregir a mano).
-  function detectarRechazo() {
-    var u = ubicRechazo();
-    var mio = ++S.rech.pedido;
-    if (!u) { pintarUbicRechazo(); return; }
-    pintarUbicRechazo('Buscando estado y municipio…');
-    var dato = S.mapa.punto ? { lat: S.mapa.punto.lat, lng: S.mapa.punto.lng } : { ubicacion: u };
-    var antes = $('mRechEstado').value + '|' + $('mRechMunicipio').value;
-    llamar('servidor', ['lugar', dato], function (r) {
-      if (mio !== S.rech.pedido) return;
-      if (!S.mapa.punto && r.punto) { // era un link: ya se sabe dónde es
-        S.mapa.punto = { lat: r.punto.lat, lng: r.punto.lng };
-        ponerPin(S.mapa.punto);
-        pintarCiudadMapa();
-      }
-      // Si mientras tanto se escribió algo a mano, eso gana.
-      if (r.estado && $('mRechEstado').value + '|' + $('mRechMunicipio').value === antes) {
-        $('mRechEstado').value = r.estado;
-        $('mRechMunicipio').value = r.municipio;
-      }
-      pintarUbicRechazo('', r.aviso);
-    }, function (msg) {
-      if (mio !== S.rech.pedido) return;
-      pintarUbicRechazo('', msg);
-    });
-  }
   function anotarRechazo() {
-    var u = ubicRechazo();
-    var dato = { estado: $('mRechEstado').value.trim(), municipio: $('mRechMunicipio').value.trim(), fecha: $('mRechFecha').value, ubicacion: u };
-    if (!dato.estado && !u) {
-      $('mRechRes').innerHTML = '<div class="opt-aviso">Falta el estado (o una ubicación para sacarlo).</div>';
+    var dato = { estado: $('mRechEstado').value.trim(), municipio: $('mRechMunicipio').value.trim(), fecha: $('mRechFecha').value };
+    if (!dato.estado) {
+      $('mRechRes').innerHTML = '<div class="opt-aviso">Falta el estado.</div>';
+      $('mRechEstado').focus();
       return;
     }
-    S.rech.pedido++; // lo que se estuviera detectando ya no aplica
     $('mRechAnotar').disabled = true;
     $('mRechAnotar').textContent = 'ANOTANDO…';
     llamar('servidor', ['rechazo', dato], function (r) {
       listoRechazo();
       S.rech.ultimo = { fila: r.rechazo.fila, huella: r.huella };
       $('mRechRes').innerHTML = htmlRechazo(r.rechazo);
-      // Listo para el siguiente: sin estado, municipio, fecha ni ubicación del anterior.
+      // Listo para el siguiente.
       $('mRechEstado').value = '';
       $('mRechMunicipio').value = '';
       ponerHoyRechazo();
-      S.mapa.punto = null;
-      $('mUbic').value = '';
-      ponerPin(null);
-      pintarCiudadMapa();
-      pintarUbicRechazo();
-      verEnPanel($('mRechRes'), true); // al final: lo de arriba cambia de alto
+      verEnPanel($('mRechRes'), true);
     }, function (msg) {
       listoRechazo();
       $('mRechRes').innerHTML = '<div class="opt-aviso">' + esc(msg) + '</div>';
@@ -1765,7 +1720,7 @@
     });
   }
   function htmlRechazo(x) {
-    var detalle = ['registro ' + (x.fecha === x.hoy ? 'hoy ' : '') + textoDiaCorto(x.fecha), x.coordenadas ? 'con ubicación' : 'sin ubicación'];
+    var detalle = ['registro ' + (x.fecha === x.hoy ? 'hoy ' : '') + textoDiaCorto(x.fecha)];
     return '<div class="opt-cambio rech-ok">' +
       '<div class="opt-int">✓ ANOTADO EN LA FILA ' + x.fila + '</div>' +
       '<div class="opt-djs">' + esc(x.estado + (x.municipio ? ' · ' + x.municipio : '')) + '</div>' +
@@ -2292,7 +2247,6 @@
     ponerPin(null);
     pintarCiudadMapa();
     limpiarCercanoMapa();
-    if (!$('mRech').hidden) detectarRechazo();
   });
   $('mUbic').addEventListener('keydown', function (ev) {
     if (ev.key === 'Enter') { ev.preventDefault(); this.blur(); buscarMapa(); }

@@ -12,7 +12,7 @@
 
 // Versión de este archivo. SÚBELA EN CADA CAMBIO: la copia instalada en Apps Script
 // descarga este archivo de GitHub y lo usa solo si su versión es más nueva que la suya.
-const VERSION_SERVIDOR = 12;
+const VERSION_SERVIDOR = 13;
 
 const CONFIG = {
   TABLA: 'TABLA AGENDA', // nombre de la tabla de eventos
@@ -226,7 +226,7 @@ function guardarEvento(datos) { return funcion_('guardarEvento')(datos); }
 /** Para funciones nuevas sin pegar código: la página puede llamar servidor('nombre', dato). */
 function servidor(nombre, dato) { return funcion_(String(nombre))(dato); }
 
-const API_PUBLICA = { obtenerDatos: obtenerDatos_, guardarEvento: guardarEvento_, eliminarEvento: eliminarEvento_, djCercano: djCercano_, optimizar: optimizar_, lugar: lugar_, rechazo: anotarRechazo_, deshacerRechazo: deshacerRechazo_, mapa: mapa_, rutaDj: rutaDj_, pagina: paginaHtml_ };
+const API_PUBLICA = { obtenerDatos: obtenerDatos_, guardarEvento: guardarEvento_, eliminarEvento: eliminarEvento_, djCercano: djCercano_, optimizar: optimizar_, rechazo: anotarRechazo_, deshacerRechazo: deshacerRechazo_, mapa: mapa_, rutaDj: rutaDj_, pagina: paginaHtml_ };
 
 function funcion_(nombre) {
   const api = servidorRemoto_() || API_PUBLICA;
@@ -947,7 +947,7 @@ function redondo1_(x) { return Math.round(x * 10) / 10; }
 const RECHAZOS = {
   ENCABEZADOS: ['FECHA', 'ESTADO', 'MUNICIPIO', 'FECHA NEGADA', 'COORDENADAS'],
   COLUMNAS: 15,               // se busca la lista en estas columnas a la derecha de la tabla
-  FORMATO_FECHA: 'dd-mm',     // FECHA (el día del registro), como «28-12». FECHA NEGADA ya no se usa: queda vacía.
+  FORMATO_FECHA: 'dd-mm',     // FECHA (el día del registro), como «28-12». FECHA NEGADA y COORDENADAS quedan vacías.
   FILAS_EXTRA: 200,           // si se acaba la hoja, se le agregan estas filas
 };
 
@@ -963,25 +963,9 @@ const ALIAS_ESTADO = {
 };
 
 /**
- * Estado y municipio de una ubicación, para llenar el formulario antes de anotar.
- * dato = { lat, lng } o { ubicacion: coordenadas o link de Maps }.
- */
-function lugar_(dato) {
-  const p = puntoDeDato_(dato);
-  if (!p) throw new Error('No pude leer la ubicación: pega coordenadas («21.5, -104.9») o un link de Google Maps.');
-  const l = lugarDePunto_(p);
-  return {
-    punto: p,
-    estado: l ? l.estado : '',
-    municipio: l ? l.municipio : '',
-    aviso: l ? '' : 'No pude saber el estado y el municipio de esa ubicación: escríbelos.',
-  };
-}
-
-/**
  * Anota un lugar rechazado en el primer renglón libre al final de la lista.
- * dato = { estado, municipio?, fecha?: 'aaaa-mm-dd' (del registro; vacía = hoy), ubicacion?: coordenadas o link }.
- * Si hay ubicación y falta el estado o el municipio, se sacan de la ubicación.
+ * dato = { estado, municipio?, fecha?: 'aaaa-mm-dd' (del registro; vacía = hoy) }. Se escriben a mano:
+ * la ubicación del mapa no se usa y COORDENADAS queda vacía.
  */
 function anotarRechazo_(dato) {
   if (!dato || typeof dato !== 'object') throw new Error('No llegaron los datos del lugar.');
@@ -992,20 +976,8 @@ function anotarRechazo_(dato) {
     if (!d || isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== f) throw new Error('La fecha del registro no es válida.');
     fecha = serialDeTexto_(f);
   }
-  let p = null;
-  if (String(dato.ubicacion || '').trim()) {
-    p = puntoDeDato_({ ubicacion: dato.ubicacion });
-    if (!p) throw new Error('No pude leer la ubicación: pega coordenadas («21.5, -104.9») o un link de Google Maps, o déjala vacía.');
-  }
-  let estado = estadoMx_(dato.estado);
-  let municipio = mayusculas_(dato.municipio).slice(0, 200);
-  if (p && (!estado || !municipio)) {
-    const l = lugarDePunto_(p);
-    if (l) {
-      estado = estado || l.estado;
-      municipio = municipio || l.municipio;
-    }
-  }
+  const estado = estadoMx_(dato.estado);
+  const municipio = mayusculas_(dato.municipio).slice(0, 200);
   if (!estado) throw new Error('Falta el estado.');
 
   const candado = LockService.getDocumentLock() || LockService.getScriptLock();
@@ -1021,7 +993,7 @@ function anotarRechazo_(dato) {
     const fila = lista.siguiente;
     const sh = t.ss.getSheetByName(t.hoja.title);
     if (sh.getMaxRows() < fila) sh.insertRowsAfter(sh.getMaxRows(), RECHAZOS.FILAS_EXTRA);
-    const valores = [fecha, estado, municipio, '', p ? p.lat + ', ' + p.lng : ''];
+    const valores = [fecha, estado, municipio, '', ''];
     // Solo el formato de número de FECHA (para que se vea como fecha); colores y lo demás no se tocan.
     api_().Spreadsheets.batchUpdate({
       requests: [{
@@ -1042,7 +1014,7 @@ function anotarRechazo_(dato) {
     SpreadsheetApp.flush();
     return {
       ok: true,
-      rechazo: { fila: fila, fecha: fecha, hoy: hoy, estado: estado, municipio: municipio, coordenadas: valores[4] },
+      rechazo: { fila: fila, fecha: fecha, hoy: hoy, estado: estado, municipio: municipio },
       huella: JSON.stringify(valores),
     };
   } finally {
@@ -1116,49 +1088,6 @@ function listaRechazos_(t) {
     });
   }
   return { filaCab: filaCab, col: col, siguiente: ultima + 1 };
-}
-
-function puntoDeDato_(dato) {
-  if (!dato || typeof dato !== 'object') return null;
-  if (typeof dato.lat === 'number' && typeof dato.lng === 'number') return coordenadas_(dato.lat + ', ' + dato.lng, false);
-  const texto = String(dato.ubicacion || '').trim().slice(0, 2000);
-  if (!texto) return null;
-  const link = /https?:\/\/\S+/.exec(texto);
-  return link ? ubicacionGuardada_(link[0]) : coordenadas_(texto, false);
-}
-
-/** Estado y municipio de un punto con el geocodificador de Google (Apps Script). null si no se pudo. */
-function lugarDePunto_(p) {
-  let cache = null, clave = '';
-  try {
-    cache = CacheService.getScriptCache();
-    clave = 'lugar:' + p.lat.toFixed(4) + ',' + p.lng.toFixed(4);
-    const guardado = cache.get(clave);
-    if (guardado) return JSON.parse(guardado);
-  } catch (e) {
-    cache = null;
-  }
-  let l = null;
-  try {
-    const r = Maps.newGeocoder().setLanguage('es').setRegion('mx').reverseGeocode(p.lat, p.lng);
-    const resultados = (r && r.status === 'OK' && r.results) || [];
-    const buscar = function (tipo) {
-      for (let i = 0; i < resultados.length; i++) {
-        const comps = resultados[i].address_components || [];
-        for (let j = 0; j < comps.length; j++) {
-          if ((comps[j].types || []).indexOf(tipo) >= 0) return comps[j].long_name;
-        }
-      }
-      return '';
-    };
-    const estado = estadoMx_(buscar('administrative_area_level_1'));
-    const municipio = mayusculas_(buscar('locality') || buscar('administrative_area_level_2') || buscar('sublocality'));
-    if (estado || municipio) l = { estado: estado, municipio: municipio };
-  } catch (e) {
-    l = null;
-  }
-  if (cache && l) { try { cache.put(clave, JSON.stringify(l), 21600); } catch (e) { /* sin caché */ } }
-  return l;
 }
 
 /** Nombre de estado como en la lista: «Michoacán de Ocampo» → MICHOACAN, «CDMX» → CIUDAD DE MEXICO. */
