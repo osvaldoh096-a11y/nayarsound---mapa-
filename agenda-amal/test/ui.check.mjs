@@ -374,13 +374,15 @@ await page.dispatchEvent('#mFecha', 'change');
 await page.waitForFunction(() => /activos cargados/.test(document.querySelector('#mDjsTxt').textContent));
 assert.equal(await page.locator('#mapa .mk-evento').count(), 0, 'Marta Demo no tiene ubicación: no sale en el mapa');
 await page.click('#mBuscar');
-assert.equal(await page.locator('#mCercano .cercano-aviso').textContent(), 'Falta: inicio, horas, ubicación (toca el mapa).');
-// Tocar el mapa pone el punto amarillo ahí
+assert.equal(await page.locator('#mCercano .cercano-aviso').textContent(), 'Falta: inicio, horas, ubicación (pega coordenadas o link).');
+// Tocar el mapa NO pone ubicación (a pedido: solo se escribe o se pega)
+assert.equal(await page.getAttribute('#mUbic', 'placeholder'), 'Pega coordenadas o link de Google Maps');
 await page.locator('#mapa').scrollIntoViewIfNeeded();
 const cajaMapa = await page.locator('#mapa').boundingBox();
 await page.mouse.click(cajaMapa.x + cajaMapa.width * 0.3, cajaMapa.y + cajaMapa.height * 0.8);
-await page.waitForSelector('#mapa .pin-evento');
-assert.match(await page.inputValue('#mUbic'), /^-?\d+\.\d{6}, -?\d+\.\d{6}$/);
+await page.waitForTimeout(300);
+assert.equal(await page.locator('#mapa .pin-evento').count(), 0, 'no salió el punto amarillo');
+assert.equal(await page.inputValue('#mUbic'), '');
 // Ubicación escrita: el punto se mueve ahí; con hora y horas, busca y dibuja la ruta del #1
 await page.fill('#mUbic', '21.125, -101.686');
 await page.dispatchEvent('#mUbic', 'change');
@@ -396,6 +398,15 @@ assert.deepEqual(await filasMapa(), [
   ['NUEVO DJ', 'DISPONIBLE', true], ['DJ TRES', 'DISPONIBLE', false], ['DJ DOS', 'DISPONIBLE', false], ['DJ UNO', 'OCUPADO', false],
 ]);
 assert.equal(await page.inputValue('#mUbic'), '21.125000, -101.686000');
+// El punto amarillo no se arrastra
+await page.waitForSelector('#mapa .pin-evento');
+const pin = await page.locator('#mapa .pin-evento').boundingBox();
+await page.mouse.move(pin.x + 14, pin.y + 14);
+await page.mouse.down();
+await page.mouse.move(pin.x + 120, pin.y + 90, { steps: 8 });
+await page.mouse.up();
+await page.waitForTimeout(300);
+assert.equal(await page.inputValue('#mUbic'), '21.125000, -101.686000', 'arrastrar no cambia la ubicación');
 assert.equal(await page.locator('#mCercano .cercano-msg').textContent(), 'Ciudad detectada: LEON · ruta por calle');
 const rutaDibujada = () => page.locator('#mapa .leaflet-overlay-pane path').evaluateAll((ps) =>
   ps.filter((p) => p.getAttribute('stroke') === '#3b82f6' && !p.getAttribute('stroke-dasharray')).length);

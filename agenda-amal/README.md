@@ -19,7 +19,7 @@ Junto al DJ del formulario está **📍 CERCANO**. Con la fecha, el inicio, las 
 
 Pestaña **Mapa**, junto a Eventos y Finalizados, con la misma estética del MAPA (oscuro, panel «Asignación de DJ» a la derecha). Se elige un día y salen en el mapa los **eventos de ese día** (puntos azules con su hora y DJ; los que no tienen ubicación no salen) y los **DJs de DATA** (puntos rojos).
 
-- **Tocar el mapa** pone ahí el evento que se planea (punto amarillo, se puede arrastrar) y dice la **ciudad detectada**. También se puede pegar coordenadas o un link de Maps.
+- La ubicación del evento que se planea se **pega en «Ubicación del evento»** (coordenadas o un link de Maps): sale el punto amarillo y la **ciudad detectada**. Tocar el mapa o arrastrar el punto no cambia la ubicación (así no se mueve por accidente).
 - **📍 DJ CERCANO** ordena a los DJs por tiempo de manejo y dice si están libres, ocupados o en su 2º evento; dibuja la ruta del #1. Tocar otro DJ de la lista dibuja la suya.
 - **Tocar un evento del día** (punto azul) busca DJ para ese evento, sin contarlo como ocupado.
 - El mapa es de OpenStreetMap (Leaflet).
@@ -32,7 +32,7 @@ Pestaña **Mapa**, junto a Eventos y Finalizados, con la misma estética del MAP
 
 Botón **ANOTAR RECHAZO**, debajo de «Optimizar». Sirve para los eventos que no se dieron: los anota en la lista **«Lugares a los que se ha rechazado el servicio»** de la hoja (columnas Y:AC), igual que se hacía a mano.
 
-- Se escriben a mano el **estado** (sugiere los 32 estados) y el **municipio** (opcional). La ubicación del mapa no se usa: tocar el mapa no cambia nada aquí.
+- Se escriben a mano el **estado** (sugiere los 32 estados) y el **municipio** (opcional). La ubicación del mapa no se usa.
 - **Fecha del registro**: hoy, salvo que se cambie (por ejemplo, para anotar uno de ayer). No puede ser después de hoy.
 - **ANOTAR EN LA HOJA** escribe un renglón al final de la lista: FECHA (la del registro), ESTADO y MUNICIPIO. FECHA NEGADA y COORDENADAS quedan vacías. Todo va en mayúsculas sin acentos, como en la hoja (la Ñ se queda). «Michoacán de Ocampo» queda como MICHOACAN y «CDMX» como CIUDAD DE MEXICO.
 - Dice en qué fila quedó y tiene **DESHACER**, que borra ese renglón solo si nadie lo cambió en la hoja. Después de anotar se limpian los campos para el siguiente.

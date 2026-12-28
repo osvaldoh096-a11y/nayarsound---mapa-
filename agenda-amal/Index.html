@@ -232,7 +232,7 @@
   .mk-dj { display: block; width: 18px; height: 18px; border-radius: 50%; box-sizing: border-box; background: radial-gradient(circle at 35% 30%, #ff8a8a, #ff3b3b 55%, #b30000 100%); border: 2.5px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.6), 0 0 0 2px rgba(255,59,59,.35); cursor: pointer; }
   .mk-dj-top { width: 26px; height: 26px; border-width: 3px; background: radial-gradient(circle at 35% 30%, #ff8a8a, #ff3b3b 55%, #8f0000 100%); box-shadow: 0 2px 6px rgba(0,0,0,.7), 0 0 0 3px rgba(255,59,59,.5); }
   .mk-evento { display: block; width: 14px; height: 14px; border-radius: 50%; box-sizing: border-box; border: 1.5px solid #fff; background: radial-gradient(circle at 35% 30%, #dbe9ff, #3b82f6 55%, #1d4ed8 100%); box-shadow: 0 0 0 4px rgba(59,130,246,.18), 0 0 10px rgba(59,130,246,.55); cursor: pointer; }
-  .pin-evento { width: 28px; height: 28px; border-radius: 50%; box-sizing: border-box; background: radial-gradient(circle at 35% 30%, #fffbe0, #ffd23b 55%, #cc9900 100%); border: 3px solid #0a1216; box-shadow: 0 2px 8px rgba(0,0,0,.7), 0 0 0 3px rgba(255,210,59,.45); cursor: grab; }
+  .pin-evento { width: 28px; height: 28px; border-radius: 50%; box-sizing: border-box; background: radial-gradient(circle at 35% 30%, #fffbe0, #ffd23b 55%, #cc9900 100%); border: 3px solid #0a1216; box-shadow: 0 2px 8px rgba(0,0,0,.7), 0 0 0 3px rgba(255,210,59,.45); pointer-events: none; }
   .leaflet-tooltip.mapa-etq { background: #0a1216; color: #eaf6f8; border: 1px solid #142329; border-radius: 4px; box-shadow: 0 2px 8px rgba(0,0,0,.45); font: 600 10.5px/1.2 var(--mono); padding: 2px 6px; }
   .leaflet-tooltip-right.mapa-etq::before { border-right-color: #142329; }
   .leaflet-tooltip-top.mapa-etq::before { border-top-color: #142329; }
@@ -579,7 +579,7 @@
           <div class="mp-cab">ASIGNACIÓN DE DJ</div>
           <div id="mDjsTxt" class="mp-nota"></div>
           <label class="mp-campo"><span>FECHA DEL EVENTO</span><input type="date" id="mFecha" class="mp-input"></label>
-          <label class="mp-campo"><span>UBICACIÓN DEL EVENTO</span><input type="text" id="mUbic" class="mp-input" autocomplete="off" placeholder="Toca el mapa o pega coordenadas o link"></label>
+          <label class="mp-campo"><span>UBICACIÓN DEL EVENTO</span><input type="text" id="mUbic" class="mp-input" autocomplete="off" placeholder="Pega coordenadas o link de Google Maps"></label>
           <div id="mCiudad" class="mp-ciudad" hidden></div>
           <div class="mp-dos">
             <label class="mp-campo"><span>HORA DE INICIO</span><input type="time" id="mInicio" class="mp-input"></label>
@@ -1448,8 +1448,7 @@
     M.ruta = L.layerGroup().addTo(M.mapa);
     M.djs = L.layerGroup().addTo(M.mapa);
     M.eventos = L.layerGroup().addTo(M.mapa);
-    // Tocar el mapa pone ahí el evento que se está planeando.
-    M.mapa.on('click', function (ev) { ponerPunto({ lat: ev.latlng.lat, lng: ev.latlng.lng }, true); });
+    // Tocar el mapa no pone ubicación (se escribe o se pega en «Ubicación del evento»).
   }
 
   // Eventos del día (con su ubicación) y DJs de DATA.
@@ -1514,19 +1513,18 @@
       if (puntos.length) moverMapa(function (m) { m.fitBounds(puntos, Object.assign(margenMapa(40), { maxZoom: 13, animate: false })); });
     }
   }
-  // El punto amarillo es el evento que se planea; se puede arrastrar.
+  // El punto amarillo es el evento que se planea. No se arrastra: la ubicación se escribe o se pega.
   function ponerPin(p) {
     if (!M.mapa) return;
     if (!p) { if (M.pin) { M.pin.remove(); M.pin = null; } return; }
     if (M.pin) { M.pin.setLatLng([p.lat, p.lng]); return; }
     M.pin = L.marker([p.lat, p.lng], {
-      draggable: true, zIndexOffset: 1000, keyboard: false,
+      interactive: false, zIndexOffset: 1000, keyboard: false,
       icon: L.divIcon({ className: '', html: '<div class="pin-evento"></div>', iconSize: [28, 28], iconAnchor: [14, 14] }),
     }).addTo(M.mapa);
-    M.pin.on('dragend', function () { var ll = M.pin.getLatLng(); ponerPunto({ lat: ll.lat, lng: ll.lng }, false); });
   }
   function ponerPunto(p, tocado) {
-    // Tocar fuera de un evento que ya tiene su ubicación es planear uno nuevo; si no tenía, se le pone.
+    // Otra ubicación para un evento que ya tiene la suya es planear uno nuevo; si no tenía, se le pone.
     var e = S.mapa.fila ? eventoMapa(S.mapa.fila) : null;
     if (tocado && e && e.punto) S.mapa.fila = null;
     S.mapa.punto = p;
@@ -1550,7 +1548,7 @@
       buscarMapa();
     } else {
       limpiarCercanoMapa();
-      pintarCercanoMapa({ error: 'Ese evento no tiene ubicación: toca el mapa donde es, o pega su link de Maps.' });
+      pintarCercanoMapa({ error: 'Ese evento no tiene ubicación: pega sus coordenadas o su link de Maps en «Ubicación del evento».' });
     }
   }
 
@@ -1565,7 +1563,7 @@
     if (!dia) faltan.push('fecha');
     if (!hm) faltan.push('inicio');
     if (!(horas > 0)) faltan.push('horas');
-    if (!ubic) faltan.push('ubicación (toca el mapa)');
+    if (!ubic) faltan.push('ubicación (pega coordenadas o link)');
     if (faltan.length) { pintarCercanoMapa({ error: 'Falta: ' + faltan.join(', ') + '.' }); return; }
     var btn = $('mBuscar');
     btn.disabled = true;
