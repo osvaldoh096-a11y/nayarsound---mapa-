@@ -12,7 +12,7 @@
 
 // Versión de este archivo. SÚBELA EN CADA CAMBIO: la copia instalada en Apps Script
 // descarga este archivo de GitHub y lo usa solo si su versión es más nueva que la suya.
-const VERSION_SERVIDOR = 8;
+const VERSION_SERVIDOR = 9;
 
 const CONFIG = {
   TABLA: 'TABLA AGENDA', // nombre de la tabla de eventos
@@ -27,6 +27,7 @@ const CONFIG = {
   // código trae errores, se usa la copia instalada. Vacío = usar siempre la copia instalada.
   URL_SERVIDOR: 'https://raw.githubusercontent.com/osvaldoh096-a11y/nayarsound---mapa-/claude/elegant-pascal-2veuyu/agenda-amal/Codigo.gs',
   MINUTOS_CACHE: 1,      // cuánto tiempo se reutiliza lo descargado (página y servidor)
+  FILAS_ABAJO: 50,       // filas debajo de la tabla que se revisan por eventos que quedaron fuera de ella
 };
 
 // DJ CERCANO (como en el MAPA): qué DJ queda más cerca de un evento, por ruta real por calle,
@@ -263,7 +264,14 @@ function servidorRemoto_() {
 
 /** Lista de eventos (desde el día 1 del mes o hace DIAS_ATRAS días, lo que sea antes) y listas desplegables. */
 function obtenerDatos_() {
-  return respuesta_(leer_());
+  let t = leer_();
+  if (t.abajo) {
+    const candado = LockService.getDocumentLock() || LockService.getScriptLock();
+    if (candado.tryLock(10000)) {
+      try { t = absorberAbajo_(leer_()); } finally { candado.releaseLock(); }
+    }
+  }
+  return respuesta_(t);
 }
 
 /**
@@ -282,6 +290,7 @@ function guardarEvento_(datos) {
   try {
     let t = leer_();
     const valores = convertir_(datos.campos, t.listas);
+    t = absorberAbajo_(t);
     const editar = !!datos.fila;
     let fila;
     if (editar) {
@@ -822,7 +831,7 @@ function leer_() {
   const id = ss.getId();
   const api = api_();
   const info = api.Spreadsheets.get(id, {
-    fields: 'sheets(properties(sheetId,title),tables(tableId,name,range,columnProperties))',
+    fields: 'sheets(properties(sheetId,title,gridProperties(rowCount)),tables(tableId,name,range,columnProperties))',
   });
 
   let tabla = null;
@@ -857,17 +866,18 @@ function leer_() {
   });
   if (faltan.length) throw new Error('No encontré estas columnas en la tabla: ' + faltan.join(', ') + '.');
 
+  // Se leen también unas filas de abajo, para encontrar eventos que quedaron fuera de la tabla.
+  const maxFilas = (hoja.gridProperties && hoja.gridProperties.rowCount) || filaFin + CONFIG.FILAS_ABAJO;
+  const hasta = Math.min(filaFin + CONFIG.FILAS_ABAJO, maxFilas);
   let filas = [];
-  if (filaFin >= fila0) {
-    const res = api.Spreadsheets.Values.get(id, rangoA1_(hoja.title, fila0, c0 + 1, filaFin, c0 + nCols), {
+  if (hasta >= fila0) {
+    const res = api.Spreadsheets.Values.get(id, rangoA1_(hoja.title, fila0, c0 + 1, hasta, c0 + nCols), {
       valueRenderOption: 'UNFORMATTED_VALUE',
       dateTimeRenderOption: 'SERIAL_NUMBER',
     });
     filas = res.values || [];
   }
-
-  const eventos = [];
-  for (let i = 0; i <= filaFin - fila0; i++) {
+  const evento = function (i) {
     const fila = filas[i] || [];
     const ev = { fila: fila0 + i };
     Object.keys(columnas).forEach(function (k) {
@@ -875,7 +885,28 @@ function leer_() {
       ev[k] = v === undefined || v === null ? '' : v;
     });
     ev.vacia = Object.keys(CAMPOS).every(function (k) { return ev[k] === ''; });
+    ev.enBlanco = !fila.some(function (v) { return v !== '' && v !== undefined && v !== null; });
+    return ev;
+  };
+
+  const eventos = [];
+  for (let i = 0; i <= filaFin - fila0; i++) {
+    const ev = evento(i);
+    delete ev.enBlanco;
     eventos.push(ev);
+  }
+
+  // Filas pegadas debajo de la tabla, hasta la primera en blanco: eventos (con FECHA), filas que
+  // solo tienen fórmulas, o algo que no parece evento (ahí se para y no se toca).
+  const debajo = [];
+  let abajo = 0;
+  for (let i = Math.max(filaFin - fila0 + 1, 0); fila0 + i <= hasta; i++) {
+    const ev = evento(i);
+    if (ev.enBlanco) break;
+    ev.raro = !ev.vacia && typeof ev.fecha !== 'number';
+    debajo.push(ev);
+    if (ev.raro) break;
+    if (!ev.vacia) abajo = debajo.length;
   }
 
   const listas = {};
@@ -901,7 +932,7 @@ function leer_() {
   return {
     ss: ss, id: id, hoja: hoja, tabla: tabla,
     c0: c0, nCols: nCols, fila0: fila0, filaFin: filaFin,
-    columnas: columnas, eventos: eventos, listas: listas,
+    columnas: columnas, eventos: eventos, listas: listas, debajo: debajo, abajo: abajo,
     tz: ss.getSpreadsheetTimeZone(),
   };
 }
@@ -1028,8 +1059,11 @@ function filaNueva_(t) {
   const nueva = t.filaFin + 1;
   if (sh.getMaxRows() < nueva) sh.insertRowsAfter(sh.getMaxRows(), 1);
   const destino = sh.getRange(nueva, t.c0 + 1, 1, t.nCols);
-  if (!destino.isBlank()) {
-    throw new Error('La fila ' + nueva + ', debajo de la tabla, tiene datos. No agrego el evento para no encimarlos.');
+  const siguiente = t.debajo[0];
+  const soloFormulas = siguiente && siguiente.fila === nueva && siguiente.vacia;
+  if (!soloFormulas && !destino.isBlank()) {
+    throw new Error('La fila ' + nueva + ', debajo de la tabla, tiene datos que no parecen un evento (no tiene FECHA). ' +
+      'No agrego el evento para no encimarlos: en la hoja, ponle fecha a esa fila o bórrala, y vuelve a guardar.');
   }
   const r = t.tabla.range;
   api_().Spreadsheets.batchUpdate({
@@ -1084,7 +1118,41 @@ function escribir_(t, fila, valores) {
 }
 
 /** Copia las fórmulas (REALIZADO, OP) de la fila llena más cercana a la fila nueva. */
-function copiarFormulas_(t, fila) {
+/**
+ * Mete en la tabla los eventos que quedaron escritos justo debajo de ella (por ejemplo, pegados a
+ * mano en la hoja): fuera de la tabla la agenda no los ve y no puede agregar eventos nuevos.
+ * Solo crece el rango de la tabla; los datos y el formato de esas filas no se tocan, salvo poner
+ * REALIZADO y OP donde estén vacíos. Devuelve la tabla leída de nuevo.
+ */
+function absorberAbajo_(t) {
+  if (!t.abajo) return t;
+  const r = t.tabla.range;
+  api_().Spreadsheets.batchUpdate({
+    requests: [{
+      updateTable: {
+        table: {
+          tableId: t.tabla.tableId,
+          range: {
+            sheetId: t.hoja.sheetId,
+            startRowIndex: r.startRowIndex || 0,
+            endRowIndex: t.filaFin + t.abajo,
+            startColumnIndex: t.c0,
+            endColumnIndex: t.c0 + t.nCols,
+          },
+        },
+        fields: 'range',
+      },
+    }],
+  }, t.id);
+  SpreadsheetApp.flush();
+  const nuevas = t.debajo.slice(0, t.abajo).map(function (e) { return e.fila; });
+  t = leer_();
+  nuevas.forEach(function (fila) { copiarFormulas_(t, fila, true); });
+  SpreadsheetApp.flush();
+  return leer_();
+}
+
+function copiarFormulas_(t, fila, soloVacias) {
   const sh = t.ss.getSheetByName(t.hoja.title);
   let modelo = 0;
   t.eventos.forEach(function (e) {
@@ -1094,6 +1162,7 @@ function copiarFormulas_(t, fila) {
   Object.keys(FORMULAS).forEach(function (k) {
     const col = t.c0 + 1 + t.columnas[k];
     const origen = sh.getRange(modelo, col);
+    if (soloVacias && !sh.getRange(fila, col).isBlank()) return;
     if (origen.getFormula()) {
       origen.copyTo(sh.getRange(fila, col), SpreadsheetApp.CopyPasteType.PASTE_FORMULA, false);
     }

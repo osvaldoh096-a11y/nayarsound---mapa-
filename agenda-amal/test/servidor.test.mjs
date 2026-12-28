@@ -128,6 +128,55 @@ test('no encima datos si la fila de abajo está ocupada', () => {
   assert.equal(h.registro.escrituras, 0);
 });
 
+test('eventos escritos debajo de la tabla: la agenda los mete a la tabla al abrir y los muestra', () => {
+  // Como en la hoja real: dos eventos pegados debajo de la tabla, con sus fórmulas.
+  const h = crearHoja({ eventos: BASE(), debajo: [eventoEjemplo(40, { 'NOMBRE CLIENTE': 'Abajo Uno' }), eventoEjemplo(50, { 'NOMBRE CLIENTE': 'Abajo Dos' })] });
+  const d = h.llamar('obtenerDatos');
+  assert.equal(h.tabla.range.endRowIndex, 20, 'la tabla crece 2 filas');
+  assert.equal(h.registro.updateTable, 1);
+  assert.equal(h.registro.escrituras, 0, 'no se tocan sus datos');
+  assert.deepEqual(d.eventos.filter((e) => /Abajo/.test(e.nombre)).map((e) => [e.fila, e.op]), [[19, 7], [20, 8]]);
+  assert.equal(h.columnaY(13, 24).length, 12);
+  // Ya dentro, la siguiente apertura no cambia nada.
+  h.llamar('obtenerDatos');
+  assert.equal(h.registro.updateTable, 1);
+});
+
+test('eventos debajo de la tabla: guardar uno nuevo ya no da error; quedan todos en la tabla y en orden', () => {
+  const h = crearHoja({ eventos: BASE(), debajo: [eventoEjemplo(40, { sinFormulas: true, 'NOMBRE CLIENTE': 'Sin Fórmulas' }), eventoEjemplo(1, { 'NOMBRE CLIENTE': 'Abajo Antes' })] });
+  const listaY = h.columnaY(13, 26);
+  const r = h.llamar('guardarEvento', nuevo());
+  assert.equal(r.ok, true);
+  assert.equal(h.tabla.range.endRowIndex, 21, '6 + 2 de abajo + el nuevo');
+  const nombres = r.datos.eventos.map((e) => e.nombre);
+  assert.ok(nombres.includes('Sin Fórmulas') && nombres.includes('Abajo Antes') && nombres.includes('Persona Inventada'));
+  const fechas = [];
+  for (let f = 13; f <= 21; f++) fechas.push(h.fila(f).FECHA);
+  assert.deepEqual(fechas, fechas.slice().sort((a, b) => a - b), 'la tabla queda ordenada por fecha');
+  const sinFormulas = [13, 14, 15, 16, 17, 18, 19, 20, 21].find((f) => h.fila(f)['NOMBRE CLIENTE'] === 'Sin Fórmulas');
+  assert.equal(h.celda(sinFormulas, 'R').f, '=ROW()-12', 'se le ponen REALIZADO y OP que le faltaban');
+  assert.match(h.celda(sinFormulas, 'Q').f, /^=IF\(G\d+/);
+  assert.deepEqual(h.columnaY(13, 26), listaY, 'la lista de Y:AC no se mueve');
+});
+
+test('fila de abajo con solo fórmulas: se usa para el evento nuevo; al abrir no se mete a la tabla', () => {
+  const h = crearHoja({ eventos: BASE(), debajo: ['formulas'] });
+  h.llamar('obtenerDatos');
+  assert.equal(h.registro.updateTable, 0);
+  const r = h.llamar('guardarEvento', nuevo({ fecha: iso(60) })); // el más tardío: queda en esa fila
+  assert.equal(r.ok, true);
+  assert.equal(h.tabla.range.endRowIndex, 19);
+  assert.equal(h.fila(19)['NOMBRE CLIENTE'], 'Persona Inventada');
+  assert.equal(h.celda(19, 'R').f, '=ROW()-12');
+});
+
+test('debajo: un evento y luego algo que no es evento: mete el evento y avisa claro sobre la otra fila', () => {
+  const h = crearHoja({ eventos: BASE(), debajo: [eventoEjemplo(40, { 'NOMBRE CLIENTE': 'Abajo Uno' }), { 'TIPO MUSICA': 'nota suelta' }] });
+  assert.throws(() => h.llamar('guardarEvento', nuevo()), /La fila 20, debajo de la tabla, tiene datos que no parecen un evento \(no tiene FECHA\)/);
+  assert.equal(h.tabla.range.endRowIndex, 19, 'el evento sí entró a la tabla');
+  assert.equal(h.fila(20)['TIPO MUSICA'], 'nota suelta', 'lo otro no se toca');
+});
+
 test('faltan obligatorios: no escribe nada y dice qué falta', () => {
   const h = crearHoja({ eventos: BASE() });
   assert.throws(
@@ -684,7 +733,7 @@ test('servidor desde GitHub: usa la versión más nueva y le pasa el ID de la ho
   vm.runInContext("CONFIG.ID_HOJA = 'ID_INSTALADO';", h.contexto);
   h.contexto.SpreadsheetApp.openById = (id) => { assert.equal(id, 'ID_INSTALADO'); return h.contexto.SpreadsheetApp.getActiveSpreadsheet(); };
   const remoto = conVersion(CODIGO, VERSION + 1)
-    .replace('return respuesta_(leer_());', 'const r = respuesta_(leer_()); r.desdeGithub = true; return r;')
+    .replace('return respuesta_(t);', 'const r = respuesta_(t); r.desdeGithub = true; return r;')
     .replace('const API_PUBLICA = {', 'const API_PUBLICA = { idHoja: function () { return CONFIG.ID_HOJA; }, ')
     .replace('      ok: true,', '      ok: true, desdeGithub: true,');
   const g = conGithub(h, remoto);
@@ -706,8 +755,8 @@ test('servidor desde GitHub: usa la versión más nueva y le pasa el ID de la ho
 
 test('servidor desde GitHub: si no es más nuevo, falla o trae errores, usa la copia instalada', () => {
   const casos = [
-    ['misma versión', conVersion(CODIGO, VERSION).replace('return respuesta_(leer_());', 'throw new Error("no debía usarse");')],
-    ['versión vieja', conVersion(CODIGO, VERSION - 1).replace('return respuesta_(leer_());', 'throw new Error("no debía usarse");')],
+    ['misma versión', conVersion(CODIGO, VERSION).replace('return respuesta_(t);', 'throw new Error("no debía usarse");')],
+    ['versión vieja', conVersion(CODIGO, VERSION - 1).replace('return respuesta_(t);', 'throw new Error("no debía usarse");')],
     ['error de sintaxis', conVersion(CODIGO, VERSION + 1) + '\nfunction roto( {'],
     ['no es el servidor', `const VERSION_SERVIDOR = ${VERSION + 1};\nconst API_PUBLICA = {};`],
     ['página de error', '<html>error</html>'],

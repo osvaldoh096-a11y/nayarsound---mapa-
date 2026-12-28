@@ -32,6 +32,7 @@ Pestaña **Mapa**, junto a Eventos y Finalizados, con la misma estética del MAP
 ## Qué hace con la hoja
 
 - **Evento nuevo:** la tabla crece una fila al final y luego se ordena por FECHA, igual que ahora. No se insertan filas completas, así que la lista de lugares rechazados (Y:AC) no se mueve.
+- **Eventos que quedaron debajo de la tabla** (por ejemplo, pegados a mano en la hoja): al abrir la agenda o al guardar, la tabla crece para incluirlos, así se ven y se puede seguir agregando. Sus datos y colores no se tocan; solo se les ponen REALIZADO y OP si les faltan. Si debajo hay algo sin FECHA, no se toca y el aviso dice qué fila revisar.
 - **Eliminar:** el evento sale de la tabla, los de abajo suben y la tabla queda un renglón más corta. Solo se mueven las columnas de la tabla (B:W); Y:AC no se toca. OP se recorre solo (es `=ROW()-12`). Si el evento cambió en la hoja mientras se editaba, no borra nada y pide actualizar.
 - **Fórmulas y formato:** REALIZADO y OP se copian de la fila de al lado, y el formato y los colores se copian de la fila anterior. No cambia ningún color de la hoja.
 - **Edición:** solo se reescribe la fila de ese evento. Si alguien la cambió en la hoja mientras tanto, la página pide **Actualizar** antes de guardar, para no encimar datos.

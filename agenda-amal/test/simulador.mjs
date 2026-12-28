@@ -50,7 +50,7 @@ function moverFormula(f, delta) {
  * Crea una hoja simulada.
  * eventos: arreglo de objetos { 'CIUDAD': 'LEON', ... } con nombres de columna.
  */
-export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo = false, djs = [] } = {}) {
+export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo = false, debajo = [], djs = [] } = {}) {
   const celdas = new Map(); // "fila:col" → { v, f, fmt }
   const clave = (r, c) => r + ':' + c;
   const leerCelda = (r, c) => celdas.get(clave(r, c)) || { v: '', f: null, fmt: null };
@@ -58,17 +58,21 @@ export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo 
 
   const C0 = 2; // columna B
   ENCABEZADOS.forEach((h, i) => ponerCelda(12, C0 + i, { v: h }));
-  eventos.forEach((ev, n) => {
-    const r = 13 + n;
+  // ev = evento con nombres de columna; 'formulas' = fila con solo REALIZADO y OP; ev.sinFormulas = sin ellas.
+  const ponerEvento = (r, ev) => {
     ENCABEZADOS.forEach((h, i) => {
-      if (h === 'REALIZADO') ponerCelda(r, C0 + i, { f: `=IF(G${r}< TODAY(),"SI",IF(G${r} > TODAY(),"NO",IF((G${r} + VALUE(I${r}) + 5/24) <= NOW(),"SI","NO")))`, fmt: 'txt' });
-      else if (h === 'OP') ponerCelda(r, C0 + i, { f: '=ROW()-12', fmt: 'num' });
-      else ponerCelda(r, C0 + i, { v: ev[h] ?? '', fmt: h.includes('FECHA') ? 'fecha' : h.startsWith('INICIO') ? 'hora' : 'gen' });
+      const formulas = ev === 'formulas' || !ev.sinFormulas;
+      if (h === 'REALIZADO') { if (formulas) ponerCelda(r, C0 + i, { f: `=IF(G${r}< TODAY(),"SI",IF(G${r} > TODAY(),"NO",IF((G${r} + VALUE(I${r}) + 5/24) <= NOW(),"SI","NO")))`, fmt: 'txt' }); }
+      else if (h === 'OP') { if (formulas) ponerCelda(r, C0 + i, { f: '=ROW()-12', fmt: 'num' }); }
+      else if (ev !== 'formulas') ponerCelda(r, C0 + i, { v: ev[h] ?? '', fmt: h.includes('FECHA') ? 'fecha' : h.startsWith('INICIO') ? 'hora' : 'gen' });
     });
-  });
+  };
+  eventos.forEach((ev, n) => ponerEvento(13 + n, ev));
   const ultimaFila = 12 + eventos.length + filasVaciasEnTabla;
+  // Filas pegadas debajo de la tabla (fuera de ella), como si alguien las hubiera escrito a mano.
+  debajo.forEach((ev, n) => ponerEvento(ultimaFila + 1 + n, ev));
   // Lista de lugares rechazados (columnas Y:AC), fuera de la tabla, hasta bastante abajo.
-  for (let r = 13; r <= ultimaFila + 6; r++) {
+  for (let r = 13; r <= ultimaFila + debajo.length + 6; r++) {
     ponerCelda(r, 25, { v: 'MUNICIPIO ' + r });
     ponerCelda(r, 26, { v: SERIAL('2026-07-31') });
   }
@@ -113,7 +117,7 @@ export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo 
       get(id, opts) {
         return JSON.parse(JSON.stringify({
           sheets: [
-            { properties: { sheetId: 0, title: 'AGENDA' }, tables: [tabla] },
+            { properties: { sheetId: 0, title: 'AGENDA', gridProperties: { rowCount: maxFilas } }, tables: [tabla] },
             { properties: { sheetId: 1286754118, title: 'DATA' } },
           ],
         }));
