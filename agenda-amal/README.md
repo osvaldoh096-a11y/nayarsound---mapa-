@@ -22,7 +22,6 @@ Pestaña **Mapa**, junto a Eventos y Finalizados, con la misma estética del MAP
 - **Tocar el mapa** pone ahí el evento que se planea (punto amarillo, se puede arrastrar) y dice la **ciudad detectada**. También se puede pegar coordenadas o un link de Maps.
 - **📍 DJ CERCANO** ordena a los DJs por tiempo de manejo y dice si están libres, ocupados o en su 2º evento; dibuja la ruta del #1. Tocar otro DJ de la lista dibuja la suya.
 - **Tocar un evento del día** (punto azul) busca DJ para ese evento, sin contarlo como ocupado.
-- **AGENDAR AQUÍ** pasa fecha, horario, ubicación, ciudad y el DJ elegido al formulario (falta guardar). Con un evento elegido, el botón dice **ABRIR EVENTO** y lo abre con ese DJ.
 - El mapa es de OpenStreetMap (Leaflet).
 
 **Ruta por calle:** primero OpenRouteService (con la clave `ORS_KEY`); si falla o no hay clave, OSRM (calles de OpenStreetMap, sin clave) y luego Google (el servicio Maps de Apps Script). Solo si los tres fallan se usa la línea recta, con aviso en rojo.
@@ -42,7 +41,7 @@ Botón **ANOTAR RECHAZO**, debajo de «Optimizar». Sirve para los eventos que n
 
 ## OPTIMIZAR ASIGNACIONES (en la pestaña Mapa)
 
-Botón **OPTIMIZAR**, debajo de «Agendar aquí». Abre su propio panel (y cierra el de DJ CERCANO). Revisa los eventos **ya agendados** y sugiere qué DJs convendría intercambiar para manejar menos. **Solo sugiere: nunca escribe en la hoja.**
+Botón **OPTIMIZAR**, debajo de «Buscar DJ más cercano». Abre su propio panel (y cierra el de DJ CERCANO). Revisa los eventos **ya agendados** y sugiere qué DJs convendría intercambiar para manejar menos. **Solo sugiere: nunca escribe en la hoja.**
 
 - Se elige el período (**7, 15 o 30 días**, de entrada 15) y se toca **ANALIZAR ASIGNACIONES**. Cada vez se vuelve a leer la hoja y se recalcula todo (la lista de eventos también se actualiza).
 - Muestra el período, cuántos eventos se analizaron, los km de la asignación actual y de la optimizada, el ahorro y cuántos reacomodos. Debajo, los reacomodos de mayor a menor ahorro: ciudad, fecha, «DJ actual → DJ propuesto», km antes → después y el ahorro. Si ninguno ahorra al menos 3 km, lo dice.

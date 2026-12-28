@@ -525,7 +525,6 @@
             <label class="mp-campo"><span>DURACIÓN (HORAS)</span><input type="number" id="mHoras" class="mp-input" min="0" step="0.5" inputmode="decimal"></label>
           </div>
           <button type="button" id="mBuscar" class="mp-btn">BUSCAR DJ MÁS CERCANO</button>
-          <button type="button" id="mAgendar" class="mp-btn mp-btn-2">AGENDAR AQUÍ</button>
           <button type="button" id="mOptimizar" class="mp-btn mp-btn-2" aria-expanded="false" aria-controls="mOpt">OPTIMIZAR</button>
           <button type="button" id="mRechazo" class="mp-btn mp-btn-2" aria-expanded="false" aria-controls="mRech">ANOTAR RECHAZO</button>
         </div>
@@ -1413,16 +1412,12 @@
       if (S.mapa.fila && !eventoMapa(S.mapa.fila)) S.mapa.fila = null;
       $('mDjsTxt').textContent = r.djs.length + ' DJs activos cargados.';
       pintarCiudadMapa();
-      marcarEventoMapa();
-      pintarMarcadores(S.mapa.encuadrar && !!M.mapa);
+        pintarMarcadores(S.mapa.encuadrar && !!M.mapa);
       if (M.mapa) S.mapa.encuadrar = false;
     }, function (msg) {
       if (mio !== S.mapa.pedidoDia) return;
       avisoMapa(msg);
     });
-  }
-  function marcarEventoMapa() {
-    $('mAgendar').textContent = S.mapa.fila ? 'ABRIR EVENTO' : 'AGENDAR AQUÍ';
   }
 
   function pintarMarcadores(encuadrar) {
@@ -1478,7 +1473,6 @@
     $('mUbic').value = textoPunto(p);
     ponerPin(p);
     pintarCiudadMapa();
-    marcarEventoMapa();
     if (S.mapa.cercano && !S.mapa.cercano.error) buscarMapa(); else limpiarCercanoMapa();
     if (!$('mRech').hidden) detectarRechazo();
   }
@@ -1492,7 +1486,6 @@
     $('mUbic').value = e.punto ? textoPunto(e.punto) : '';
     ponerPin(e.punto);
     pintarCiudadMapa();
-    marcarEventoMapa();
     if (e.punto) {
       moverMapa(function (m) { m.setView([e.punto.lat, e.punto.lng], Math.max(m.getZoom(), 12)); });
       buscarMapa();
@@ -1834,36 +1827,6 @@
       M.ruta.clearLayers();
       enRecta('No se pudo dibujar la ruta por calle: se ve en línea recta aproximada.');
     });
-  }
-
-  // Pasa lo planeado al formulario (fecha, horario, ubicación, ciudad y el DJ elegido); falta guardar.
-  function agendarDesdeMapa() {
-    var c = S.mapa.cercano && !S.mapa.cercano.error ? S.mapa.cercano : null;
-    var d = c && c.djs[S.mapa.elegido];
-    var o = d ? opcion('dj', d.nombre) : null;
-    var f = form.elements;
-    var abrir = S.mapa.fila;
-    if (abrir) {
-      var ev = eventoDeFila(abrir);
-      if (!ev) { toast('Ese evento no está en la agenda cargada.'); return; }
-      llenarForm(ev);
-      if (!f.coordenadas.value.trim() && S.mapa.punto) f.coordenadas.value = textoPunto(S.mapa.punto);
-    } else {
-      if (S.edicion) limpiarForm();
-      var dia = serialDeIso($('mFecha').value);
-      if (dia) { f.fecha.value = textoFechaCampo(dia); vistaFecha('fecha'); }
-      if ($('mInicio').value) f.inicio.value = $('mInicio').value;
-      if ($('mHoras').value) f.horas.value = $('mHoras').value;
-      var ubic = $('mUbic').value.trim();
-      if (S.mapa.punto) f.coordenadas.value = textoPunto(S.mapa.punto);
-      if (/https?:\/\//.test(ubic) && f.domicilio.value.indexOf(ubic) < 0) f.domicilio.value = (f.domicilio.value ? f.domicilio.value + ' ' : '') + ubic;
-      elegirCiudad((c && c.ciudad) || (S.mapa.punto && ciudadDePunto(S.mapa.punto)));
-    }
-    if (o) armarDj(o.valor);
-    revisarOcupados();
-    mostrarForm(true);
-    $('panelForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    toast((abrir ? 'Evento abierto' : 'Pasado a Agendar') + (o ? ' · DJ ' + o.valor : '') + '. Revisa y GUARDA.');
   }
 
   // Borra el evento que se está editando, también de la hoja (los de abajo suben).
@@ -2319,7 +2282,6 @@
   // MAPA
   $('mFecha').addEventListener('change', cargarDiaMapa);
   $('mBuscar').addEventListener('click', buscarMapa);
-  $('mAgendar').addEventListener('click', agendarDesdeMapa);
   ['mInicio', 'mHoras'].forEach(function (id) {
     $(id).addEventListener('change', function () { if (S.mapa.cercano && !S.mapa.cercano.error) buscarMapa(); });
   });

@@ -411,18 +411,9 @@ await page.waitForFunction(() => [...document.querySelectorAll('#mapa .leaflet-o
 assert.ok(rutasPedidas.some((u) => /start=-101\.6,21\.2&end=/.test(u)), 'ruta de DJ TRES');
 assert.deepEqual((await filasMapa()).map((f) => f[2]), [false, true, false, false]);
 if (CAPTURAS) await page.locator('#vistaMapa').screenshot({ path: path.join(CAPTURAS, 'agenda-mapa.png') });
-// AGENDAR AQUÍ: pasa fecha, horario, ubicación, ciudad y DJ al formulario (falta guardar)
-await page.evaluate(() => { document.querySelector('#toast').textContent = ''; });
-await page.click('#mAgendar');
-assert.equal(await page.inputValue('input[name=fecha]'), '26 diciembre 2026');
-assert.equal(await page.inputValue('input[name=inicio]'), '20:00');
-assert.equal(await page.inputValue('input[name=horas]'), '4');
-assert.equal(await page.inputValue('input[name=coordenadas]'), '21.125000, -101.686000');
-assert.equal(await page.inputValue('input[name=ciudad]'), 'LEON');
-assert.equal(await page.inputValue('select[name=dj]'), 'DJ TRES');
-assert.equal(await page.locator('#tituloForm').textContent(), 'Agendar');
-assert.match(await page.locator('#toast').textContent(), /Pasado a Agendar · DJ DJ TRES/);
-await page.click('#btnCancelar');
+// Ya no hay botón AGENDAR AQUÍ (se quitó a pedido)
+assert.equal(await page.locator('#mAgendar').count(), 0);
+assert.deepEqual(await page.locator('.mapa-control .mp-btn').allTextContents(), ['BUSCAR DJ MÁS CERCANO', 'OPTIMIZAR', 'ANOTAR RECHAZO']);
 // Si ningún servicio de rutas responde (sin clave y sin red): línea recta punteada con aviso rojo
 const sinClave = h.contexto.PropertiesService;
 h.contexto.PropertiesService = { getScriptProperties: () => ({ getProperty: () => null }) };
@@ -432,7 +423,7 @@ assert.equal(await page.locator('#mapaMsg').textContent(), 'No se pudo calcular 
 assert.equal(await page.locator('#mapa .leaflet-overlay-pane path[stroke="#3b82f6"][stroke-dasharray="6,6"]').count(), 1);
 assert.equal(await page.locator('#mapaMsg').evaluate((m) => getComputedStyle(m).color), 'rgb(255, 107, 107)');
 h.contexto.PropertiesService = sinClave;
-// Un evento del día con ubicación: tocarlo busca DJ para él y el botón lo abre para editar
+// Un evento del día con ubicación: tocarlo busca DJ para él
 await page.fill('#mFecha', iso(4));
 await page.dispatchEvent('#mFecha', 'change');
 await page.waitForSelector('#mapa .mk-evento');
@@ -443,11 +434,6 @@ await page.waitForSelector('#mCercano .cercano-dj');
 assert.equal(await page.inputValue('#mInicio'), '18:00');
 assert.equal(await page.inputValue('#mHoras'), '5');
 assert.match(await page.locator('#mCercano .cercano-aviso').textContent(), /TEPIC no tiene DJs en DATA: se muestran todos/);
-assert.equal(await page.locator('#mAgendar').textContent(), 'ABRIR EVENTO');
-await page.click('#mAgendar');
-assert.match(await page.locator('#tituloForm').textContent(), /^Editar.*Pedro Muestra/);
-assert.equal(await page.inputValue('input[name=nombre]'), 'Pedro Muestra');
-await page.click('#btnCancelar');
 await page.click('.pestana[data-vista="agenda"]');
 assert.equal(await page.locator('.tabla-caja').isVisible(), true);
 assert.equal(await page.locator('#vistaMapa').isVisible(), false);
