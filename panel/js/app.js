@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612220539';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612220539';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612220539';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612220539';
-import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico } from './modelo.js?v=202612220539';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612281954';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612281954';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612281954';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612281954';
+import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico, planRenovacion } from './modelo.js?v=202612281954';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612220539';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612220539';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612220539';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612220539';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612220539';
-import { fuentesDemo } from './demo.js?v=202612220539';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612220539';
-import { agendaDinero } from './agenda.js?v=202612220539';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612220539';
-import { leerCashflow } from './dashprestamos.js?v=202612220539';
-import { icono } from './iconos.js?v=202612220539';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612220539';
+} from './fechas.js?v=202612281954';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612281954';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612281954';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612281954';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612281954';
+import { fuentesDemo } from './demo.js?v=202612281954';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612281954';
+import { agendaDinero } from './agenda.js?v=202612281954';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612281954';
+import { leerCashflow } from './dashprestamos.js?v=202612281954';
+import { icono } from './iconos.js?v=202612281954';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612281954';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -284,6 +284,7 @@ function alHacerClic(evento) {
   if (accion === 'confirmar-pago-int') { confirmarPagoInteres(el); return; }
   if (accion === 'liquidar-prestamo') { liquidarPrestamo(el, true); return; }
   if (accion === 'desliquidar-prestamo') { liquidarPrestamo(el, false); return; }
+  if (accion === 'deshacer-renovacion') { deshacerRenovacion(el); return; }
   if (accion === 'ver-sin-interes') { abrirSinInteres(el.dataset.tipo); return; }
   if (accion === 'tab-pr') { E.tabPr = el.dataset.tab; guardarRecuerdo({ tabPr: E.tabPr }); pintar(); window.scrollTo(0, 0); return; }
   if (accion === 'borrar-tarea') {
@@ -2313,7 +2314,9 @@ async function confirmarPagoInteres(boton) {
     cuando = `con fecha ${fechaLarga(venc)} (vencimiento del mes que paga)`;
   }
   const hoja = inversor ? 'REGISTRO DE INVERSORES' : 'REGISTRO PRESTAMOS';
-  if (!confirm(`¿Confirmar pago de ${dinero(monto)} ${inversor ? 'a' : 'de'} ${boton.dataset.nombre} (op. ${op})?\n\nSe anotará ${cuando} en el registro de pagos de ${hoja}.`)) return;
+  // Si paga más que el interés, la renovación pide su propia confirmación con el detalle.
+  const previo = inversor ? null : planPrevio(op, monto, entrada?.dataset.pendienteInt);
+  if ((!previo || previo.tipo === 'interes') && !confirm(`¿Confirmar pago de ${dinero(monto)} ${inversor ? 'a' : 'de'} ${boton.dataset.nombre} (op. ${op})?\n\nSe anotará ${cuando} en el registro de pagos de ${hoja}.`)) return;
   boton.disabled = true; boton.textContent = 'Guardando…';
   try {
     const token = await tokenParaEscribir();
@@ -2328,6 +2331,19 @@ async function confirmarPagoInteres(boton) {
     let i = 0;
     while ((registro ?? [])[i]?.slice(0, 3).some((v) => String(v ?? '').trim() !== '')) i += 1;
     const fila = inicio + i;
+    // Clientes que pagan más que el interés: renovación (interés al registro, op. vieja LIQUIDADO, op. nueva).
+    if (!inversor) {
+      const plan = await planDePago(token, id, op, monto, registro);
+      if (plan && plan.tipo !== 'interes') {
+        boton.disabled = false; boton.textContent = 'Confirmar pago';
+        await renovarPrestamo({ token, id, op, nombre: boton.dataset.nombre, monto, plan, filaPago: fila, fechaPago: hoyTxt, entrada });
+        return;
+      }
+      // La hoja dice que es solo interés aunque el panel creyera que no: entonces sí se pide la confirmación normal.
+      if (previo && previo.tipo !== 'interes' && !confirm(`¿Confirmar pago de ${dinero(monto)} de ${boton.dataset.nombre} (op. ${op})?\n\nSe anotará ${cuando} en el registro de pagos de ${hoja}.`)) {
+        boton.disabled = false; boton.textContent = 'Confirmar pago'; return;
+      }
+    }
     // Clientes: FECHA, OP, CANT. Inversores: OP, FECHA, CANTIDAD (el resto lo llenan sus fórmulas).
     const valores = inversor ? [op, hoyTxt, monto] : [hoyTxt, op, monto];
     await escribirRango(token, id, `'${hoja}'!U${fila}:W${fila}`, [valores], { entrada: 'USER_ENTERED' });
@@ -2352,6 +2368,136 @@ async function confirmarPagoInteres(boton) {
   } catch (error) {
     alert(error.message);
     boton.disabled = false; boton.textContent = 'Confirmar pago';
+  }
+}
+
+/** Plan con los datos del panel (sin leer la hoja), solo para decidir qué confirmación mostrar. */
+function planPrevio(op, monto, pendienteId) {
+  const c = pendienteId ? E.pendientes.get(pendienteId)?.credito : (E.modelo?.prestamos?.sinInteres ?? []).find((x) => String(x.op) === String(op));
+  const tasa = typeof c?.tasa === 'number' ? c.tasa : c?.intMes;
+  if (!c || typeof c.capital !== 'number' || typeof tasa !== 'number' || c.inicioIdx === null || c.inicioIdx === undefined) return null;
+  return planRenovacion({ inicioIdx: c.inicioIdx, capital: c.capital, tasa, pagoMes: c.pagoMes ?? c.pago ?? c.capital * tasa, pagadoPrevio: 0, abono: monto, hoyIdx: E.modelo?.hoy?.idx ?? hoyCDMX().idx });
+}
+
+/** Plan con los datos de la hoja: fila de la op. y lo que ya pagó (registro U:W). */
+async function planDePago(token, id, op, monto, registro) {
+  const [tabla] = await leerRangos(token, id, [`'REGISTRO PRESTAMOS'!A${op + 8}:M${op + 8}`]);
+  const f = tabla?.[0] ?? [];
+  const num = (v) => (typeof v === 'number' ? v : Number(String(v ?? '').replace(/[$,%\s]/g, '')));
+  const serie = num(f[2]);
+  const inicioIdx = Number.isFinite(serie) && serie > 30000 ? serie - 25569 : inicioCredito(op);
+  const pagadoPrevio = (registro ?? []).filter((r) => Number(r?.[1]) === op).reduce((t, r) => t + (Number.isFinite(num(r[2])) ? num(r[2]) : 0), 0);
+  return planRenovacion({ inicioIdx, capital: num(f[5]), tasa: num(f[7]), pagoMes: num(f[12]), pagadoPrevio, abono: monto, hoyIdx: E.modelo?.hoy?.idx ?? hoyCDMX().idx });
+}
+
+const fechaISO = (idx) => { const { y, m, d } = ymdDesdeIdx(idx); return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`; };
+
+/**
+ * Renovación (pago mayor que el interés), igual que la haces a mano:
+ * 1) el interés va al registro de pagos (U:W); 2) la op. vieja queda LIQUIDADO con DIA FINAL
+ * en el que interés generado = pagado (INT RESTANTE 0); 3) si queda saldo, fila nueva al final
+ * con la misma persona, divisa y tasa, CANTIDAD = saldo, FECHA INICIO = vencimiento pagado,
+ * FECHA COMPROMISO un mes después, DIA FINAL =TODAY(), ACTIVO y las fórmulas M:R de sus vecinas.
+ */
+async function renovarPrestamo({ token, id, op, nombre, monto, plan, filaPago, fechaPago, entrada }) {
+  const hoja = 'REGISTRO PRESTAMOS';
+  const filaVieja = op + 8;
+  const [filas, vieja] = await leerRangos(token, id, [`'${hoja}'!A9:K3000`, `'${hoja}'!A${filaVieja}:R${filaVieja}`]);
+  const f = vieja?.[0] ?? [];
+  if (Number(f[0]) !== op || normalizar(f[3]) !== normalizar(nombre) || normalizar(f[10]) !== 'ACTIVO') throw new Error(`La op. ${op} ya no corresponde a ${nombre} activo en tu hoja. Toca «Actualizar» y vuelve a intentarlo.`);
+  let ultima = -1;
+  (filas ?? []).forEach((r, k) => { if (String(r?.[1] ?? '').trim() !== '') ultima = k; });
+  const filaNueva = 9 + ultima + 1;
+  const vecina = filas?.[ultima] ?? [];
+  const libre = (filas?.[ultima + 1] ?? []).slice(1, 11).every((v) => String(v ?? '').trim() === '');
+  if (plan.tipo === 'renovar' && (!libre || !Number.isFinite(Number(vecina[0])))) throw new Error(`No encontré una fila libre después de la op. ${vecina[0]} en ${hoja}. No se escribió nada.`);
+  const opNueva = filaNueva - 8;
+  const txt = [
+    `Pagó ${dinero(monto)}: ${dinero(plan.interes)} de interés (${plan.meses === 1 ? 'el mes' : `${plan.meses} meses`} ${fechaCorta(plan.periodoIni)} a ${fechaCorta(plan.periodoFin)}) y ${dinero(plan.aCapital)} a capital.`,
+    '',
+    `1) Registro de pagos: ${dinero(plan.interes)} de la op. ${op}.`,
+    `2) Op. ${op}: DIA FINAL ${fechaLarga(plan.diaFinalIdx)} (${plural(plan.dias, 'día', 'días')} de interés = lo pagado) y ESTADO = LIQUIDADO.`,
+    plan.tipo === 'renovar'
+      ? `3) Op. nueva ${opNueva} (fila ${filaNueva}): ${nombre}, ${dinero(plan.nuevo, 0)} al ${pctTxt(num0(f[7]), 2)} desde ${fechaLarga(plan.nuevoInicioIdx)}, compromiso ${fechaLarga(plan.compromisoIdx)}.`
+      : `3) Con esto liquida todo el préstamo${plan.deMas ? ` (pagó ${dinero(plan.deMas, 0)} de más)` : ''}; no se abre op. nueva.`,
+  ].join('\n');
+  if (!confirm(`¿Renovar el préstamo de ${nombre} (op. ${op})?\n\n${txt}`)) return;
+  const sheetId = ARCHIVOS.prestamos.pestanas?.[hoja];
+  const fmt = (fila, col, pattern) => (sheetId === undefined ? null : { repeatCell: { range: { sheetId, startRowIndex: fila - 1, endRowIndex: fila, startColumnIndex: col, endColumnIndex: col + 1 },
+    cell: { userEnteredFormat: { numberFormat: { type: 'DATE', pattern } } }, fields: 'userEnteredFormat.numberFormat' } });
+  // 1) Interés al registro de pagos.
+  await escribirRango(token, id, `'${hoja}'!U${filaPago}:W${filaPago}`, [[fechaPago, op, plan.interes]], { entrada: 'USER_ENTERED' });
+  // 3) Op. nueva (antes de cerrar la vieja, para que nunca falte el préstamo vivo).
+  if (plan.tipo === 'renovar') {
+    const n = filaNueva; const H = `'${hoja}'!`;
+    await escribirRango(token, id, `'${hoja}'!B${n}:K${n}`, [[f[1] || 'SI', fechaISO(plan.nuevoInicioIdx), f[3], String(f[4] ?? 'MXN').trim(), plan.nuevo, '', num0(f[7]), fechaISO(plan.compromisoIdx), '=TODAY()', 'ACTIVO']], { entrada: 'USER_ENTERED' });
+    await escribirRango(token, id, `'${hoja}'!M${n}:R${n}`, [[
+      `=${H}$F${n}*${H}$H${n}`, `=${H}$F${n}* ${H}$H${n}/30`, `=${H}$J${n}-${H}$C${n}+1`, `=${H}$O${n}/30`, `=${H}$F${n}*${H}$H${n}*${H}$O${n}/30`,
+      `=IF(ISBLANK(C${n}),"",LET(dia,DAY(C${n}),mesInicio,MONTH(C${n}),mesActual,MONTH(TODAY()),añoBase,IF(YEAR(C${n})<YEAR(TODAY()),YEAR(TODAY()),YEAR(C${n})),mesPago,IF(mesInicio=mesActual,mesActual+1,mesActual),añoPago,IF(mesPago>12,añoBase+1,añoBase),mesFinal,IF(mesPago>12,1,mesPago),DATE(añoPago,mesFinal,dia)))`,
+    ]], { entrada: 'USER_ENTERED' });
+  }
+  // 2) Op. vieja liquidada.
+  await escribirRango(token, id, `'${hoja}'!J${filaVieja}:K${filaVieja}`, [[fechaISO(plan.diaFinalIdx), 'LIQUIDADO']], { entrada: 'USER_ENTERED' });
+  // Presentación como tus filas: formato de la fila vecina en la nueva y fechas «d mmm» / «d-mmm».
+  if (sheetId !== undefined) {
+    const req = [fmt(filaPago, 20, 'd mmm'), fmt(filaVieja, 9, 'd"-"mmm')];
+    if (plan.tipo === 'renovar') req.unshift({ copyPaste: { source: { sheetId, startRowIndex: filaNueva - 2, endRowIndex: filaNueva - 1, startColumnIndex: 1, endColumnIndex: 18 },
+      destination: { sheetId, startRowIndex: filaNueva - 1, endRowIndex: filaNueva, startColumnIndex: 1, endColumnIndex: 18 }, pasteType: 'PASTE_FORMAT' } });
+    await actualizarHoja(token, id, req.filter(Boolean)).catch(() => {});
+  }
+  const hecho = { op, nombre, filaVieja, filaPago, interes: plan.interes, filaNueva: plan.tipo === 'renovar' ? filaNueva : null, nuevo: plan.nuevo, opNueva: plan.tipo === 'renovar' ? opNueva : null };
+  E.ultimaRenovacionHoja = hecho;
+  const resumen = resumenDePlan(nombre, num0(f[5]), num0(f[7]), monto, plan);
+  E.ultimaRenovacion = resumen;
+  E.avisoTemporal = plan.tipo === 'renovar' ? `Op. ${op} de ${nombre} renovada: op. ${opNueva} por ${dinero(plan.nuevo, 0)}.` : `Op. ${op} de ${nombre} liquidada.`;
+  if ($('#detalle').open) $('#detalle').close();
+  await actualizar({ interactivo: true });
+  abrirDialogo(`<header class="det-cab"><span class="chip u-sin-fecha"><i class="punto" aria-hidden="true"></i>${plan.tipo === 'renovar' ? 'Renovado' : 'Liquidado'}</span><h2>Pago de ${esc(nombre)}</h2></header>
+    <p class="nota">${esc(`Interés ${dinero(plan.interes)} anotado en la op. ${op}, que quedó LIQUIDADO.${plan.tipo === 'renovar' ? ` Op. nueva ${opNueva}: ${dinero(plan.nuevo, 0)}.` : ''}`)}</p>
+    <div class="int-renov"><div class="int-renov-cab"><span>Renovación de préstamo</span><button class="boton boton-chico boton-primario" data-accion="copiar-renov" data-ultimo="1">Copiar</button></div><pre class="linea-hoja">${esc(ocultarImportes(resumen))}</pre></div>
+    <div class="det-liquidar"><button class="boton boton-chico" data-accion="deshacer-renovacion">Deshacer renovación</button></div>`);
+  if (entrada) entrada.value = '';
+}
+
+const num0 = (v) => (typeof v === 'number' ? v : Number(String(v ?? '').replace(/[$,%\s]/g, '')));
+
+/** Resumen para el cliente con los números de la renovación. */
+function resumenDePlan(nombre, capital, tasa, abono, plan) {
+  const miles = (n) => `$${Math.round(n).toLocaleString('en-US')}`;
+  const f = (idx) => { const { m, d } = ymdDesdeIdx(idx); return `${String(d).padStart(2, '0')}-${MES_CORTO[m - 1]}`; };
+  const pct = `${Math.round(tasa * 10000) / 100}%`;
+  const cab = `📌 *RENOVACIÓN DE PRÉSTAMO*\n\n👤 *Cliente:* ${nombre}\n📆 *Periodo anterior:* ${f(plan.periodoIni)} a ${f(plan.periodoFin)}\n💰 *Total a pagar:* ${miles(capital + plan.interes)}\n💵 *Abonado:* ${miles(abono)}\n\n`;
+  if (plan.tipo === 'liquidado') return `${cab}✅ *Préstamo liquidado.*${plan.deMas ? `\n💸 Pagó ${miles(plan.deMas)} de más.` : ''}`;
+  return `${cab}🔁 *Nuevo préstamo:* ${miles(plan.nuevo)}\n📈 *Interés (${pct}):* ${miles(plan.nuevo * tasa)}\n📆 *Nuevo periodo:* ${f(plan.nuevoInicioIdx)} a ${f(plan.compromisoIdx)}\n💳 *A pagar:* ${miles(plan.nuevo * (1 + tasa))}`;
+}
+
+/** Deshace la última renovación: borra la op. nueva y el pago, y la op. vieja vuelve a ACTIVO. Verifica que nada haya cambiado. */
+async function deshacerRenovacion(boton) {
+  const r = E.ultimaRenovacionHoja;
+  if (!r) { alert('No hay una renovación reciente para deshacer.'); return; }
+  if (!confirm(`¿Deshacer la renovación de ${r.nombre}?\n\nOp. ${r.op} vuelve a ACTIVO (DIA FINAL =TODAY()), se borra el pago de ${dinero(r.interes)} del registro${r.filaNueva ? ` y la op. nueva ${r.opNueva}` : ''}.`)) return;
+  boton.disabled = true;
+  try {
+    const token = await tokenParaEscribir();
+    const id = ARCHIVOS.prestamos.id; const hoja = 'REGISTRO PRESTAMOS';
+    const rangos = [`'${hoja}'!A${r.filaVieja}:K${r.filaVieja}`, `'${hoja}'!U${r.filaPago}:W${r.filaPago}`];
+    if (r.filaNueva) rangos.push(`'${hoja}'!A${r.filaNueva}:K${r.filaNueva}`);
+    const [vieja, pago, nueva] = await leerRangos(token, id, rangos);
+    const v = vieja?.[0] ?? []; const p = pago?.[0] ?? []; const n = nueva?.[0] ?? [];
+    const okVieja = Number(v[0]) === r.op && normalizar(v[3]) === normalizar(r.nombre) && normalizar(v[10]) === 'LIQUIDADO';
+    const okPago = Number(p[1]) === r.op && Math.abs(num0(p[2]) - r.interes) < 0.01;
+    const okNueva = !r.filaNueva || (normalizar(n[3]) === normalizar(r.nombre) && Math.abs(num0(n[5]) - r.nuevo) < 0.5 && normalizar(n[10]) === 'ACTIVO');
+    if (!okVieja || !okPago || !okNueva) throw new Error('Tu hoja cambió desde la renovación (op., pago o fila nueva ya no coinciden). No se borró nada; corrígelo a mano.');
+    if (r.filaNueva) await escribirRango(token, id, `'${hoja}'!B${r.filaNueva}:R${r.filaNueva}`, [Array(17).fill('')], { entrada: 'USER_ENTERED' });
+    await escribirRango(token, id, `'${hoja}'!U${r.filaPago}:W${r.filaPago}`, [['', '', '']], { entrada: 'USER_ENTERED' });
+    await escribirRango(token, id, `'${hoja}'!J${r.filaVieja}:K${r.filaVieja}`, [['=TODAY()', 'ACTIVO']], { entrada: 'USER_ENTERED' });
+    E.ultimaRenovacionHoja = null;
+    E.avisoTemporal = `Renovación deshecha: op. ${r.op} de ${r.nombre} vuelve a ACTIVO.`;
+    if ($('#detalle').open) $('#detalle').close();
+    actualizar({ interactivo: true });
+  } catch (error) {
+    alert(error.message);
+    boton.disabled = false;
   }
 }
 

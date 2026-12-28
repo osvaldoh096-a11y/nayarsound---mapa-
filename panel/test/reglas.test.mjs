@@ -6,7 +6,7 @@ import { leerAgenda, leerDeuda, leerPrestamos, leerControl, estadoCelda } from '
 import { idxDesdeYMD, hoyCDMX, inferirFecha, ymdDesdeIdx, horaDesdeFraccion, leerEtiquetaMes } from '../js/fechas.js';
 import { leerMontoTexto, dinero } from '../js/formato.js';
 import { numeroCelda, textoBajoEncabezado, tablaPorEncabezados, letraColumna } from '../js/sheets.js';
-import { mesesParaPromedio, construirModelo, pagoInversorAnotado, urgenciaEvento, mensajeDeuda, minutosDeHora, numeroWhatsApp, nombreCategoria, inversionesActivas, eventoDelDj, creditosSinInteres, mensajeCobro, proyeccionCobros } from '../js/modelo.js';
+import { planRenovacion, mesesParaPromedio, construirModelo, pagoInversorAnotado, urgenciaEvento, mensajeDeuda, minutosDeHora, numeroWhatsApp, nombreCategoria, inversionesActivas, eventoDelDj, creditosSinInteres, mensajeCobro, proyeccionCobros } from '../js/modelo.js';
 import { fuentesDemo } from '../js/demo.js';
 import { agendaDinero, fechasMensuales } from '../js/agenda.js';
 
@@ -699,4 +699,21 @@ test('Promedio mensual del año: año en curso ÷ mes actual; año pasado ÷ 12'
   assert.equal(mesesParaPromedio(2026, { y: 2026, m: 12, d: 21 }), 12);
   assert.equal(mesesParaPromedio(2025, { y: 2026, m: 3, d: 1 }), 12);
   assert.equal(mesesParaPromedio(2027, { y: 2026, m: 3, d: 1 }), null);
+});
+
+test('Renovación de préstamo: interés del mes primero, resto a capital, op. nueva (caso PQ op. 204)', () => {
+  const ymd = (i) => { const x = ymdDesdeIdx(i); return `${x.y}-${x.m}-${x.d}`; };
+  const base = { inicioIdx: idxDesdeYMD(2026, 11, 18), capital: 6050, tasa: 0.04, pagoMes: 242, hoyIdx: idxDesdeYMD(2026, 12, 28) };
+  const p = planRenovacion({ ...base, abono: 900 });
+  assert.equal(p.tipo, 'renovar'); assert.equal(p.interes, 242); assert.equal(p.aCapital, 658); assert.equal(p.nuevo, 5392);
+  assert.equal(ymd(p.diaFinalIdx), '2026-12-17'); assert.equal(p.dias, 30);           // 30 días × 8.07 = 242 → INT RESTANTE 0
+  assert.equal(ymd(p.nuevoInicioIdx), '2026-12-18'); assert.equal(ymd(p.compromisoIdx), '2027-1-18');
+  // Solo el interés (o menos): pago normal, sin renovar.
+  assert.equal(planRenovacion({ ...base, abono: 242 }).tipo, 'interes');
+  // Ya pagó noviembre (op. de 2 meses): el interés de este pago es solo un mes.
+  const dos = planRenovacion({ ...base, inicioIdx: idxDesdeYMD(2026, 10, 18), pagadoPrevio: 242, abono: 1242 });
+  assert.equal(dos.meses, 1); assert.equal(dos.interes, 242); assert.equal(dos.nuevo, 5050); assert.equal(ymd(dos.nuevoInicioIdx), '2026-12-18');
+  // Paga todo: se liquida sin op. nueva.
+  const todo = planRenovacion({ ...base, abono: 6400 });
+  assert.equal(todo.tipo, 'liquidado'); assert.equal(todo.deMas, 108);
 });

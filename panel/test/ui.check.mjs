@@ -458,6 +458,36 @@ try {
             `Préstamos: «Deshacer» devuelve la op. a ACTIVO con DIA FINAL =TODAY() (${des.map((l) => `${l.celda}=${JSON.stringify(l.valores)}`).join(', ')})`);
         }
         if (await pagina.locator('#detalle[open]').count()) await pagina.locator('#detalle [data-cerrar]').first().click();
+        {
+          // Renovación: CLIENTE DEMO UNO (50,000 al 5%, pago del mes 2,500) paga 3,000 → 2,500 de interés y 500 a capital.
+          await pagina.goto(`${url}/panel/#/inicio`);
+          await pagina.locator('[data-pendiente^="COBRAR|CLIENTE DEMO UNO"]').first().click();
+          await pagina.waitForSelector('#detalle[open] .det-pago-int');
+          await pagina.locator('#detalle .det-pago-int input[data-pago-int]').fill('3000');
+          const antes = lecturas.length;
+          let textoConfirm = '';
+          pagina.once('dialog', (dlg) => { textoConfirm = dlg.message(); dlg.accept(); });
+          await pagina.locator('#detalle [data-accion="confirmar-pago-int"]').first().click();
+          for (let i = 0; i < 60 && lecturas.slice(antes).filter((l) => l.metodo === 'PUT').length < 4; i++) await pagina.waitForTimeout(100);
+          const puts = lecturas.slice(antes).filter((l) => l.metodo === 'PUT');
+          const de = (re) => puts.find((l) => re.test(l.celda));
+          const pago = de(/!U\d+:W\d+$/); const nueva = de(/!B12:K12$/); const formulas = de(/!M12:R12$/); const vieja = de(/!J9:K9$/);
+          revisar(/Renovar el préstamo/.test(textoConfirm) && pago?.valores[0][1] === 1 && pago?.valores[0][2] === 2500
+            && nueva?.valores[0][2] === 'CLIENTE DEMO UNO' && nueva?.valores[0][4] === 49500 && nueva?.valores[0][6] === 0.05 && nueva?.valores[0][8] === '=TODAY()' && nueva?.valores[0][9] === 'ACTIVO'
+            && /\$F12\*.*\$H12$/.test(formulas?.valores[0][0] ?? '') && vieja?.valores[0][1] === 'LIQUIDADO' && /^\d{4}-\d{2}-\d{2}$/.test(vieja?.valores[0][0] ?? ''),
+            `Renovación: interés al registro, op. nueva por el saldo y op. vieja LIQUIDADO (${puts.map((l) => `${l.celda}=${JSON.stringify(l.valores)}`).join(' · ')})`);
+          for (let i = 0; i < 50 && !/Nuevo préstamo:\* \$49,500/.test(await pagina.locator('#detalle[open]').innerText().catch(() => '')); i++) await pagina.waitForTimeout(100);
+          revisar(/Nuevo préstamo:\* \$49,500/.test(await pagina.locator('#detalle[open]').innerText().catch(() => '')), 'Renovación: queda el resumen para el cliente con el préstamo nuevo');
+          const antesDes = lecturas.length;
+          pagina.once('dialog', (dlg) => dlg.accept());
+          await pagina.locator('#detalle [data-accion="deshacer-renovacion"]').click();
+          for (let i = 0; i < 60 && lecturas.slice(antesDes).filter((l) => l.metodo === 'PUT').length < 3; i++) await pagina.waitForTimeout(100);
+          const des = lecturas.slice(antesDes).filter((l) => l.metodo === 'PUT');
+          revisar(des.some((l) => /!B12:R12$/.test(l.celda) && l.valores[0].every((v) => v === '')) && des.some((l) => /!U\d+:W\d+$/.test(l.celda) && l.valores[0].every((v) => v === ''))
+            && des.some((l) => /!J9:K9$/.test(l.celda) && l.valores[0][0] === '=TODAY()' && l.valores[0][1] === 'ACTIVO'),
+            `Renovación: «Deshacer» borra la op. nueva y el pago y regresa la vieja a ACTIVO (${des.map((l) => l.celda).join(', ')})`);
+          if (await pagina.locator('#detalle[open]').count()) await pagina.locator('#detalle [data-cerrar]').first().click();
+        }
       }
       await pagina.goto(`${url}/panel/#/prestamos`);
     }

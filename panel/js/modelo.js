@@ -7,17 +7,17 @@
 
 import {
   normalizar, idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, inferirFecha, etiquetaMes, leerEtiquetaMes, horaDesdeFraccion, fechaLarga,
-} from './fechas.js?v=202612220539';
-import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612220539';
+} from './fechas.js?v=202612281954';
+import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612281954';
 import {
   textoBajoEncabezado, tablaPorEncabezados, buscarFilaEncabezado, inicioRango, urlHoja,
   numeroCelda, letraColumna,
-} from './sheets.js?v=202612220539';
-import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612220539';
-import { leerDashboardPrestamos } from './dashprestamos.js?v=202612220539';
-import { modeloST } from './st.js?v=202612220539';
-import { modeloOperacion } from './nsops.js?v=202612220539';
-import { dinero } from './formato.js?v=202612220539';
+} from './sheets.js?v=202612281954';
+import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612281954';
+import { leerDashboardPrestamos } from './dashprestamos.js?v=202612281954';
+import { modeloST } from './st.js?v=202612281954';
+import { modeloOperacion } from './nsops.js?v=202612281954';
+import { dinero } from './formato.js?v=202612281954';
 
 export const URGENCIAS = ['vencido', 'hoy', 'proximo', 'sin-fecha', 'aviso'];
 const RANGO_URGENCIA = Object.fromEntries(URGENCIAS.map((u, i) => [u, i]));
@@ -1439,4 +1439,30 @@ export function diaFinalLiquidacion({ inicioIdx, capital, tasa, pagado, hoyIdx }
   if (!(diario > 0) || !(pagado > 0)) return { idx: hoyIdx, dias: hoyIdx - inicioIdx + 1, interes: Math.max(0, hoyIdx - inicioIdx + 1) * (diario || 0) };
   const dias = Math.max(1, Math.round(pagado / diario));
   return { idx: inicioIdx + dias - 1, dias, interes: dias * diario };
+}
+
+/**
+ * Renovación de un préstamo de cliente, como la haces a mano (ops 187 → 196 → 204 de PQ):
+ * del abono, primero el interés de los meses que no ha pagado (PAGO MES × meses, hasta
+ * el vencimiento más cercano a hoy) y el resto a capital. La op. vieja queda LIQUIDADO con
+ * DIA FINAL tal que el interés generado = lo pagado (INT RESTANTE 0) y se abre una op.
+ * nueva por capital − abono a capital, desde ese vencimiento y con compromiso un mes después.
+ * tipo: 'interes' (no alcanza a capital: pago normal), 'renovar' o 'liquidado' (cubre todo).
+ */
+export function planRenovacion({ inicioIdx, capital, tasa, pagoMes, pagadoPrevio = 0, abono, hoyIdx }) {
+  const M = typeof pagoMes === 'number' && pagoMes > 0 ? pagoMes : capital * tasa;
+  if (![inicioIdx, capital, tasa, abono, hoyIdx].every((v) => Number.isFinite(v)) || !(M > 0)) return null;
+  let k = 1;
+  while (mesMasIdx(inicioIdx, k + 1) <= hoyIdx || Math.abs(mesMasIdx(inicioIdx, k + 1) - hoyIdx) < Math.abs(mesMasIdx(inicioIdx, k) - hoyIdx)) k += 1;
+  const cubiertos = Math.floor((pagadoPrevio + 0.5) / M);
+  const meses = Math.max(1, k - cubiertos);
+  const interes = Math.round(M * meses * 100) / 100;
+  if (!(abono > interes + 0.5)) return { tipo: 'interes', interes, meses };
+  const aCapital = Math.round((abono - interes) * 100) / 100;
+  const nuevo = Math.round(capital - aCapital);
+  const fin = diaFinalLiquidacion({ inicioIdx, capital, tasa, pagado: pagadoPrevio + interes, hoyIdx });
+  const nuevoInicioIdx = mesMasIdx(inicioIdx, cubiertos + meses);
+  const base = { interes, meses, aCapital, diaFinalIdx: fin.idx, dias: fin.dias, periodoIni: mesMasIdx(inicioIdx, cubiertos + meses - 1), periodoFin: nuevoInicioIdx };
+  if (nuevo <= 0) return { tipo: 'liquidado', ...base, aCapital: Math.min(aCapital, capital), deMas: Math.max(0, -nuevo), nuevo: 0 };
+  return { tipo: 'renovar', ...base, nuevo, nuevoInicioIdx, compromisoIdx: mesMasIdx(nuevoInicioIdx, 1) };
 }
