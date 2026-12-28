@@ -611,6 +611,32 @@ test('proyecto aparte sin ID de la hoja: mensaje claro', () => {
   assert.throws(() => h.llamar('obtenerDatos'), /CONFIG\.ID_HOJA/);
 });
 
+test('doGet: título, viewport e ícono de la pestaña; si el ícono falla, la página abre igual', () => {
+  const h = crearHoja({ eventos: BASE() });
+  const hechos = [];
+  let iconoFalla = false;
+  const salida = { setTitle: (t) => (hechos.push('titulo ' + t), salida), addMetaTag: (n, v) => (hechos.push(n + ' ' + v), salida),
+    setFaviconUrl: (u) => { if (iconoFalla) throw new Error('Invalid argument'); hechos.push('icono ' + u); return salida; } };
+  h.contexto.HtmlService = { createHtmlOutput: (html) => (hechos.push('html ' + html), salida), createHtmlOutputFromFile: () => ({ getContent: () => 'PAGINA' }) };
+  vm.runInContext("CONFIG.URL_PAGINA = ''; CONFIG.URL_SERVIDOR = ''", h.contexto);
+  assert.equal(h.contexto.doGet(), salida);
+  assert.deepEqual(hechos, ['html PAGINA', 'titulo Agenda NayarSound', 'viewport width=device-width, initial-scale=1',
+    'icono https://raw.githubusercontent.com/osvaldoh096-a11y/nayarsound---mapa-/claude/elegant-pascal-2veuyu/agenda-amal/icono.png']);
+  assert.ok(fs.existsSync(new URL('../icono.png', import.meta.url)), 'el ícono está en el repositorio');
+  iconoFalla = true;
+  hechos.length = 0;
+  assert.equal(h.contexto.doGet(), salida);
+  assert.deepEqual(hechos.slice(0, 2), ['html PAGINA', 'titulo Agenda NayarSound']);
+  // Servidor anterior (sin «salida»): la página abre igual, sin ícono
+  vm.runInContext('delete API_PUBLICA.salida', h.contexto);
+  hechos.length = 0;
+  assert.equal(h.contexto.doGet(), salida);
+  assert.deepEqual(hechos, ['html PAGINA', 'titulo Agenda NayarSound', 'viewport width=device-width, initial-scale=1']);
+  // doGet se puede pegar sola en una copia instalada vieja: solo usa funcion_ y HtmlService
+  const cuerpo = /function doGet\(\) \{[\s\S]*?\n\}/.exec(fs.readFileSync(new URL('../Codigo.gs', import.meta.url), 'utf8'))[0];
+  assert.deepEqual([...new Set(cuerpo.match(/\b[a-zA-Z]+_\b/g))], ['funcion_']);
+});
+
 test('la página se toma de GitHub; si falla, del archivo Index', () => {
   const h = crearHoja({ eventos: BASE() });
   const PAGINA = '<!DOCTYPE html><div id="panelForm"></div><script>google.script.run</script>';

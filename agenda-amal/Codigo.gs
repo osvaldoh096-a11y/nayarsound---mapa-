@@ -12,7 +12,7 @@
 
 // Versión de este archivo. SÚBELA EN CADA CAMBIO: la copia instalada en Apps Script
 // descarga este archivo de GitHub y lo usa solo si su versión es más nueva que la suya.
-const VERSION_SERVIDOR = 14;
+const VERSION_SERVIDOR = 15;
 
 const CONFIG = {
   TABLA: 'TABLA AGENDA', // nombre de la tabla de eventos
@@ -26,6 +26,8 @@ const CONFIG = {
   // El servidor también se actualiza solo: se descarga de aquí. Si GitHub no responde o el
   // código trae errores, se usa la copia instalada. Vacío = usar siempre la copia instalada.
   URL_SERVIDOR: 'https://raw.githubusercontent.com/osvaldoh096-a11y/nayarsound---mapa-/claude/elegant-pascal-2veuyu/agenda-amal/Codigo.gs',
+  // Ícono de la pestaña del navegador (y del acceso directo). Vacío = el de Apps Script.
+  URL_ICONO: 'https://raw.githubusercontent.com/osvaldoh096-a11y/nayarsound---mapa-/claude/elegant-pascal-2veuyu/agenda-amal/icono.png',
   MINUTOS_CACHE: 1,      // cuánto tiempo se reutiliza lo descargado (página y servidor)
   FILAS_ABAJO: 50,       // filas debajo de la tabla que se revisan por eventos que quedaron fuera de ella
 };
@@ -133,9 +135,22 @@ const MAX_TEXTO = 5000;
 /* ------------------------------------------------------------------ */
 
 function doGet() {
+  // La pestaña (título e ícono) la arma el servidor más nuevo: así esos cambios también llegan solos.
+  try { return funcion_('salida')(); } catch (e) { /* servidor anterior: sin ícono */ }
   return HtmlService.createHtmlOutput(funcion_('pagina')())
     .setTitle('Agenda NayarSound')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/** La página para el navegador: título, ícono de la pestaña y viewport. */
+function salidaHtml_() {
+  const out = HtmlService.createHtmlOutput(funcion_('pagina')())
+    .setTitle('Agenda NayarSound')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  if (CONFIG.URL_ICONO) {
+    try { out.setFaviconUrl(CONFIG.URL_ICONO); } catch (e) { /* sin ícono, la página abre igual */ }
+  }
+  return out;
 }
 
 /** HTML de la página: la versión más reciente de GitHub, o el archivo Index como respaldo. */
@@ -227,7 +242,7 @@ function guardarEvento(datos) { return funcion_('guardarEvento')(datos); }
 /** Para funciones nuevas sin pegar código: la página puede llamar servidor('nombre', dato). */
 function servidor(nombre, dato) { return funcion_(String(nombre))(dato); }
 
-const API_PUBLICA = { obtenerDatos: obtenerDatos_, guardarEvento: guardarEvento_, eliminarEvento: eliminarEvento_, djCercano: djCercano_, optimizar: optimizar_, rechazo: anotarRechazo_, deshacerRechazo: deshacerRechazo_, djs: djs_, guardarDj: guardarDj_, quitarDj: quitarDj_, mapa: mapa_, rutaDj: rutaDj_, pagina: paginaHtml_ };
+const API_PUBLICA = { obtenerDatos: obtenerDatos_, guardarEvento: guardarEvento_, eliminarEvento: eliminarEvento_, djCercano: djCercano_, optimizar: optimizar_, rechazo: anotarRechazo_, deshacerRechazo: deshacerRechazo_, djs: djs_, guardarDj: guardarDj_, quitarDj: quitarDj_, mapa: mapa_, rutaDj: rutaDj_, pagina: paginaHtml_, salida: salidaHtml_ };
 
 function funcion_(nombre) {
   const api = servidorRemoto_() || API_PUBLICA;

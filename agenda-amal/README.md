@@ -99,6 +99,12 @@ La página corre con la cuenta de quien la abre. Solo funciona para quien ya ten
 
 Se actualiza solo: no hay que pegar nada ni publicar otra versión.
 
+**Única excepción, el ícono de la pestaña** (audífonos, [`icono.png`](icono.png)): lo pone `doGet`, que corre de la copia instalada. Para tenerlo, una sola vez:
+1. En el proyecto de Apps Script, en `Código.gs`, cambia la función `doGet` completa por la de [`Codigo.gs`](Codigo.gs) (son 7 renglones; lo demás, incluido `ID_HOJA`, no se toca). Guarda (💾).
+2. **Implementar > Administrar implementaciones > ✏️ (editar) > Versión: Nueva versión > Implementar.** La dirección de la página no cambia.
+
+Desde ahí, el título y el ícono también se actualizan solos.
+
 - **La página (`Index.html`)** se descarga de este repositorio cada vez que se abre (`URL_PAGINA`).
 - **El servidor (`Codigo.gs`)** también (`URL_SERVIDOR`). La copia instalada en Apps Script usa la de GitHub solo si su `VERSION_SERVIDOR` es más nueva; si GitHub no responde o el código trae errores, sigue con la suya.
 - Lo descargado se guarda 1 minuto (`MINUTOS_CACHE`), así que un cambio tarda uno o dos minutos en llegar.
