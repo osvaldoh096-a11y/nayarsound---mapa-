@@ -540,11 +540,11 @@
           </div>
           <div id="mRech" class="opt rech" hidden>
             <div class="opt-cab"><span class="mp-cab">LUGAR RECHAZADO</span><button type="button" class="cercano-x" data-cerrar-rech aria-label="Cerrar">×</button></div>
-            <div class="opt-nota">Para los eventos que no se dieron. Se anota con la fecha de hoy al final de la lista «Lugares a los que se ha rechazado el servicio» de la hoja.</div>
+            <div class="opt-nota">Para los eventos que no se dieron. Se anota al final de la lista «Lugares a los que se ha rechazado el servicio» de la hoja.</div>
             <div id="mRechUbic" class="rech-ubic"></div>
             <label class="mp-campo"><span>ESTADO</span><input type="text" id="mRechEstado" class="mp-input mayus" list="estadosMx" autocomplete="off" maxlength="100"></label>
             <label class="mp-campo"><span>MUNICIPIO</span><input type="text" id="mRechMunicipio" class="mp-input mayus" autocomplete="off" maxlength="200"></label>
-            <label class="mp-campo"><span>FECHA QUE PIDIÓ (OPCIONAL)</span><input type="date" id="mRechFecha" class="mp-input"></label>
+            <label class="mp-campo"><span>FECHA DEL REGISTRO</span><input type="date" id="mRechFecha" class="mp-input"></label>
             <button type="button" id="mRechAnotar" class="mp-btn">ANOTAR EN LA HOJA</button>
             <div id="mRechRes" class="opt-res" aria-live="polite"></div>
             <datalist id="estadosMx"></datalist>
@@ -1682,9 +1682,7 @@
     if (!$('estadosMx').options.length) {
       $('estadosMx').innerHTML = ESTADOS_MX.map(function (e) { return '<option value="' + e + '">'; }).join('');
     }
-    // La fecha del panel de arriba solo si ya se eligió un día que viene (si no, es la de hoy por omisión).
-    var dia = serialDeIso($('mFecha').value);
-    if (!$('mRechFecha').value && dia && S.datos && dia > S.datos.hoy) $('mRechFecha').value = $('mFecha').value;
+    if (!$('mRechFecha').value) ponerHoyRechazo();
     $('mRechRes').innerHTML = '';
     $('mRech').hidden = false;
     $('mRechazo').classList.add('activo');
@@ -1699,6 +1697,11 @@
     $('mRechazo').classList.remove('activo');
     $('mRechazo').setAttribute('aria-expanded', 'false');
     listoRechazo();
+  }
+  // Fecha del registro: hoy, salvo que se cambie (por ejemplo, para anotar uno de ayer).
+  function ponerHoyRechazo() {
+    if (S.datos) $('mRechFecha').value = isoDeSerial(S.datos.hoy);
+    if (S.datos) $('mRechFecha').max = isoDeSerial(S.datos.hoy);
   }
   function listoRechazo() {
     $('mRechAnotar').disabled = false;
@@ -1740,7 +1743,7 @@
   }
   function anotarRechazo() {
     var u = ubicRechazo();
-    var dato = { estado: $('mRechEstado').value.trim(), municipio: $('mRechMunicipio').value.trim(), fechaNegada: $('mRechFecha').value, ubicacion: u };
+    var dato = { estado: $('mRechEstado').value.trim(), municipio: $('mRechMunicipio').value.trim(), fecha: $('mRechFecha').value, ubicacion: u };
     if (!dato.estado && !u) {
       $('mRechRes').innerHTML = '<div class="opt-aviso">Falta el estado (o una ubicación para sacarlo).</div>';
       return;
@@ -1755,7 +1758,7 @@
       // Listo para el siguiente: sin estado, municipio, fecha ni ubicación del anterior.
       $('mRechEstado').value = '';
       $('mRechMunicipio').value = '';
-      $('mRechFecha').value = '';
+      ponerHoyRechazo();
       S.mapa.punto = null;
       $('mUbic').value = '';
       ponerPin(null);
@@ -1769,8 +1772,7 @@
     });
   }
   function htmlRechazo(x) {
-    var detalle = ['anotado hoy ' + textoDiaCorto(x.fecha), x.fechaNegada ? 'pidió ' + textoDiaCorto(x.fechaNegada) : 'sin fecha del evento',
-      x.coordenadas ? 'con ubicación' : 'sin ubicación'];
+    var detalle = ['registro ' + (x.fecha === x.hoy ? 'hoy ' : '') + textoDiaCorto(x.fecha), x.coordenadas ? 'con ubicación' : 'sin ubicación'];
     return '<div class="opt-cambio rech-ok">' +
       '<div class="opt-int">✓ ANOTADO EN LA FILA ' + x.fila + '</div>' +
       '<div class="opt-djs">' + esc(x.estado + (x.municipio ? ' · ' + x.municipio : '')) + '</div>' +

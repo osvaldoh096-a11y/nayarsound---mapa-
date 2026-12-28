@@ -12,7 +12,7 @@
 
 // Versión de este archivo. SÚBELA EN CADA CAMBIO: la copia instalada en Apps Script
 // descarga este archivo de GitHub y lo usa solo si su versión es más nueva que la suya.
-const VERSION_SERVIDOR = 11;
+const VERSION_SERVIDOR = 12;
 
 const CONFIG = {
   TABLA: 'TABLA AGENDA', // nombre de la tabla de eventos
@@ -947,8 +947,7 @@ function redondo1_(x) { return Math.round(x * 10) / 10; }
 const RECHAZOS = {
   ENCABEZADOS: ['FECHA', 'ESTADO', 'MUNICIPIO', 'FECHA NEGADA', 'COORDENADAS'],
   COLUMNAS: 15,               // se busca la lista en estas columnas a la derecha de la tabla
-  FORMATO_FECHA: 'dd-mm',     // FECHA (el día que se anota), como «28-12»
-  FORMATO_NEGADA: 'd" "mmmm', // FECHA NEGADA (el día que pidió el cliente), como «19 diciembre»
+  FORMATO_FECHA: 'dd-mm',     // FECHA (el día del registro), como «28-12». FECHA NEGADA ya no se usa: queda vacía.
   FILAS_EXTRA: 200,           // si se acaba la hoja, se le agregan estas filas
 };
 
@@ -980,18 +979,18 @@ function lugar_(dato) {
 }
 
 /**
- * Anota un lugar rechazado en el primer renglón libre al final de la lista. FECHA = hoy.
- * dato = { estado, municipio?, fechaNegada?: 'aaaa-mm-dd', ubicacion?: coordenadas o link }.
+ * Anota un lugar rechazado en el primer renglón libre al final de la lista.
+ * dato = { estado, municipio?, fecha?: 'aaaa-mm-dd' (del registro; vacía = hoy), ubicacion?: coordenadas o link }.
  * Si hay ubicación y falta el estado o el municipio, se sacan de la ubicación.
  */
 function anotarRechazo_(dato) {
   if (!dato || typeof dato !== 'object') throw new Error('No llegaron los datos del lugar.');
-  let negada = '';
-  const f = String(dato.fechaNegada || '').trim();
+  let fecha = null;
+  const f = String(dato.fecha || '').trim();
   if (f) {
     const d = /^\d{4}-\d{2}-\d{2}$/.test(f) ? new Date(f + 'T00:00:00Z') : null;
-    if (!d || isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== f) throw new Error('La fecha que pidió no es válida.');
-    negada = serialDeTexto_(f);
+    if (!d || isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== f) throw new Error('La fecha del registro no es válida.');
+    fecha = serialDeTexto_(f);
   }
   let p = null;
   if (String(dato.ubicacion || '').trim()) {
@@ -1015,23 +1014,23 @@ function anotarRechazo_(dato) {
   }
   try {
     const t = leer_();
+    const hoy = hoySerial_(t.tz);
+    if (fecha === null) fecha = hoy;
+    if (fecha > hoy) throw new Error('La fecha del registro no puede ser después de hoy.');
     const lista = listaRechazos_(t);
     const fila = lista.siguiente;
     const sh = t.ss.getSheetByName(t.hoja.title);
     if (sh.getMaxRows() < fila) sh.insertRowsAfter(sh.getMaxRows(), RECHAZOS.FILAS_EXTRA);
-    const valores = [hoySerial_(t.tz), estado, municipio, negada, p ? p.lat + ', ' + p.lng : ''];
-    // Solo el formato de número de las dos fechas (para que se vean como fecha); colores y lo demás no se tocan.
-    const formato = function (col, patron) {
-      return {
+    const valores = [fecha, estado, municipio, '', p ? p.lat + ', ' + p.lng : ''];
+    // Solo el formato de número de FECHA (para que se vea como fecha); colores y lo demás no se tocan.
+    api_().Spreadsheets.batchUpdate({
+      requests: [{
         repeatCell: {
-          range: { sheetId: t.hoja.sheetId, startRowIndex: fila - 1, endRowIndex: fila, startColumnIndex: col - 1, endColumnIndex: col },
-          cell: { userEnteredFormat: { numberFormat: { type: 'DATE', pattern: patron } } },
+          range: { sheetId: t.hoja.sheetId, startRowIndex: fila - 1, endRowIndex: fila, startColumnIndex: lista.col - 1, endColumnIndex: lista.col },
+          cell: { userEnteredFormat: { numberFormat: { type: 'DATE', pattern: RECHAZOS.FORMATO_FECHA } } },
           fields: 'userEnteredFormat.numberFormat',
         },
-      };
-    };
-    api_().Spreadsheets.batchUpdate({
-      requests: [formato(lista.col, RECHAZOS.FORMATO_FECHA)].concat(negada ? [formato(lista.col + 3, RECHAZOS.FORMATO_NEGADA)] : []),
+      }],
     }, t.id);
     api_().Spreadsheets.Values.batchUpdate({
       valueInputOption: 'USER_ENTERED',
@@ -1043,7 +1042,7 @@ function anotarRechazo_(dato) {
     SpreadsheetApp.flush();
     return {
       ok: true,
-      rechazo: { fila: fila, fecha: valores[0], estado: estado, municipio: municipio, fechaNegada: negada, coordenadas: valores[4] },
+      rechazo: { fila: fila, fecha: fecha, hoy: hoy, estado: estado, municipio: municipio, coordenadas: valores[4] },
       huella: JSON.stringify(valores),
     };
   } finally {

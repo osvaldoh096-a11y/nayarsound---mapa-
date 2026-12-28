@@ -856,7 +856,8 @@ assert.equal(await page.locator('#mOpt').isVisible(), false, 'se cerró OPTIMIZA
 assert.equal(await page.locator('#mRech').isVisible(), true);
 await page.waitForFunction(() => document.querySelector('#mRechEstado').value === 'MICHOACAN');
 assert.equal(await page.inputValue('#mRechMunicipio'), 'CIUDAD INVENTADA');
-assert.equal(await page.inputValue('#mRechFecha'), iso(12), 'la fecha elegida arriba (es un día que viene)');
+assert.equal(await page.inputValue('#mRechFecha'), iso(0), 'fecha del registro: hoy');
+assert.equal(await page.getAttribute('#mRechFecha', 'max'), iso(0));
 assert.match(await page.locator('#mRechUbic').textContent(), /^📍 19\.700000, -101\.190000/);
 assert.deepEqual(geocodigos, [[19.7, -101.19]]);
 const escriturasRech = h.registro.escrituras;
@@ -864,10 +865,10 @@ if (CAPTURAS) await page.locator('#vistaMapa').screenshot({ path: path.join(CAPT
 await page.click('#mRechAnotar');
 await page.waitForSelector('#mRechRes .rech-ok');
 const filaR = Number(/FILA (\d+)/.exec(await page.locator('#mRechRes .opt-int').textContent())[1]);
-assert.deepEqual(['Y', 'Z', 'AA', 'AB', 'AC'].map((c) => h.celda(filaR, c).v), [HOY, 'MICHOACAN', 'CIUDAD INVENTADA', HOY + 12, '19.7, -101.19']);
+assert.deepEqual(['Y', 'Z', 'AA', 'AB', 'AC'].map((c) => h.celda(filaR, c).v), [HOY, 'MICHOACAN', 'CIUDAD INVENTADA', '', '19.7, -101.19']);
 assert.equal(h.registro.escrituras - escriturasRech, 5, 'solo ese renglón');
 assert.equal(await page.locator('#mRechRes .opt-djs').textContent(), 'MICHOACAN · CIUDAD INVENTADA');
-assert.match(await page.locator('#mRechRes .opt-donde').textContent(), /^anotado hoy vie 25 dic · pidió .+ · con ubicación$/);
+assert.equal(await page.locator('#mRechRes .opt-donde').textContent(), 'registro hoy vie 25 dic · con ubicación');
 const rechVisible = await page.evaluate(() => {
   const p = document.querySelector('.mapa-panel').getBoundingClientRect(), r = document.querySelector('#mRechRes .rech-ok').getBoundingClientRect();
   return r.top >= p.top && r.bottom <= p.bottom;
@@ -886,11 +887,13 @@ assert.deepEqual(['Y', 'Z', 'AA', 'AB', 'AC'].map((c) => h.celda(filaR, c).v), [
 await page.click('#mRechAnotar');
 assert.equal(await page.locator('#mRechRes .opt-aviso').textContent(), 'Falta el estado (o una ubicación para sacarlo).');
 await page.fill('#mRechEstado', 'nayarit');
+await page.fill('#mRechFecha', iso(-1)); // uno de ayer
 await page.fill('#mRechMunicipio', 'La Peñita');
 await page.click('#mRechAnotar');
 await page.waitForSelector('#mRechRes .rech-ok');
-assert.deepEqual(['Z', 'AA', 'AB', 'AC'].map((c) => h.celda(filaR, c).v), ['NAYARIT', 'LA PEÑITA', '', '']);
-assert.match(await page.locator('#mRechRes .opt-donde').textContent(), /sin fecha del evento · sin ubicación$/);
+assert.deepEqual(['Y', 'Z', 'AA', 'AB', 'AC'].map((c) => h.celda(filaR, c).v), [HOY - 1, 'NAYARIT', 'LA PEÑITA', '', '']);
+assert.equal(await page.locator('#mRechRes .opt-donde').textContent(), 'registro jue 24 dic · sin ubicación');
+assert.equal(await page.inputValue('#mRechFecha'), iso(0), 'vuelve a hoy para el siguiente');
 assert.equal(geocodigos.length, 1);
 // BUSCAR DJ cierra el panel
 await page.fill('#mUbic', '21.125, -101.686');
