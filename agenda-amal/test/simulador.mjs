@@ -50,7 +50,7 @@ function moverFormula(f, delta) {
  * Crea una hoja simulada.
  * eventos: arreglo de objetos { 'CIUDAD': 'LEON', ... } con nombres de columna.
  */
-export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo = false, debajo = [], djs = [] } = {}) {
+export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo = false, debajo = [], djs = [], rechazos = null, sinListaRechazos = false, maxFilas: filasHoja = 2892 } = {}) {
   const celdas = new Map(); // "fila:col" → { v, f, fmt }
   const clave = (r, c) => r + ':' + c;
   const leerCelda = (r, c) => celdas.get(clave(r, c)) || { v: '', f: null, fmt: null };
@@ -71,10 +71,17 @@ export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo 
   const ultimaFila = 12 + eventos.length + filasVaciasEnTabla;
   // Filas pegadas debajo de la tabla (fuera de ella), como si alguien las hubiera escrito a mano.
   debajo.forEach((ev, n) => ponerEvento(ultimaFila + 1 + n, ev));
-  // Lista de lugares rechazados (columnas Y:AC), fuera de la tabla, hasta bastante abajo.
-  for (let r = 13; r <= ultimaFila + debajo.length + 6; r++) {
-    ponerCelda(r, 25, { v: 'MUNICIPIO ' + r });
-    ponerCelda(r, 26, { v: SERIAL('2026-07-31') });
+  // Lista de lugares rechazados (columnas Y:AC = FECHA, ESTADO, MUNICIPIO, FECHA NEGADA, COORDENADAS),
+  // fuera de la tabla, hasta bastante abajo (o hasta la fila «rechazos»). Lugares inventados.
+  if (!sinListaRechazos) {
+    ponerCelda(11, 25, { v: 'LUGARES A LOS QUE SE HA RECHAZADO EL SERVICIO' });
+    ['FECHA', 'ESTADO', 'MUNICIPIO', 'FECHA NEGADA', 'COORDENADAS'].forEach((h, i) => ponerCelda(12, 25 + i, { v: h }));
+  }
+  const finRechazos = rechazos ?? ultimaFila + debajo.length + 6;
+  for (let r = 13; r <= finRechazos; r++) {
+    ponerCelda(r, 25, { v: SERIAL('2026-07-31'), fmt: 'dd-mm' });
+    ponerCelda(r, 26, { v: 'ESTADO ' + r });
+    ponerCelda(r, 27, { v: 'MUNICIPIO ' + r });
   }
   if (ocupadoDebajo) ponerCelda(ultimaFila + 1, 10, { v: 'algo escrito abajo' });
 
@@ -97,8 +104,8 @@ export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo 
     }),
   };
 
-  const registro = { updateTable: 0, sortRange: 0, escrituras: 0 };
-  let maxFilas = 2892;
+  const registro = { updateTable: 0, sortRange: 0, escrituras: 0, formatos: 0 };
+  let maxFilas = filasHoja;
 
   function valorCalculado(r, c) {
     const cel = leerCelda(r, c);
@@ -147,6 +154,15 @@ export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo 
               const r = rg.startRowIndex + 1 + k;
               x.fila.forEach((cel, j) => ponerCelda(r, rg.startColumnIndex + 1 + j, { ...cel, f: moverFormula(cel.f, r - x.desde) }));
             });
+          } else if (req.repeatCell) {
+            // Solo se permite cambiar el formato de número (nunca colores ni bordes).
+            if (req.repeatCell.fields !== 'userEnteredFormat.numberFormat') throw new Error('repeatCell con campos no permitidos: ' + req.repeatCell.fields);
+            const rg = req.repeatCell.range;
+            if (rg.sheetId !== 0) throw new Error('sheetId desconocido');
+            for (let r = rg.startRowIndex + 1; r <= rg.endRowIndex; r++) for (let c = rg.startColumnIndex + 1; c <= rg.endColumnIndex; c++) {
+              ponerCelda(r, c, { ...leerCelda(r, c), fmt: req.repeatCell.cell.userEnteredFormat.numberFormat.pattern });
+              registro.formatos++;
+            }
           } else {
             throw new Error('Petición no simulada: ' + Object.keys(req)[0]);
           }
@@ -223,6 +239,7 @@ export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo 
 
   const hoja = {
     getMaxRows: () => maxFilas,
+    // (el rowCount de Spreadsheets.get también cambia)
     insertRowsAfter: (_, n) => { maxFilas += n; },
     getRange: (r, c, nr, nc) => rango(r, c, nr, nc),
   };
@@ -274,7 +291,10 @@ export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo 
       ENCABEZADOS.forEach((h, i) => { o[h] = valorCalculado(r, C0 + i); });
       return o;
     },
-    columnaY: (r1, r2) => { const out = []; for (let r = r1; r <= r2; r++) out.push(leerCelda(r, 25).v); return out; },
+    // La lista de lugares rechazados (Y:AC), renglón por renglón, para ver que no se mueva.
+    columnaY: (r1, r2) => { const out = []; for (let r = r1; r <= r2; r++) out.push([25, 26, 27, 28, 29].map((c) => leerCelda(r, c).v).join('|')); return out; },
+    poner: (r, c, v) => ponerCelda(r, typeof c === 'string' ? letraACol(c) : c, { v }),
+    maxFilas: () => maxFilas,
   };
 }
 

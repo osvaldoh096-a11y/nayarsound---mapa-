@@ -29,6 +29,17 @@ Pestaña **Mapa**, junto a Eventos y Finalizados, con la misma estética del MAP
 
 **Ciudad:** la zona donde cae la ubicación (Tepic, Guadalajara, León, Querétaro, Monterrey) o, si está afuera, la ciudad más cercana hasta 80 km. En el formulario, si aún no hay ciudad, DJ CERCANO la pone sola.
 
+## LUGARES RECHAZADOS (en la pestaña Mapa)
+
+Botón **ANOTAR RECHAZO**, debajo de «Optimizar». Sirve para los eventos que no se dieron: los anota en la lista **«Lugares a los que se ha rechazado el servicio»** de la hoja (columnas Y:AC), igual que se hacía a mano.
+
+- **Con ubicación** (se toca el mapa o se pega el link o las coordenadas en UBICACIÓN), el **estado** y el **municipio** se llenan solos con el geocodificador de Google, y se pueden corregir. Si alguien los escribe mientras se están buscando, lo escrito gana.
+- **Sin ubicación** se escriben a mano. El estado sugiere los 32 estados.
+- **Fecha que pidió** es opcional. Si arriba ya se eligió un día que viene, se pone sola.
+- **ANOTAR EN LA HOJA** escribe un renglón al final de la lista: FECHA = hoy, ESTADO, MUNICIPIO, FECHA NEGADA y COORDENADAS. Todo va en mayúsculas sin acentos, como en la hoja (la Ñ se queda). «Michoacán de Ocampo» queda como MICHOACAN y «CDMX» como CIUDAD DE MEXICO.
+- Dice en qué fila quedó y tiene **DESHACER**, que borra ese renglón solo si nadie lo cambió en la hoja. Después de anotar se limpian los campos y la ubicación, para no repetirlos en el siguiente.
+- **Qué toca en la hoja:** solo esas 5 celdas, más el formato de número de las dos fechas (para que se vean como «28-12» y «19 diciembre»). Colores, la tabla de eventos y el resto de la lista no se tocan. La lista se encuentra por sus encabezados (FECHA, ESTADO, MUNICIPIO, FECHA NEGADA, COORDENADAS), a la derecha de la tabla. Si se acaban las filas de la hoja, se agregan 200.
+
 ## OPTIMIZAR ASIGNACIONES (en la pestaña Mapa)
 
 Botón **OPTIMIZAR**, debajo de «Agendar aquí». Abre su propio panel (y cierra el de DJ CERCANO). Revisa los eventos **ya agendados** y sugiere qué DJs convendría intercambiar para manejar menos. **Solo sugiere: nunca escribe en la hoja.**

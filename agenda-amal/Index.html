@@ -193,8 +193,8 @@
   .mapa-panel .cercano-ruta { background: none; border-color: var(--m-line); color: var(--m-azul); }
   .mapa-panel .cercano-ruta:hover { background: rgba(59,130,246,.08); }
   .mapa-panel .gris { color: var(--m-gris); font-size: 11px; }
-  /* OPTIMIZAR ASIGNACIONES */
-  #mOptimizar.activo { border-color: var(--m-azul); background: rgba(59,130,246,.14); }
+  /* OPTIMIZAR ASIGNACIONES y LUGAR RECHAZADO */
+  #mRechazo.activo, #mOptimizar.activo { border-color: var(--m-azul); background: rgba(59,130,246,.14); }
   .opt { display: flex; flex-direction: column; gap: 9px; border-top: 1px solid var(--m-line); padding-top: 10px; }
   .opt-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .opt-cab .cercano-x { background: none; border: 0; cursor: pointer; padding: 0 2px; line-height: 1; }
@@ -225,6 +225,11 @@
   .opt-km .mas { color: #ff8080; font-weight: 700; }
   .opt-vacio { border: 1px dashed var(--m-line); border-radius: 5px; padding: 9px 10px; font-size: 11px; line-height: 1.45; color: var(--m-texto); }
   .opt-aviso { color: #ff6b6b; font: 500 10.5px/1.4 var(--mono); }
+  .rech-ubic { font-size: 11px; line-height: 1.45; color: var(--m-texto); overflow-wrap: anywhere; }
+  .rech-ubic .gris { display: block; }
+  .mp-input.mayus { text-transform: uppercase; }
+  .rech-ok .opt-int { color: #4ade80; }
+  .rech-ok .mp-btn { margin-top: 2px; }
   /* Marcadores (los mismos del MAPA) */
   .mk-dj { display: block; width: 18px; height: 18px; border-radius: 50%; box-sizing: border-box; background: radial-gradient(circle at 35% 30%, #ff8a8a, #ff3b3b 55%, #b30000 100%); border: 2.5px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.6), 0 0 0 2px rgba(255,59,59,.35); cursor: pointer; }
   .mk-dj-top { width: 26px; height: 26px; border-width: 3px; background: radial-gradient(circle at 35% 30%, #ff8a8a, #ff3b3b 55%, #8f0000 100%); box-shadow: 0 2px 6px rgba(0,0,0,.7), 0 0 0 3px rgba(255,59,59,.5); }
@@ -522,6 +527,7 @@
           <button type="button" id="mBuscar" class="mp-btn">BUSCAR DJ MÁS CERCANO</button>
           <button type="button" id="mAgendar" class="mp-btn mp-btn-2">AGENDAR AQUÍ</button>
           <button type="button" id="mOptimizar" class="mp-btn mp-btn-2" aria-expanded="false" aria-controls="mOpt">OPTIMIZAR</button>
+          <button type="button" id="mRechazo" class="mp-btn mp-btn-2" aria-expanded="false" aria-controls="mRech">ANOTAR RECHAZO</button>
         </div>
         <div class="mapa-info">
           <div id="mCercano" class="cercano" hidden></div>
@@ -531,6 +537,17 @@
             <div id="mPeriodos" class="opt-periodo" role="radiogroup" aria-label="Período"></div>
             <button type="button" id="mAnalizar" class="mp-btn">ANALIZAR ASIGNACIONES</button>
             <div id="mOptRes" class="opt-res" aria-live="polite"></div>
+          </div>
+          <div id="mRech" class="opt rech" hidden>
+            <div class="opt-cab"><span class="mp-cab">LUGAR RECHAZADO</span><button type="button" class="cercano-x" data-cerrar-rech aria-label="Cerrar">×</button></div>
+            <div class="opt-nota">Para los eventos que no se dieron. Se anota con la fecha de hoy al final de la lista «Lugares a los que se ha rechazado el servicio» de la hoja.</div>
+            <div id="mRechUbic" class="rech-ubic"></div>
+            <label class="mp-campo"><span>ESTADO</span><input type="text" id="mRechEstado" class="mp-input mayus" list="estadosMx" autocomplete="off" maxlength="100"></label>
+            <label class="mp-campo"><span>MUNICIPIO</span><input type="text" id="mRechMunicipio" class="mp-input mayus" autocomplete="off" maxlength="200"></label>
+            <label class="mp-campo"><span>FECHA QUE PIDIÓ (OPCIONAL)</span><input type="date" id="mRechFecha" class="mp-input"></label>
+            <button type="button" id="mRechAnotar" class="mp-btn">ANOTAR EN LA HOJA</button>
+            <div id="mRechRes" class="opt-res" aria-live="polite"></div>
+            <datalist id="estadosMx"></datalist>
           </div>
         </div>
       </aside>
@@ -1274,6 +1291,7 @@
   var M = { mapa: null, djs: null, eventos: null, ruta: null, pin: null, rutas: {}, pedidoRuta: 0 };
   S.mapa = { dia: null, datos: null, punto: null, fila: null, cercano: null, elegido: 0, pedido: 0, pedidoDia: 0 };
   S.opt = { pedido: 0, periodo: null };
+  S.rech = { pedido: 0, ultimo: null };
   var COLOR_RUTA = '#3b82f6';
   // Leaflet ignora otro movimiento mientras termina un acercamiento animado: se espera a que acabe
   // (si no, al cambiar de día justo después de buscar, el mapa se quedaba donde estaba).
@@ -1462,6 +1480,7 @@
     pintarCiudadMapa();
     marcarEventoMapa();
     if (S.mapa.cercano && !S.mapa.cercano.error) buscarMapa(); else limpiarCercanoMapa();
+    if (!$('mRech').hidden) detectarRechazo();
   }
   function planearEvento(fila) {
     var e = eventoMapa(fila);
@@ -1485,6 +1504,7 @@
 
   function buscarMapa() {
     cerrarOptimizar();
+    cerrarRechazo();
     var dia = serialDeIso($('mFecha').value);
     var hm = /^(\d{1,2}):(\d{2})/.exec($('mInicio').value);
     var horas = Number($('mHoras').value);
@@ -1520,6 +1540,7 @@
   }
   function pintarCercanoMapa(r) {
     cerrarOptimizar(); // no quedan dos paneles encimados
+    cerrarRechazo();
     $('mCercano').innerHTML = htmlCercano(r, { elegido: S.mapa.elegido });
     $('mCercano').hidden = false;
   }
@@ -1544,6 +1565,7 @@
   }
   function abrirOptimizar() {
     limpiarCercanoMapa(); // cierra DJ CERCANO para que no queden dos paneles encimados
+    cerrarRechazo();
     var c = configOpt();
     if (c.periodos.indexOf(S.opt.periodo) < 0) S.opt.periodo = c.periodos.indexOf(c.periodo) >= 0 ? c.periodo : c.periodos[0];
     $('mPeriodos').innerHTML = c.periodos.map(function (p) {
@@ -1578,7 +1600,7 @@
       listoAnalizar();
       if (r.datos) recibir(r.datos); // la lista también queda con lo recién leído
       $('mOptRes').innerHTML = htmlOptimizar(r);
-      verOptimizar();
+      verEnPanel($('mOpt'));
     }, function (msg) {
       if (mio !== S.opt.pedido) return;
       listoAnalizar();
@@ -1586,10 +1608,14 @@
     });
   }
   // Lleva el resultado a la vista: en escritorio se desplaza el panel (no la página); en celular, la página.
-  function verOptimizar() {
+  function verEnPanel(el, hastaAbajo) {
     var panel = document.querySelector('.mapa-panel');
-    if (getComputedStyle(panel).display === 'contents') $('mOpt').scrollIntoView({ block: 'nearest' });
-    else panel.scrollTop = Math.max(0, $('mOpt').offsetTop - 14);
+    if (getComputedStyle(panel).display === 'contents') el.scrollIntoView({ block: 'nearest' });
+    else {
+      var p = panel.getBoundingClientRect(), r = el.getBoundingClientRect();
+      if (hastaAbajo) panel.scrollTop += Math.max(0, r.bottom + 14 - p.bottom);
+      else panel.scrollTop += r.top - 14 - p.top;
+    }
   }
   function kmTxt(x) { return (Math.round(x * 10) / 10).toFixed(1) + ' km'; }
   function htmlOptimizar(r) {
@@ -1643,6 +1669,128 @@
       ? '<div class="opt-int">INTERCAMBIO · ' + x.movimientos.length + ' cambios juntos · ahorra ' + kmTxt(x.ahorroKm) + '</div>'
       : '';
     return '<div class="opt-cambio">' + cab + movs + '</div>';
+  }
+
+  /* ---------- LUGAR RECHAZADO: anota en la lista de la hoja (Y:AC) un evento que no se dio ---------- */
+  var ESTADOS_MX = ['AGUASCALIENTES', 'BAJA CALIFORNIA', 'BAJA CALIFORNIA SUR', 'CAMPECHE', 'CHIAPAS', 'CHIHUAHUA',
+    'CIUDAD DE MEXICO', 'COAHUILA', 'COLIMA', 'DURANGO', 'ESTADO DE MEXICO', 'GUANAJUATO', 'GUERRERO', 'HIDALGO', 'JALISCO',
+    'MICHOACAN', 'MORELOS', 'NAYARIT', 'NUEVO LEON', 'OAXACA', 'PUEBLA', 'QUERETARO', 'QUINTANA ROO', 'SAN LUIS POTOSI',
+    'SINALOA', 'SONORA', 'TABASCO', 'TAMAULIPAS', 'TLAXCALA', 'VERACRUZ', 'YUCATAN', 'ZACATECAS'];
+  function abrirRechazo() {
+    limpiarCercanoMapa();
+    cerrarOptimizar();
+    if (!$('estadosMx').options.length) {
+      $('estadosMx').innerHTML = ESTADOS_MX.map(function (e) { return '<option value="' + e + '">'; }).join('');
+    }
+    // La fecha del panel de arriba solo si ya se eligió un día que viene (si no, es la de hoy por omisión).
+    var dia = serialDeIso($('mFecha').value);
+    if (!$('mRechFecha').value && dia && S.datos && dia > S.datos.hoy) $('mRechFecha').value = $('mFecha').value;
+    $('mRechRes').innerHTML = '';
+    $('mRech').hidden = false;
+    $('mRechazo').classList.add('activo');
+    $('mRechazo').setAttribute('aria-expanded', 'true');
+    detectarRechazo();
+    verEnPanel($('mRech'));
+  }
+  function cerrarRechazo() {
+    if ($('mRech').hidden) return;
+    S.rech.pedido++;
+    $('mRech').hidden = true;
+    $('mRechazo').classList.remove('activo');
+    $('mRechazo').setAttribute('aria-expanded', 'false');
+    listoRechazo();
+  }
+  function listoRechazo() {
+    $('mRechAnotar').disabled = false;
+    $('mRechAnotar').textContent = 'ANOTAR EN LA HOJA';
+  }
+  function ubicRechazo() { return S.mapa.punto ? textoPunto(S.mapa.punto) : $('mUbic').value.trim(); }
+  function pintarUbicRechazo(nota, aviso) {
+    var u = ubicRechazo();
+    $('mRechUbic').innerHTML = (u
+      ? '📍 ' + esc(u.length > 70 ? u.slice(0, 70) + '…' : u) + (nota ? ' <span class="gris">' + esc(nota) + '</span>' : '')
+      : '<span class="gris">Sin ubicación (es opcional): toca el mapa o pega el link en UBICACIÓN, o escribe el estado y el municipio.</span>') +
+      (aviso ? '<div class="opt-aviso">' + esc(aviso) + '</div>' : '');
+  }
+  // Con ubicación, el estado y el municipio se llenan solos (se pueden corregir a mano).
+  function detectarRechazo() {
+    var u = ubicRechazo();
+    var mio = ++S.rech.pedido;
+    if (!u) { pintarUbicRechazo(); return; }
+    pintarUbicRechazo('Buscando estado y municipio…');
+    var dato = S.mapa.punto ? { lat: S.mapa.punto.lat, lng: S.mapa.punto.lng } : { ubicacion: u };
+    var antes = $('mRechEstado').value + '|' + $('mRechMunicipio').value;
+    llamar('servidor', ['lugar', dato], function (r) {
+      if (mio !== S.rech.pedido) return;
+      if (!S.mapa.punto && r.punto) { // era un link: ya se sabe dónde es
+        S.mapa.punto = { lat: r.punto.lat, lng: r.punto.lng };
+        ponerPin(S.mapa.punto);
+        pintarCiudadMapa();
+      }
+      // Si mientras tanto se escribió algo a mano, eso gana.
+      if (r.estado && $('mRechEstado').value + '|' + $('mRechMunicipio').value === antes) {
+        $('mRechEstado').value = r.estado;
+        $('mRechMunicipio').value = r.municipio;
+      }
+      pintarUbicRechazo('', r.aviso);
+    }, function (msg) {
+      if (mio !== S.rech.pedido) return;
+      pintarUbicRechazo('', msg);
+    });
+  }
+  function anotarRechazo() {
+    var u = ubicRechazo();
+    var dato = { estado: $('mRechEstado').value.trim(), municipio: $('mRechMunicipio').value.trim(), fechaNegada: $('mRechFecha').value, ubicacion: u };
+    if (!dato.estado && !u) {
+      $('mRechRes').innerHTML = '<div class="opt-aviso">Falta el estado (o una ubicación para sacarlo).</div>';
+      return;
+    }
+    S.rech.pedido++; // lo que se estuviera detectando ya no aplica
+    $('mRechAnotar').disabled = true;
+    $('mRechAnotar').textContent = 'ANOTANDO…';
+    llamar('servidor', ['rechazo', dato], function (r) {
+      listoRechazo();
+      S.rech.ultimo = { fila: r.rechazo.fila, huella: r.huella };
+      $('mRechRes').innerHTML = htmlRechazo(r.rechazo);
+      // Listo para el siguiente: sin estado, municipio, fecha ni ubicación del anterior.
+      $('mRechEstado').value = '';
+      $('mRechMunicipio').value = '';
+      $('mRechFecha').value = '';
+      S.mapa.punto = null;
+      $('mUbic').value = '';
+      ponerPin(null);
+      pintarCiudadMapa();
+      pintarUbicRechazo();
+      verEnPanel($('mRechRes'), true); // al final: lo de arriba cambia de alto
+    }, function (msg) {
+      listoRechazo();
+      $('mRechRes').innerHTML = '<div class="opt-aviso">' + esc(msg) + '</div>';
+      verEnPanel($('mRechRes'), true);
+    });
+  }
+  function htmlRechazo(x) {
+    var detalle = ['anotado hoy ' + textoDiaCorto(x.fecha), x.fechaNegada ? 'pidió ' + textoDiaCorto(x.fechaNegada) : 'sin fecha del evento',
+      x.coordenadas ? 'con ubicación' : 'sin ubicación'];
+    return '<div class="opt-cambio rech-ok">' +
+      '<div class="opt-int">✓ ANOTADO EN LA FILA ' + x.fila + '</div>' +
+      '<div class="opt-djs">' + esc(x.estado + (x.municipio ? ' · ' + x.municipio : '')) + '</div>' +
+      '<div class="opt-donde">' + esc(detalle.join(' · ')) + '</div>' +
+      '<button type="button" class="mp-btn mp-btn-2" data-deshacer>DESHACER</button>' +
+      '</div>';
+  }
+  function deshacerRechazo(btn) {
+    var u = S.rech.ultimo;
+    if (!u) return;
+    btn.disabled = true;
+    btn.textContent = 'QUITANDO…';
+    llamar('servidor', ['deshacerRechazo', u], function () {
+      S.rech.ultimo = null;
+      $('mRechRes').innerHTML = '<div class="opt-vacio">Se quitó de la hoja (fila ' + u.fila + ').</div>';
+    }, function (msg) {
+      btn.disabled = false;
+      btn.textContent = 'DESHACER';
+      $('mRechRes').insertAdjacentHTML('beforeend', '<div class="opt-aviso">' + esc(msg) + '</div>');
+    });
   }
 
   function elegirDjMapa(i) {
@@ -2180,6 +2328,7 @@
     ponerPin(null);
     pintarCiudadMapa();
     limpiarCercanoMapa();
+    if (!$('mRech').hidden) detectarRechazo();
   });
   $('mUbic').addEventListener('keydown', function (ev) {
     if (ev.key === 'Enter') { ev.preventDefault(); this.blur(); buscarMapa(); }
@@ -2194,6 +2343,13 @@
     $('mOptRes').innerHTML = '';
   });
   $('mAnalizar').addEventListener('click', analizarOpt);
+  $('mRechazo').addEventListener('click', function () { if ($('mRech').hidden) abrirRechazo(); else cerrarRechazo(); });
+  $('mRech').addEventListener('click', function (ev) {
+    if (ev.target.closest('[data-cerrar-rech]')) cerrarRechazo();
+    var d = ev.target.closest('[data-deshacer]');
+    if (d) deshacerRechazo(d);
+  });
+  $('mRechAnotar').addEventListener('click', anotarRechazo);
   $('mCercano').addEventListener('click', function (ev) {
     if (ev.target.closest('[data-cerrar]')) { limpiarCercanoMapa(); return; }
     var b = ev.target.closest('[data-ver]');

@@ -12,7 +12,7 @@
 
 // Versión de este archivo. SÚBELA EN CADA CAMBIO: la copia instalada en Apps Script
 // descarga este archivo de GitHub y lo usa solo si su versión es más nueva que la suya.
-const VERSION_SERVIDOR = 10;
+const VERSION_SERVIDOR = 11;
 
 const CONFIG = {
   TABLA: 'TABLA AGENDA', // nombre de la tabla de eventos
@@ -226,7 +226,7 @@ function guardarEvento(datos) { return funcion_('guardarEvento')(datos); }
 /** Para funciones nuevas sin pegar código: la página puede llamar servidor('nombre', dato). */
 function servidor(nombre, dato) { return funcion_(String(nombre))(dato); }
 
-const API_PUBLICA = { obtenerDatos: obtenerDatos_, guardarEvento: guardarEvento_, eliminarEvento: eliminarEvento_, djCercano: djCercano_, optimizar: optimizar_, mapa: mapa_, rutaDj: rutaDj_, pagina: paginaHtml_ };
+const API_PUBLICA = { obtenerDatos: obtenerDatos_, guardarEvento: guardarEvento_, eliminarEvento: eliminarEvento_, djCercano: djCercano_, optimizar: optimizar_, lugar: lugar_, rechazo: anotarRechazo_, deshacerRechazo: deshacerRechazo_, mapa: mapa_, rutaDj: rutaDj_, pagina: paginaHtml_ };
 
 function funcion_(nombre) {
   const api = servidorRemoto_() || API_PUBLICA;
@@ -937,6 +937,251 @@ function hungaro_(costo) {
 }
 
 function redondo1_(x) { return Math.round(x * 10) / 10; }
+
+/* ------------------------------------------------------------------ */
+/* LUGARES RECHAZADOS: la lista «Lugares a los que se ha rechazado el  */
+/* servicio» que está a un lado de la tabla (FECHA, ESTADO, MUNICIPIO, */
+/* FECHA NEGADA, COORDENADAS). La agenda agrega renglones al final.    */
+/* ------------------------------------------------------------------ */
+
+const RECHAZOS = {
+  ENCABEZADOS: ['FECHA', 'ESTADO', 'MUNICIPIO', 'FECHA NEGADA', 'COORDENADAS'],
+  COLUMNAS: 15,               // se busca la lista en estas columnas a la derecha de la tabla
+  FORMATO_FECHA: 'dd-mm',     // FECHA (el día que se anota), como «28-12»
+  FORMATO_NEGADA: 'd" "mmmm', // FECHA NEGADA (el día que pidió el cliente), como «19 diciembre»
+  FILAS_EXTRA: 200,           // si se acaba la hoja, se le agregan estas filas
+};
+
+const ESTADOS_MX = ['AGUASCALIENTES', 'BAJA CALIFORNIA', 'BAJA CALIFORNIA SUR', 'CAMPECHE', 'CHIAPAS', 'CHIHUAHUA',
+  'CIUDAD DE MEXICO', 'COAHUILA', 'COLIMA', 'DURANGO', 'ESTADO DE MEXICO', 'GUANAJUATO', 'GUERRERO', 'HIDALGO', 'JALISCO',
+  'MICHOACAN', 'MORELOS', 'NAYARIT', 'NUEVO LEON', 'OAXACA', 'PUEBLA', 'QUERETARO', 'QUINTANA ROO', 'SAN LUIS POTOSI',
+  'SINALOA', 'SONORA', 'TABASCO', 'TAMAULIPAS', 'TLAXCALA', 'VERACRUZ', 'YUCATAN', 'ZACATECAS'];
+const ALIAS_ESTADO = {
+  'MEXICO': 'ESTADO DE MEXICO', 'EDOMEX': 'ESTADO DE MEXICO', 'EDO MEX': 'ESTADO DE MEXICO', 'EDO. MEX.': 'ESTADO DE MEXICO',
+  'EDO DE MEXICO': 'ESTADO DE MEXICO', 'EDO. DE MEXICO': 'ESTADO DE MEXICO', 'CDMX': 'CIUDAD DE MEXICO', 'DF': 'CIUDAD DE MEXICO',
+  'D.F.': 'CIUDAD DE MEXICO', 'DISTRITO FEDERAL': 'CIUDAD DE MEXICO', 'SLP': 'SAN LUIS POTOSI', 'NL': 'NUEVO LEON',
+  'BC': 'BAJA CALIFORNIA', 'BCS': 'BAJA CALIFORNIA SUR', 'QROO': 'QUINTANA ROO', 'Q. ROO': 'QUINTANA ROO',
+};
+
+/**
+ * Estado y municipio de una ubicación, para llenar el formulario antes de anotar.
+ * dato = { lat, lng } o { ubicacion: coordenadas o link de Maps }.
+ */
+function lugar_(dato) {
+  const p = puntoDeDato_(dato);
+  if (!p) throw new Error('No pude leer la ubicación: pega coordenadas («21.5, -104.9») o un link de Google Maps.');
+  const l = lugarDePunto_(p);
+  return {
+    punto: p,
+    estado: l ? l.estado : '',
+    municipio: l ? l.municipio : '',
+    aviso: l ? '' : 'No pude saber el estado y el municipio de esa ubicación: escríbelos.',
+  };
+}
+
+/**
+ * Anota un lugar rechazado en el primer renglón libre al final de la lista. FECHA = hoy.
+ * dato = { estado, municipio?, fechaNegada?: 'aaaa-mm-dd', ubicacion?: coordenadas o link }.
+ * Si hay ubicación y falta el estado o el municipio, se sacan de la ubicación.
+ */
+function anotarRechazo_(dato) {
+  if (!dato || typeof dato !== 'object') throw new Error('No llegaron los datos del lugar.');
+  let negada = '';
+  const f = String(dato.fechaNegada || '').trim();
+  if (f) {
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(f) ? new Date(f + 'T00:00:00Z') : null;
+    if (!d || isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== f) throw new Error('La fecha que pidió no es válida.');
+    negada = serialDeTexto_(f);
+  }
+  let p = null;
+  if (String(dato.ubicacion || '').trim()) {
+    p = puntoDeDato_({ ubicacion: dato.ubicacion });
+    if (!p) throw new Error('No pude leer la ubicación: pega coordenadas («21.5, -104.9») o un link de Google Maps, o déjala vacía.');
+  }
+  let estado = estadoMx_(dato.estado);
+  let municipio = mayusculas_(dato.municipio).slice(0, 200);
+  if (p && (!estado || !municipio)) {
+    const l = lugarDePunto_(p);
+    if (l) {
+      estado = estado || l.estado;
+      municipio = municipio || l.municipio;
+    }
+  }
+  if (!estado) throw new Error('Falta el estado.');
+
+  const candado = LockService.getDocumentLock() || LockService.getScriptLock();
+  if (!candado.tryLock(30000)) {
+    throw new Error('Alguien más está guardando en la hoja. Espera unos segundos y vuelve a intentar.');
+  }
+  try {
+    const t = leer_();
+    const lista = listaRechazos_(t);
+    const fila = lista.siguiente;
+    const sh = t.ss.getSheetByName(t.hoja.title);
+    if (sh.getMaxRows() < fila) sh.insertRowsAfter(sh.getMaxRows(), RECHAZOS.FILAS_EXTRA);
+    const valores = [hoySerial_(t.tz), estado, municipio, negada, p ? p.lat + ', ' + p.lng : ''];
+    // Solo el formato de número de las dos fechas (para que se vean como fecha); colores y lo demás no se tocan.
+    const formato = function (col, patron) {
+      return {
+        repeatCell: {
+          range: { sheetId: t.hoja.sheetId, startRowIndex: fila - 1, endRowIndex: fila, startColumnIndex: col - 1, endColumnIndex: col },
+          cell: { userEnteredFormat: { numberFormat: { type: 'DATE', pattern: patron } } },
+          fields: 'userEnteredFormat.numberFormat',
+        },
+      };
+    };
+    api_().Spreadsheets.batchUpdate({
+      requests: [formato(lista.col, RECHAZOS.FORMATO_FECHA)].concat(negada ? [formato(lista.col + 3, RECHAZOS.FORMATO_NEGADA)] : []),
+    }, t.id);
+    api_().Spreadsheets.Values.batchUpdate({
+      valueInputOption: 'USER_ENTERED',
+      data: [{
+        range: rangoA1_(t.hoja.title, fila, lista.col, fila, lista.col + 4),
+        values: [valores.map(function (v) { return typeof v === 'number' ? v : texto_(v); })],
+      }],
+    }, t.id);
+    SpreadsheetApp.flush();
+    return {
+      ok: true,
+      rechazo: { fila: fila, fecha: valores[0], estado: estado, municipio: municipio, fechaNegada: negada, coordenadas: valores[4] },
+      huella: JSON.stringify(valores),
+    };
+  } finally {
+    candado.releaseLock();
+  }
+}
+
+/** Borra el renglón que se acaba de anotar, solo si sigue igual (huella). dato = { fila, huella }. */
+function deshacerRechazo_(dato) {
+  if (!dato || typeof dato !== 'object' || !dato.fila || !dato.huella) throw new Error('No llegó qué renglón quitar.');
+  const candado = LockService.getDocumentLock() || LockService.getScriptLock();
+  if (!candado.tryLock(30000)) {
+    throw new Error('Alguien más está guardando en la hoja. Espera unos segundos y vuelve a intentar.');
+  }
+  try {
+    const t = leer_();
+    const lista = listaRechazos_(t);
+    const fila = Number(dato.fila);
+    const res = api_().Spreadsheets.Values.get(t.id, rangoA1_(t.hoja.title, fila, lista.col, fila, lista.col + 4), {
+      valueRenderOption: 'UNFORMATTED_VALUE',
+      dateTimeRenderOption: 'SERIAL_NUMBER',
+    });
+    const actual = ((res.values || [])[0] || []).slice();
+    while (actual.length < 5) actual.push('');
+    if (fila <= lista.filaCab || JSON.stringify(actual) !== String(dato.huella)) {
+      throw new Error('Ese renglón ya cambió en la hoja (fila ' + fila + '): no lo borro. Revísalo en la hoja.');
+    }
+    api_().Spreadsheets.Values.batchUpdate({
+      valueInputOption: 'USER_ENTERED',
+      data: [{ range: rangoA1_(t.hoja.title, fila, lista.col, fila, lista.col + 4), values: [['', '', '', '', '']] }],
+    }, t.id);
+    SpreadsheetApp.flush();
+    return { ok: true, fila: fila };
+  } finally {
+    candado.releaseLock();
+  }
+}
+
+/** Dónde está la lista (por sus encabezados, a la derecha de la tabla) y su primer renglón libre al final. */
+function listaRechazos_(t) {
+  const api = api_();
+  const desde = t.c0 + t.nCols + 1;
+  const cab = api.Spreadsheets.Values.get(t.id, rangoA1_(t.hoja.title, 1, desde, t.fila0 - 1, desde + RECHAZOS.COLUMNAS - 1), {
+    valueRenderOption: 'UNFORMATTED_VALUE',
+    dateTimeRenderOption: 'SERIAL_NUMBER',
+  }).values || [];
+  let filaCab = 0, col = 0;
+  for (let i = 0; i < cab.length && !filaCab; i++) {
+    const fila = (cab[i] || []).map(normal_);
+    for (let j = 0; j + RECHAZOS.ENCABEZADOS.length <= fila.length; j++) {
+      if (RECHAZOS.ENCABEZADOS.every(function (h, k) { return fila[j + k] === h; })) {
+        filaCab = i + 1;
+        col = desde + j;
+        break;
+      }
+    }
+  }
+  if (!filaCab) {
+    throw new Error('No encontré la lista de lugares rechazados: a la derecha de la tabla deben estar, juntos, los encabezados ' +
+      RECHAZOS.ENCABEZADOS.join(', ') + '.');
+  }
+  const maxFilas = (t.hoja.gridProperties && t.hoja.gridProperties.rowCount) || filaCab + 1;
+  let ultima = filaCab;
+  if (maxFilas > filaCab) {
+    const filas = api.Spreadsheets.Values.get(t.id, rangoA1_(t.hoja.title, filaCab + 1, col, maxFilas, col + 4), {
+      valueRenderOption: 'UNFORMATTED_VALUE',
+      dateTimeRenderOption: 'SERIAL_NUMBER',
+    }).values || [];
+    filas.forEach(function (f, i) {
+      if ((f || []).some(function (v) { return String(v === undefined || v === null ? '' : v).trim() !== ''; })) ultima = filaCab + 1 + i;
+    });
+  }
+  return { filaCab: filaCab, col: col, siguiente: ultima + 1 };
+}
+
+function puntoDeDato_(dato) {
+  if (!dato || typeof dato !== 'object') return null;
+  if (typeof dato.lat === 'number' && typeof dato.lng === 'number') return coordenadas_(dato.lat + ', ' + dato.lng, false);
+  const texto = String(dato.ubicacion || '').trim().slice(0, 2000);
+  if (!texto) return null;
+  const link = /https?:\/\/\S+/.exec(texto);
+  return link ? ubicacionGuardada_(link[0]) : coordenadas_(texto, false);
+}
+
+/** Estado y municipio de un punto con el geocodificador de Google (Apps Script). null si no se pudo. */
+function lugarDePunto_(p) {
+  let cache = null, clave = '';
+  try {
+    cache = CacheService.getScriptCache();
+    clave = 'lugar:' + p.lat.toFixed(4) + ',' + p.lng.toFixed(4);
+    const guardado = cache.get(clave);
+    if (guardado) return JSON.parse(guardado);
+  } catch (e) {
+    cache = null;
+  }
+  let l = null;
+  try {
+    const r = Maps.newGeocoder().setLanguage('es').setRegion('mx').reverseGeocode(p.lat, p.lng);
+    const resultados = (r && r.status === 'OK' && r.results) || [];
+    const buscar = function (tipo) {
+      for (let i = 0; i < resultados.length; i++) {
+        const comps = resultados[i].address_components || [];
+        for (let j = 0; j < comps.length; j++) {
+          if ((comps[j].types || []).indexOf(tipo) >= 0) return comps[j].long_name;
+        }
+      }
+      return '';
+    };
+    const estado = estadoMx_(buscar('administrative_area_level_1'));
+    const municipio = mayusculas_(buscar('locality') || buscar('administrative_area_level_2') || buscar('sublocality'));
+    if (estado || municipio) l = { estado: estado, municipio: municipio };
+  } catch (e) {
+    l = null;
+  }
+  if (cache && l) { try { cache.put(clave, JSON.stringify(l), 21600); } catch (e) { /* sin caché */ } }
+  return l;
+}
+
+/** Nombre de estado como en la lista: «Michoacán de Ocampo» → MICHOACAN, «CDMX» → CIUDAD DE MEXICO. */
+function estadoMx_(nombre) {
+  const n = mayusculas_(nombre).replace(/Ñ/g, 'N');
+  if (!n) return '';
+  if (ALIAS_ESTADO[n]) return ALIAS_ESTADO[n];
+  let mejor = '';
+  ESTADOS_MX.forEach(function (e) {
+    if ((n === e || n.indexOf(e + ' ') === 0) && e.length > mejor.length) mejor = e;
+  });
+  return mejor || mayusculas_(nombre).slice(0, 100);
+}
+
+/** Mayúsculas sin acentos, como se escribe en la hoja (la Ñ se queda). */
+function mayusculas_(s) {
+  return String(s === undefined || s === null ? '' : s).normalize('NFC')
+    .replace(/[ñÑ]/g, '\u0001')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/\u0001/g, 'Ñ')
+    .replace(/\s+/g, ' ').trim().toUpperCase();
+}
 
 /** Como ubicacion_, pero recuerda 6 horas lo que ya resolvió (los links cortos tardan). */
 function ubicacionGuardada_(url) {
