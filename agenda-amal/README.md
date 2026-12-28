@@ -12,7 +12,7 @@ Es una página sencilla para agendar y editar eventos sin abrir la hoja completa
 
 Junto al DJ del formulario está **📍 CERCANO**. Con la fecha, el inicio, las horas y la ubicación del evento (Coordenadas, o un link de Google Maps en Domicilio, también corto), muestra los DJs de esa ciudad ordenados por **tiempo de manejo real** y si están **DISPONIBLE**, **OCUPADO** (choca de horario, con 60 min de traslado) o en su **2º EVENTO** del día (con el tiempo que le queda). Tocar uno lo pone como DJ del evento; ↗ abre la ruta en Google Maps.
 
-- Los DJs y sus ubicaciones salen de la pestaña **DATA**, columnas P:R (CIUDAD, NOMBRE, COORDENADAS), desde la fila 3. Si una ciudad no tiene DJs ahí, se muestran todos y se avisa.
+- Los DJs y sus ubicaciones salen de la pestaña **DATA**, columnas P:R (CIUDAD, NOMBRE, COORDENADAS), desde la fila 3. Si una ciudad no tiene DJs ahí, se muestran todos y se avisa. Esa lista se arregla desde la pestaña **DJs** (abajo).
 - La ruta real se calcula con OpenRouteService. Su clave **no va en el código**: en Apps Script, **Configuración del proyecto (⚙️) > Propiedades de la secuencia de comandos > Agregar propiedad**, nombre `ORS_KEY` y de valor la clave. Sin clave (o si falla) se usan OSRM y Google; solo si nada responde, la línea recta, y lo dice.
 
 ## MAPA (para planear antes de agendar)
@@ -37,6 +37,16 @@ Botón **ANOTAR RECHAZO**, debajo de «Optimizar». Sirve para los eventos que n
 - **ANOTAR EN LA HOJA** escribe un renglón al final de la lista: FECHA (la del registro), ESTADO y MUNICIPIO. FECHA NEGADA y COORDENADAS quedan vacías. Todo va en mayúsculas sin acentos, como en la hoja (la Ñ se queda). «Michoacán de Ocampo» queda como MICHOACAN y «CDMX» como CIUDAD DE MEXICO.
 - Dice en qué fila quedó y tiene **DESHACER**, que borra ese renglón solo si nadie lo cambió en la hoja. Después de anotar se limpian los campos para el siguiente.
 - **Qué toca en la hoja:** solo esas celdas, más el formato de número de FECHA (para que se vea como «28-12»). Colores, la tabla de eventos y el resto de la lista no se tocan. La lista se encuentra por sus encabezados (FECHA, ESTADO, MUNICIPIO, FECHA NEGADA, COORDENADAS), a la derecha de la tabla. Si se acaban las filas de la hoja, se agregan 200.
+
+## DJs (pestaña DJs)
+
+Pestaña **DJs**, junto a Mapa: la lista de la pestaña **DATA** (P:T = CIUDAD, NOMBRE, COORDENADAS, SONIDO, TELEFONO, encabezados en la fila 2), agrupada por ciudad, con filtro por ciudad. De esa lista salen DJ CERCANO, OPTIMIZAR y los DJs del mapa.
+
+- **＋ AGREGAR DJ:** ciudad, nombre, ubicación de su casa (coordenadas «20.67, -103.35» o un link de Google Maps, también corto), sonido (MACKIE, ALIEN18, OMEGA o ninguno) y teléfono (opcional, mínimo 10 dígitos). Se anota junto a los DJs de su ciudad. Las ciudades en pausa no salen para agregar.
+- **Si el nombre es nuevo**, también se agrega (sin color) a la lista desplegable de DJ de la tabla, para poder asignarle eventos. Las demás opciones y sus colores no se tocan. Desde que está en DATA, sale con los DJs de su ciudad al agendar.
+- **EDITAR:** cambia cualquier dato. Si se cambia de ciudad, pasa con los de esa ciudad.
+- **QUITAR:** pide confirmar. Sale de la lista de DATA y los de abajo suben. Sus eventos no cambian y sigue en la lista desplegable de la agenda (está en eventos pasados).
+- **Qué toca:** solo los valores de DATA!P3:T500 (nada de formato ni de las otras columnas de DATA) y, si el DJ es nuevo, una opción más en la lista de DJ. Si la lista cambió en la hoja mientras tanto, no pisa nada: avisa y la vuelve a leer. No pone dos veces el mismo DJ en una ciudad.
 
 ## OPTIMIZAR ASIGNACIONES (en la pestaña Mapa)
 

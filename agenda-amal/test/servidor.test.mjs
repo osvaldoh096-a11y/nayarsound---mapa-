@@ -687,9 +687,12 @@ test('DJs por ciudad: los que trabajaron ahí en los últimos meses o tienen eve
     eventoEjemplo(5, { CIUDAD: 'LEON', DJ: 'DJ UNO' }),
     eventoEjemplo(9, { CIUDAD: 'LEON', DJ: 'NO ESTÁ EN LA LISTA' }),
     eventoEjemplo(30, { CIUDAD: 'GUADALAJARA', DJ: '' }),
+  ], djs: [
+    // La lista de DATA: cuentan aunque no tengan eventos (si están en la lista de DJs de la agenda).
+    ['GUADALAJARA', 'TONY', '20.7, -103.4'], ['leon', 'dj uno', '21.1, -101.7'], ['LEON', 'NO ESTA', '21.1, -101.7'], ['', 'DJ TRES', ''],
   ] });
   const d = h.llamar('obtenerDatos');
-  assert.deepEqual(d.djsPorCiudad, { TEPIC: { 'DJ DOS': 2 }, LEON: { 'DJ UNO': 1 } });
+  assert.deepEqual(d.djsPorCiudad, { TEPIC: { 'DJ DOS': 2 }, LEON: { 'DJ UNO': 1 }, GUADALAJARA: { TONY: 0 } });
 });
 
 // ---- El servidor se actualiza solo desde GitHub ----
@@ -1180,4 +1183,116 @@ test('rechazo: DESHACER borra solo ese renglón y solo si sigue igual', () => {
   assert.equal(h.celda(12, 'Y').v, 'FECHA');
   // El siguiente va después del último renglón con algo (MANZANILLO), no en el hueco
   assert.equal(h.llamar('servidor', 'rechazo', { estado: 'Jalisco', municipio: 'Tala' }).rechazo.fila, 23);
+});
+
+/* ---------- DJs (pestaña DATA, P:T) ---------- */
+
+const DJS_LISTA = () => [
+  ['GUADALAJARA', 'DJ DOS', '20.66, -103.35', 'MACKIE', '52 33 1111 2222'],
+  ['GUADALAJARA', 'TONY', '20.70, -103.40', 'ALIEN18', '52 33 3333 4444'],
+  ['LEON', 'DJ UNO', '21.13, -101.68', 'ALIEN18', '52 477 555 6666'],
+  ['MONTERREY', 'DJ TRES', '25.74, -100.35', 'OMEGA', '52 81 7777 8888'],
+];
+const filasData = (h) => h.data.filas.filter((f) => f.some((v) => v !== '')).map((f) => f.slice(0, 2).join(' '));
+const nuevoDj = (extra = {}) => ({ ciudad: 'guadalajara', nombre: 'Nuevo Ejemplo', ubicacion: '20.6801, -103.3901', sonido: 'mackie', telefono: '52 33 9999 0000', ...extra });
+
+test('djs: la lista sale de DATA con su fila y si tiene ubicación', () => {
+  const h = crearHoja({ eventos: BASE(), djs: DJS_LISTA().concat([['LEON', 'SIN UBIC', '', 'MACKIE', '']]) });
+  const r = h.llamar('servidor', 'djs');
+  assert.deepEqual(r.djs.map((d) => [d.fila, d.ciudad, d.nombre, d.sonido, d.telefono, d.conUbicacion]), [
+    [3, 'GUADALAJARA', 'DJ DOS', 'MACKIE', '52 33 1111 2222', true],
+    [4, 'GUADALAJARA', 'TONY', 'ALIEN18', '52 33 3333 4444', true],
+    [5, 'LEON', 'DJ UNO', 'ALIEN18', '52 477 555 6666', true],
+    [6, 'MONTERREY', 'DJ TRES', 'OMEGA', '52 81 7777 8888', true],
+    [7, 'LEON', 'SIN UBIC', 'MACKIE', '', false],
+  ]);
+  assert.equal(h.registro.escriturasData, 0);
+});
+
+test('djs: agregar uno nuevo lo pone junto a su ciudad y lo agrega (sin color) a la lista de DJs de la agenda', () => {
+  const h = crearHoja({ eventos: BASE(), djs: DJS_LISTA() });
+  const coloresAntes = JSON.stringify(h.tabla.columnProperties.find((c) => c.columnName === 'DJ').dataValidationRule.condition.values);
+  const r = h.llamar('servidor', 'guardarDj', nuevoDj());
+  assert.equal(r.ok, true);
+  assert.equal(r.mensaje, 'Se agregó a NUEVO EJEMPLO (GUADALAJARA). También quedó en la lista de DJs de la agenda.');
+  assert.deepEqual(filasData(h), ['GUADALAJARA DJ DOS', 'GUADALAJARA TONY', 'GUADALAJARA NUEVO EJEMPLO', 'LEON DJ UNO', 'MONTERREY DJ TRES']);
+  assert.deepEqual(h.data.filas[2], ['GUADALAJARA', 'NUEVO EJEMPLO', '20.6801, -103.3901', 'MACKIE', '52 33 9999 0000']);
+  assert.equal(h.registro.listaDj, 1);
+  const valores = h.tabla.columnProperties.find((c) => c.columnName === 'DJ').dataValidationRule.condition.values;
+  assert.equal(JSON.stringify(valores.slice(0, -1)), coloresAntes, 'las demás opciones y colores igual');
+  assert.deepEqual(valores[valores.length - 1], { userEnteredValue: 'NUEVO EJEMPLO' });
+  assert.ok(r.datos.listas.dj.some((o) => o.valor === 'NUEVO EJEMPLO'), 'la página recibe la lista nueva');
+  assert.deepEqual(r.djs.map((d) => d.nombre), ['DJ DOS', 'TONY', 'NUEVO EJEMPLO', 'DJ UNO', 'DJ TRES']);
+  // Ya se le puede asignar un evento
+  const ev = h.llamar('guardarEvento', nuevo({ ciudad: 'GUADALAJARA', dj: 'nuevo ejemplo' }));
+  assert.equal(ev.ok, true);
+  // Y DJ CERCANO / el mapa lo ven (lee P:R)
+  const catalogo = JSON.parse(JSON.stringify(h.contexto.djsConUbicacion_(h.contexto.leer_())));
+  assert.ok(catalogo.some((d) => d.nombre === 'NUEVO EJEMPLO' && d.lat === 20.6801 && d.lng === -103.3901));
+  assert.equal(h.registro.updateTable + h.registro.sortRange >= 0, true);
+});
+
+test('djs: si ya está en la lista de la agenda no se toca; ciudad nueva va al final; link de Maps', () => {
+  const h = crearHoja({ eventos: BASE(), djs: DJS_LISTA() });
+  const r = h.llamar('servidor', 'guardarDj', nuevoDj({ nombre: 'dj tres', ciudad: 'TEPIC', sonido: '', telefono: '' }));
+  assert.equal(r.mensaje, 'Se agregó a DJ TRES (TEPIC).');
+  assert.equal(r.datos.djsPorCiudad.TEPIC['DJ TRES'], 0, 'ya sale con los de Tepic en la agenda');
+  assert.equal(h.registro.listaDj, 0);
+  assert.deepEqual(filasData(h).slice(-1), ['TEPIC DJ TRES'], 'otra ciudad con el mismo nombre sí se puede');
+  h.contexto.UrlFetchApp = { fetch: () => ({ getHeaders: () => ({ Location: 'https://www.google.com/maps/place/Lugar/@21.5012,-104.8945,17z' }), getContentText: () => '' }) };
+  h.llamar('servidor', 'guardarDj', nuevoDj({ nombre: 'Del Link', ciudad: 'TEPIC', ubicacion: 'Mira: https://maps.app.goo.gl/EjemploInventado1' }));
+  assert.deepEqual(h.data.filas[5].slice(0, 3), ['TEPIC', 'DEL LINK', '21.5012, -104.8945']);
+});
+
+test('djs: errores claros y sin escribir nada', () => {
+  const h = crearHoja({ eventos: BASE(), djs: DJS_LISTA() });
+  const casos = [
+    [nuevoDj({ nombre: '  ' }), /Falta el nombre/],
+    [nuevoDj({ ubicacion: '' }), /Falta la ubicación/],
+    [nuevoDj({ ubicacion: 'Calle 5, colonia centro' }), /No pude leer la ubicación/],
+    [nuevoDj({ telefono: '33 1234' }), /al menos 10 dígitos/],
+    [nuevoDj({ ciudad: 'CANCUN' }), /«CANCUN» no está en la lista de ciudades/],
+    [nuevoDj({ ciudad: '' }), /Elige la ciudad/],
+    [nuevoDj({ nombre: 'tony' }), /Ya está TONY en GUADALAJARA/],
+    [null, /No llegaron/],
+  ];
+  casos.forEach(([dato, error]) => assert.throws(() => h.llamar('servidor', 'guardarDj', dato), error));
+  assert.equal(h.registro.escriturasData, 0);
+  assert.equal(h.registro.listaDj, 0);
+  h.data.cab[2] = 'UBICACION';
+  assert.throws(() => h.llamar('servidor', 'djs'), /deben decir CIUDAD, NOMBRE, COORDENADAS, SONIDO, TELEFONO/);
+  assert.throws(() => h.llamar('servidor', 'guardarDj', nuevoDj()), /deben decir/);
+  assert.equal(h.registro.escriturasData, 0);
+});
+
+test('djs: editar en su lugar, cambiar de ciudad lo mueve, y si cambió en la hoja no se pisa', () => {
+  const h = crearHoja({ eventos: BASE(), djs: DJS_LISTA() });
+  let lista = h.llamar('servidor', 'djs').djs;
+  const tony = lista.find((d) => d.nombre === 'TONY');
+  let r = h.llamar('servidor', 'guardarDj', { fila: tony.fila, huella: tony.huella, ciudad: 'GUADALAJARA', nombre: 'TONY', ubicacion: tony.coordenadas, sonido: 'MACKIE', telefono: '52 33 0000 1111' });
+  assert.equal(r.mensaje, 'Se guardaron los cambios de TONY (GUADALAJARA).');
+  assert.deepEqual(h.data.filas[1], ['GUADALAJARA', 'TONY', '20.7, -103.4', 'MACKIE', '52 33 0000 1111']);
+  assert.throws(() => h.llamar('servidor', 'guardarDj', { fila: tony.fila, huella: tony.huella, ciudad: 'GUADALAJARA', nombre: 'TONY', ubicacion: tony.coordenadas }), /cambió en la hoja/);
+  lista = r.djs;
+  const dos = lista.find((d) => d.nombre === 'DJ DOS');
+  r = h.llamar('servidor', 'guardarDj', { fila: dos.fila, huella: dos.huella, ciudad: 'LEON', nombre: 'DJ DOS', ubicacion: '21.1, -101.7', sonido: 'MACKIE', telefono: '' });
+  assert.deepEqual(filasData(h), ['GUADALAJARA TONY', 'LEON DJ UNO', 'LEON DJ DOS', 'MONTERREY DJ TRES']);
+  // Renombrar a uno que ya está en esa ciudad no
+  const uno = r.djs.find((d) => d.nombre === 'DJ UNO');
+  assert.throws(() => h.llamar('servidor', 'guardarDj', { fila: uno.fila, huella: uno.huella, ciudad: 'LEON', nombre: 'DJ DOS', ubicacion: '21.1, -101.7' }), /Ya está DJ DOS en LEON/);
+});
+
+test('djs: quitar uno sube los de abajo, deja vacía la última fila y no toca la lista de la agenda', () => {
+  const h = crearHoja({ eventos: BASE(), djs: DJS_LISTA() });
+  const lista = h.llamar('servidor', 'djs').djs;
+  const tony = lista.find((d) => d.nombre === 'TONY');
+  const opcionesAntes = JSON.stringify(h.tabla.columnProperties);
+  const r = h.llamar('servidor', 'quitarDj', { fila: tony.fila, huella: tony.huella });
+  assert.equal(r.mensaje, 'Se quitó a TONY (GUADALAJARA).');
+  assert.deepEqual(filasData(h), ['GUADALAJARA DJ DOS', 'LEON DJ UNO', 'MONTERREY DJ TRES']);
+  assert.deepEqual(h.data.filas[3], ['', '', '', '', ''], 'la última queda vacía');
+  assert.deepEqual(r.djs.map((d) => [d.fila, d.nombre]), [[3, 'DJ DOS'], [4, 'DJ UNO'], [5, 'DJ TRES']]);
+  assert.equal(JSON.stringify(h.tabla.columnProperties), opcionesAntes);
+  assert.throws(() => h.llamar('servidor', 'quitarDj', { fila: tony.fila, huella: tony.huella }), /cambió en la hoja/);
+  assert.throws(() => h.llamar('servidor', 'quitarDj', {}), /No llegó/);
 });

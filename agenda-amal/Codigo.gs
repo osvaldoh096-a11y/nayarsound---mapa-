@@ -12,7 +12,7 @@
 
 // Versión de este archivo. SÚBELA EN CADA CAMBIO: la copia instalada en Apps Script
 // descarga este archivo de GitHub y lo usa solo si su versión es más nueva que la suya.
-const VERSION_SERVIDOR = 13;
+const VERSION_SERVIDOR = 14;
 
 const CONFIG = {
   TABLA: 'TABLA AGENDA', // nombre de la tabla de eventos
@@ -39,6 +39,7 @@ const CONFIG = {
 const DJ_CERCANO = {
   HOJA: 'DATA',
   FILA: 3, COL_CIUDAD: 16, COL_NOMBRE: 17, COL_COORD: 18, ULTIMA_FILA: 500,
+  COL_TELEFONO: 20,       // P:T = CIUDAD, NOMBRE, COORDENADAS, SONIDO, TELEFONO (encabezados en la fila 2)
   TRASLADO_MIN: 60,       // colchón entre el fin de un evento y el inicio del siguiente
   MAX_DESTINOS: 50,       // cuántos DJs se mandan a calcular ruta (los más cercanos en línea recta)
   PROPIEDAD_CLAVE: 'ORS_KEY',
@@ -226,7 +227,7 @@ function guardarEvento(datos) { return funcion_('guardarEvento')(datos); }
 /** Para funciones nuevas sin pegar código: la página puede llamar servidor('nombre', dato). */
 function servidor(nombre, dato) { return funcion_(String(nombre))(dato); }
 
-const API_PUBLICA = { obtenerDatos: obtenerDatos_, guardarEvento: guardarEvento_, eliminarEvento: eliminarEvento_, djCercano: djCercano_, optimizar: optimizar_, rechazo: anotarRechazo_, deshacerRechazo: deshacerRechazo_, mapa: mapa_, rutaDj: rutaDj_, pagina: paginaHtml_ };
+const API_PUBLICA = { obtenerDatos: obtenerDatos_, guardarEvento: guardarEvento_, eliminarEvento: eliminarEvento_, djCercano: djCercano_, optimizar: optimizar_, rechazo: anotarRechazo_, deshacerRechazo: deshacerRechazo_, djs: djs_, guardarDj: guardarDj_, quitarDj: quitarDj_, mapa: mapa_, rutaDj: rutaDj_, pagina: paginaHtml_ };
 
 function funcion_(nombre) {
   const api = servidorRemoto_() || API_PUBLICA;
@@ -1111,6 +1112,170 @@ function mayusculas_(s) {
     .replace(/\s+/g, ' ').trim().toUpperCase();
 }
 
+/* ------------------------------------------------------------------ */
+/* DJs: la lista de la pestaña DATA (P:T = CIUDAD, NOMBRE, COORDENADAS, */
+/* SONIDO, TELEFONO). De ahí salen DJ CERCANO, OPTIMIZAR y el mapa.     */
+/* ------------------------------------------------------------------ */
+
+const ENCABEZADOS_DJS = ['CIUDAD', 'NOMBRE', 'COORDENADAS', 'SONIDO', 'TELEFONO'];
+
+/** La lista de DJs para la pestaña DJs. */
+function djs_() {
+  return { djs: leerDjs_(libro_().getId()).djs };
+}
+
+/**
+ * Agrega un DJ o cambia uno (dato.fila + dato.huella). Queda junto a los de su ciudad.
+ * dato = { fila?, huella?, ciudad, nombre, ubicacion (coordenadas o link de Maps), sonido?, telefono? }.
+ * Si el nombre no está en la lista desplegable de DJ de la tabla, se agrega ahí (sin color), para poder
+ * asignarlo a eventos. Las demás opciones y sus colores no se tocan.
+ */
+function guardarDj_(dato) {
+  if (!dato || typeof dato !== 'object') throw new Error('No llegaron los datos del DJ.');
+  const nombre = mayusculas_(dato.nombre);
+  if (!nombre) throw new Error('Falta el nombre del DJ.');
+  if (nombre.length > 40) throw new Error('El nombre del DJ es muy largo.');
+  const ubic = String(dato.ubicacion || '').trim().slice(0, 2000);
+  if (!ubic) throw new Error('Falta la ubicación del DJ: coordenadas («20.67, -103.35») o un link de Google Maps.');
+  const link = /https?:\/\/\S+/.exec(ubic);
+  const p = link ? ubicacionGuardada_(link[0]) : coordenadas_(ubic, false);
+  if (!p) throw new Error('No pude leer la ubicación: pega coordenadas («20.67, -103.35») o un link de Google Maps.');
+  const sonido = mayusculas_(dato.sonido).slice(0, 30);
+  const telefono = String(dato.telefono || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+  if (telefono && telefono.replace(/\D/g, '').length < 10) throw new Error('El teléfono debe tener al menos 10 dígitos.');
+
+  const candado = LockService.getDocumentLock() || LockService.getScriptLock();
+  if (!candado.tryLock(30000)) {
+    throw new Error('Alguien más está guardando en la hoja. Espera unos segundos y vuelve a intentar.');
+  }
+  try {
+    let t = leer_();
+    const op = (t.listas.ciudad || []).find(function (o) { return normal_(o.valor) === normal_(dato.ciudad); });
+    if (!op) throw new Error(dato.ciudad ? '«' + dato.ciudad + '» no está en la lista de ciudades.' : 'Elige la ciudad del DJ.');
+    const ciudad = op.valor;
+    const actual = leerDjs_(t.id);
+    const lista = actual.djs.map(function (d) { return [d.ciudad, d.nombre, d.coordenadas, d.sonido, d.telefono]; });
+    let pos = -1;
+    if (dato.fila) {
+      pos = actual.djs.findIndex(function (d) { return d.fila === Number(dato.fila) && d.huella === String(dato.huella || ''); });
+      if (pos < 0) throw new Error('Ese DJ cambió en la hoja mientras lo editabas. Actualiza la lista y vuelve a intentar.');
+    }
+    const repetido = actual.djs.some(function (d, i) { return i !== pos && normal_(d.nombre) === normal_(nombre) && normal_(d.ciudad) === normal_(ciudad); });
+    if (repetido) throw new Error('Ya está ' + nombre + ' en ' + ciudad + '.');
+
+    const fila = [ciudad, nombre, p.lat + ', ' + p.lng, sonido, telefono];
+    if (pos >= 0 && normal_(lista[pos][0]) === normal_(ciudad)) {
+      lista[pos] = fila; // misma ciudad: se queda en su lugar
+    } else {
+      if (pos >= 0) lista.splice(pos, 1);
+      let despues = -1;
+      lista.forEach(function (f, i) { if (normal_(f[0]) === normal_(ciudad)) despues = i; });
+      lista.splice(despues >= 0 ? despues + 1 : lista.length, 0, fila);
+    }
+    escribirDjs_(t.id, lista, actual.ocupadas);
+
+    let enLista = false;
+    if (!(t.listas.dj || []).some(function (o) { return normal_(o.valor) === normal_(nombre); })) {
+      enLista = agregarAListaDj_(t, nombre);
+      if (enLista) t = leer_();
+    }
+    SpreadsheetApp.flush();
+    const editado = pos >= 0;
+    return {
+      ok: true,
+      djs: leerDjs_(t.id).djs,
+      mensaje: (editado ? 'Se guardaron los cambios de ' : 'Se agregó a ') + nombre + ' (' + ciudad + ').' +
+        (enLista ? ' También quedó en la lista de DJs de la agenda.' : ''),
+      datos: respuesta_(t), // la agenda pone al DJ con los de su ciudad (y en la lista, si era nuevo)
+    };
+  } finally {
+    candado.releaseLock();
+  }
+}
+
+/**
+ * Quita un DJ de la lista de DATA (los de abajo suben). Sus eventos no cambian y sigue en la lista
+ * desplegable de la agenda (ahí está en eventos pasados). dato = { fila, huella }.
+ */
+function quitarDj_(dato) {
+  if (!dato || typeof dato !== 'object' || !dato.fila) throw new Error('No llegó qué DJ quitar.');
+  const candado = LockService.getDocumentLock() || LockService.getScriptLock();
+  if (!candado.tryLock(30000)) {
+    throw new Error('Alguien más está guardando en la hoja. Espera unos segundos y vuelve a intentar.');
+  }
+  try {
+    const id = libro_().getId();
+    const actual = leerDjs_(id);
+    const pos = actual.djs.findIndex(function (d) { return d.fila === Number(dato.fila) && d.huella === String(dato.huella || ''); });
+    if (pos < 0) throw new Error('Ese DJ cambió en la hoja. Actualiza la lista y vuelve a intentar.');
+    const quitado = actual.djs[pos];
+    const lista = actual.djs.map(function (d) { return [d.ciudad, d.nombre, d.coordenadas, d.sonido, d.telefono]; });
+    lista.splice(pos, 1);
+    escribirDjs_(id, lista, actual.ocupadas);
+    SpreadsheetApp.flush();
+    return { ok: true, djs: leerDjs_(id).djs, mensaje: 'Se quitó a ' + quitado.nombre + ' (' + quitado.ciudad + ').' };
+  } finally {
+    candado.releaseLock();
+  }
+}
+
+/** Lee P:T de DATA (revisa los encabezados). ocupadas = hasta qué fila hay algo escrito. */
+function leerDjs_(id) {
+  const c = DJ_CERCANO;
+  const res = api_().Spreadsheets.Values.get(id, rangoA1_(c.HOJA, c.FILA - 1, c.COL_CIUDAD, c.ULTIMA_FILA, c.COL_TELEFONO), {
+    valueRenderOption: 'UNFORMATTED_VALUE',
+    dateTimeRenderOption: 'SERIAL_NUMBER',
+  });
+  const filas = res.values || [];
+  const cab = (filas[0] || []).map(normal_);
+  if (ENCABEZADOS_DJS.some(function (h, i) { return cab[i] !== h; })) {
+    throw new Error('En la pestaña ' + c.HOJA + ', las columnas ' + letra_(c.COL_CIUDAD) + ':' + letra_(c.COL_TELEFONO) + ' de la fila ' + (c.FILA - 1) +
+      ' deben decir ' + ENCABEZADOS_DJS.join(', ') + '. No toco nada para no encimar datos.');
+  }
+  const djs = [];
+  let ocupadas = 0;
+  filas.slice(1).forEach(function (f, i) {
+    const v = [0, 1, 2, 3, 4].map(function (j) { return String(f[j] === undefined || f[j] === null ? '' : f[j]).trim(); });
+    if (!v.some(Boolean)) return;
+    ocupadas = i + 1;
+    djs.push({
+      fila: c.FILA + i, ciudad: v[0], nombre: v[1], coordenadas: v[2], sonido: v[3], telefono: v[4],
+      conUbicacion: !!coordenadas_(v[2], false),
+      huella: JSON.stringify(v),
+    });
+  });
+  return { djs: djs, ocupadas: ocupadas };
+}
+
+/** Escribe la lista desde la fila FILA, sin huecos; lo que sobra abajo (hasta donde había) queda vacío. Solo valores. */
+function escribirDjs_(id, lista, ocupadas) {
+  const c = DJ_CERCANO;
+  const n = Math.max(lista.length, ocupadas, 1);
+  if (c.FILA + n - 1 > c.ULTIMA_FILA) throw new Error('La lista de DJs ya está llena (hasta la fila ' + c.ULTIMA_FILA + ').');
+  const valores = [];
+  for (let i = 0; i < n; i++) valores.push((lista[i] || ['', '', '', '', '']).map(function (v) { return texto_(v); }));
+  api_().Spreadsheets.Values.batchUpdate({
+    valueInputOption: 'USER_ENTERED',
+    data: [{ range: rangoA1_(c.HOJA, c.FILA, c.COL_CIUDAD, c.FILA + n - 1, c.COL_TELEFONO), values: valores }],
+  }, id);
+}
+
+/**
+ * Agrega una opción (sin color) a la lista desplegable de la columna DJ de la tabla. Se mandan las
+ * propiedades de columna tal como las da la hoja, con una opción más: lo demás (colores) queda igual.
+ */
+function agregarAListaDj_(t, nombre) {
+  const props = JSON.parse(JSON.stringify(t.tabla.columnProperties || []));
+  const col = props.find(function (x) { return (x.columnIndex || 0) === t.columnas.dj; });
+  const cond = col && col.dataValidationRule && col.dataValidationRule.condition;
+  if (!cond || cond.type !== 'ONE_OF_LIST' || !cond.values) return false;
+  cond.values.push({ userEnteredValue: nombre });
+  api_().Spreadsheets.batchUpdate({
+    requests: [{ updateTable: { table: { tableId: t.tabla.tableId, columnProperties: props }, fields: 'columnProperties' } }],
+  }, t.id);
+  return true;
+}
+
 /** Como ubicacion_, pero recuerda 6 horas lo que ya resolvió (los links cortos tardan). */
 function ubicacionGuardada_(url) {
   let cache = null, clave = '';
@@ -1446,7 +1611,30 @@ function djsPorCiudad_(t, hoy) {
     out[ciudad] = out[ciudad] || {};
     out[ciudad][dj] = (out[ciudad][dj] || 0) + 1;
   });
+  // Los DJs de la lista de DATA también son de su ciudad (aunque aún no tengan eventos): cuentan 0.
+  djsDeData_(t.id).forEach(function (d) {
+    const ciudad = canonico('ciudad', d.ciudad);
+    const dj = canonico('dj', d.nombre);
+    if (!ciudad || !dj) return;
+    out[ciudad] = out[ciudad] || {};
+    out[ciudad][dj] = out[ciudad][dj] || 0;
+  });
   return out;
+}
+
+/** CIUDAD y NOMBRE de la lista de DJs de DATA; si no se puede leer, ninguno (no estorba a la agenda). */
+function djsDeData_(id) {
+  const c = DJ_CERCANO;
+  try {
+    const res = api_().Spreadsheets.Values.get(id, rangoA1_(c.HOJA, c.FILA, c.COL_CIUDAD, c.ULTIMA_FILA, c.COL_NOMBRE), {
+      valueRenderOption: 'UNFORMATTED_VALUE',
+      dateTimeRenderOption: 'SERIAL_NUMBER',
+    });
+    return (res.values || []).map(function (f) { return { ciudad: String(f[0] || ''), nombre: String(f[1] || '') }; })
+      .filter(function (d) { return d.ciudad && d.nombre; });
+  } catch (e) {
+    return [];
+  }
 }
 
 /* ------------------------------------------------------------------ */

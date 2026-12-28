@@ -104,7 +104,9 @@ export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo 
     }),
   };
 
-  const registro = { updateTable: 0, sortRange: 0, escrituras: 0, formatos: 0 };
+  const registro = { updateTable: 0, sortRange: 0, escrituras: 0, formatos: 0, listaDj: 0, escriturasData: 0 };
+  // Pestaña DATA: encabezados en P2:T2 y DJs desde la fila 3 (CIUDAD, NOMBRE, COORDENADAS, SONIDO, TELEFONO).
+  const data = { cab: ['CIUDAD', 'NOMBRE', 'COORDENADAS', 'SONIDO', 'TELEFONO'], filas: djs.map((f) => f.slice()) };
   let maxFilas = filasHoja;
 
   function valorCalculado(r, c) {
@@ -133,6 +135,26 @@ export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo 
         body.requests.forEach((req) => {
           if (req.updateTable) {
             if (req.updateTable.table.tableId !== tabla.tableId) throw new Error('tableId desconocido');
+            if (req.updateTable.fields === 'columnProperties') {
+              // Se manda la lista completa de columnas: debe venir igual, salvo opciones nuevas al final de DJ.
+              const nuevas = req.updateTable.table.columnProperties;
+              if (nuevas.length !== tabla.columnProperties.length) throw new Error('columnProperties incompletas');
+              nuevas.forEach((c, i) => {
+                const antes = JSON.parse(JSON.stringify(tabla.columnProperties[i]));
+                const ahora = JSON.parse(JSON.stringify(c));
+                if (antes.columnName === 'DJ') {
+                  const va = antes.dataValidationRule.condition.values, vn = ahora.dataValidationRule.condition.values;
+                  if (JSON.stringify(vn.slice(0, va.length)) !== JSON.stringify(va)) throw new Error('cambiaron opciones o colores de DJ');
+                  vn.slice(va.length).forEach((o) => { if (Object.keys(o).join() !== 'userEnteredValue') throw new Error('opción nueva con algo más que el valor'); });
+                  ahora.dataValidationRule.condition.values = va;
+                }
+                if (JSON.stringify(ahora) !== JSON.stringify(antes)) throw new Error('cambió la columna ' + antes.columnName);
+              });
+              tabla.columnProperties = JSON.parse(JSON.stringify(nuevas));
+              registro.listaDj++;
+              return;
+            }
+            if (req.updateTable.fields !== 'range') throw new Error('updateTable con campos inesperados');
             Object.assign(tabla.range, req.updateTable.table.range);
             registro.updateTable++;
           } else if (req.sortRange) {
@@ -174,9 +196,15 @@ export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo 
           if (opts.valueRenderOption !== 'UNFORMATTED_VALUE' || opts.dateTimeRenderOption !== 'SERIAL_NUMBER') throw new Error('opciones inesperadas');
           const { hoja: nombreHoja, c1, r1, c2, r2 } = parseA1(a1);
           if (nombreHoja === 'DATA') {
-            // Pestaña DATA: DJs en P:R (CIUDAD, NOMBRE, COORDENADAS) desde la fila 3.
-            if (c1 !== 16 || c2 !== 18 || r1 !== 3) throw new Error('rango de DATA inesperado: ' + a1);
-            return djs.length ? { values: djs.map((f) => f.slice()) } : {};
+            // Pestaña DATA: solo P:T, desde la fila 2 (encabezados) o 3 (DJs).
+            if (c1 !== 16 || c2 > 20 || (r1 !== 2 && r1 !== 3)) throw new Error('rango de DATA inesperado: ' + a1);
+            const filas = (r1 === 2 ? [data.cab] : []).concat(data.filas).slice(0, r2 - r1 + 1).map((f) => {
+              const x = f.slice(0, c2 - c1 + 1);
+              while (x.length && (x[x.length - 1] === '' || x[x.length - 1] === undefined)) x.pop();
+              return x;
+            });
+            while (filas.length && !filas[filas.length - 1].length) filas.pop();
+            return filas.length ? { values: filas } : {};
           }
           const values = [];
           for (let r = r1; r <= r2; r++) {
@@ -191,7 +219,17 @@ export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo 
         batchUpdate(body) {
           if (body.valueInputOption !== 'USER_ENTERED') throw new Error('se esperaba USER_ENTERED');
           body.data.forEach(({ range, values }) => {
-            const { r1, c1, c2 } = parseA1(range);
+            const { hoja: nombreHoja, r1, c1, c2, r2 } = parseA1(range);
+            if (nombreHoja === 'DATA') {
+              if (c1 !== 16 || c2 !== 20 || r1 !== 3 || values.length !== r2 - r1 + 1) throw new Error('escritura en DATA inesperada: ' + range);
+              values.forEach((fila, i) => {
+                if (fila.length !== 5) throw new Error('fila de DATA sin 5 columnas');
+                data.filas[i] = Array.from(fila, (v) => (typeof v === 'string' && v.startsWith("'") ? v.slice(1) : v));
+              });
+              registro.escriturasData++;
+              return;
+            }
+            if (nombreHoja !== 'AGENDA') throw new Error('hoja inesperada: ' + nombreHoja);
             if (values[0].length !== c2 - c1 + 1) throw new Error('ancho de valores no coincide con ' + range);
             values[0].forEach((v, j) => {
               const c = c1 + j;
@@ -294,6 +332,7 @@ export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo 
     // La lista de lugares rechazados (Y:AC), renglón por renglón, para ver que no se mueva.
     columnaY: (r1, r2) => { const out = []; for (let r = r1; r <= r2; r++) out.push([25, 26, 27, 28, 29].map((c) => leerCelda(r, c).v).join('|')); return out; },
     poner: (r, c, v) => ponerCelda(r, typeof c === 'string' ? letraACol(c) : c, { v }),
+    data,
     maxFilas: () => maxFilas,
   };
 }

@@ -347,6 +347,41 @@
   .acc-fila { display: flex; gap: 4px; }
   .vacio { text-align: center; color: var(--muted); padding: 26px !important; }
 
+  /* Pestaña DJs: la lista de DATA (ciudad, nombre, ubicación, sonido, teléfono) */
+  .djs-barra { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-bottom: 10px; }
+  .djs-barra .chip { height: 30px; }
+  .dj-form { margin-bottom: 12px; }
+  .dj-form .panel-cabeza { margin-bottom: 8px; }
+  .dj-form .panel-cabeza h2 { flex: 1; }
+  .dj-form .chip { height: 32px; }
+  .dj-ayuda { font-size: 12px; color: var(--suave); margin: -2px 0 10px; }
+  .dj-acciones { margin-bottom: 0; }
+  .dj-acciones .btn { height: 34px; padding: 0 16px; }
+  .mayus { text-transform: uppercase; }
+  .djs-grupo { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--sombra); margin-bottom: 10px; overflow: hidden; }
+  .djs-grupo-cab { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #f3eee2; border-bottom: 1px solid var(--line); font-family: var(--titulo); font-weight: 700; font-size: 13px; letter-spacing: .04em; }
+  .djs-grupo-cab i { width: 10px; height: 10px; border-radius: 50%; background: var(--line2); }
+  .dj-item { display: grid; grid-template-columns: minmax(110px, 1fr) 96px minmax(150px, 1fr) minmax(170px, 1.3fr) auto; gap: 6px 14px; align-items: center; padding: 8px 12px; font-size: 13px; }
+  .dj-item + .dj-item { border-top: 1px solid var(--regla); }
+  .dj-item.en-edicion { background: var(--nota); }
+  .dj-item.dj-nuevo { background: var(--menta); }
+  .dj-nombre { font-weight: 700; letter-spacing: .02em; }
+  .dj-tel a, .dj-ubic a { white-space: nowrap; }
+  .dj-ubic .falta { font-weight: 600; font-size: 12px; }
+  .dj-btns { display: flex; gap: 6px; justify-content: flex-end; }
+  .dj-btns .btn { height: 30px; }
+  .dj-confirma { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #c62828; font-weight: 600; }
+  .dj-confirma .btn { height: 30px; }
+  .btn-rojo { background: #c62828; border-color: #c62828; color: #fff; font-weight: 600; }
+  .btn-rojo:hover { background: #a61f1f; border-color: #a61f1f; color: #fff; }
+  .djs-vacio, .djs-msg { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 22px; text-align: center; color: var(--muted); }
+  .djs-msg.mal { color: var(--naranja); }
+  @media (max-width: 700px) {
+    .dj-item { grid-template-columns: 1fr auto; }
+    .dj-item .dj-btns { grid-row: 1 / span 3; grid-column: 2; flex-direction: column; }
+    .dj-sonido, .dj-tel, .dj-ubic { grid-column: 1; }
+  }
+
   .toast {
     position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 30;
     background: var(--text); color: #fff; padding: 10px 16px; border-radius: 8px;
@@ -487,6 +522,7 @@
         <button type="button" role="tab" class="pestana activa" data-vista="agenda" aria-selected="true">Eventos</button>
         <button type="button" role="tab" class="pestana" data-vista="fin" aria-selected="false">Finalizados</button>
         <button type="button" role="tab" class="pestana" data-vista="mapa" aria-selected="false">Mapa</button>
+        <button type="button" role="tab" class="pestana" data-vista="djs" aria-selected="false">DJs</button>
       </div>
       <span id="conteo" class="badge"></span>
       <input type="search" id="buscar" placeholder="Buscar">
@@ -505,6 +541,33 @@
         </thead>
         <tbody id="lista"></tbody>
       </table>
+    </div>
+    <div id="vistaDjs" class="djs-vista" hidden>
+      <div class="djs-barra">
+        <button type="button" id="djsAgregar" class="btn btn-acento">＋ AGREGAR DJ</button>
+        <div class="chips" id="djsCiudades"></div>
+        <span id="djsConteo" class="badge"></span>
+      </div>
+      <form id="djForm" class="panel dj-form" novalidate hidden>
+        <div class="panel-cabeza"><h2 id="djfTitulo">Agregar DJ</h2><button type="button" class="cercano-x" data-dj-cancelar aria-label="Cerrar">×</button></div>
+        <div class="fila">
+          <div class="campo w-auto" data-djcampo="ciudad"><span>Ciudad <b>*</b></span><div class="chips" id="djfCiudad"></div></div>
+          <label class="campo w-txt" data-djcampo="nombre"><span>Nombre del DJ <b>*</b></span><input type="text" id="djfNombre" class="mayus" maxlength="40" autocomplete="off"></label>
+          <label class="campo w-tel" data-djcampo="telefono"><span>Teléfono</span><input type="tel" id="djfTelefono" maxlength="30" autocomplete="off" placeholder="33 1234 5678"></label>
+        </div>
+        <div class="fila">
+          <label class="campo w-ancho" data-djcampo="ubicacion"><span>Ubicación (su casa) <b>*</b><em id="djfUbicVista"></em></span>
+            <input type="text" id="djfUbicacion" autocomplete="off" placeholder="Pega coordenadas «20.67, -103.35» o un link de Google Maps"></label>
+          <div class="campo w-auto" data-djcampo="sonido"><span>Sonido</span><div class="chips" id="djfSonido"></div></div>
+        </div>
+        <div class="dj-ayuda">Para la ubicación: en Google Maps deja presionado el lugar y copia las coordenadas que salen arriba, o toca «Compartir» y copia el link.</div>
+        <div class="fila dj-acciones">
+          <button type="submit" id="djfGuardar" class="btn btn-acento">GUARDAR</button>
+          <button type="button" class="btn" data-dj-cancelar>CANCELAR</button>
+        </div>
+        <div id="djfErrores" class="errores" hidden></div>
+      </form>
+      <div id="djsLista" class="djs-lista"></div>
     </div>
     <div id="vistaMapa" class="mapa-vista" hidden>
       <div class="mapa-caja">
@@ -2274,7 +2337,7 @@
     if (b) elegirDjMapa(Number(b.getAttribute('data-ver')));
   });
   $('btnMostrarForm').addEventListener('click', function () { limpiarForm(); mostrarForm(true); });
-  $('btnActualizar').addEventListener('click', function () { cargar(false); });
+  $('btnActualizar').addEventListener('click', function () { cargar(false); if (S.vista === 'djs') abrirDjs(); });
   form.elements.total.addEventListener('input', calcularResta);
   form.elements.anticipo.addEventListener('input', function () {
     calcularResta();
@@ -2342,14 +2405,257 @@
         x.classList.toggle('activa', activa);
         x.setAttribute('aria-selected', String(activa));
       });
-      var mapa = S.vista === 'mapa';
-      ['conteo', 'buscar', 'filtroCiudad'].forEach(function (id) { $(id).hidden = mapa; });
-      document.querySelector('.tabla-caja').hidden = mapa;
+      var mapa = S.vista === 'mapa', djs = S.vista === 'djs', tabla = !mapa && !djs;
+      ['conteo', 'buscar', 'filtroCiudad'].forEach(function (id) { $(id).hidden = !tabla; });
+      document.querySelector('.tabla-caja').hidden = !tabla;
       $('vistaMapa').hidden = !mapa;
+      $('vistaDjs').hidden = !djs;
       pintarLista();
       if (mapa) abrirMapa();
+      if (djs) abrirDjs();
     });
   });
+
+  /* ---------- DJs: la lista de la pestaña DATA (de ahí salen DJ CERCANO, OPTIMIZAR y el mapa) ---------- */
+  S.djs = { lista: null, ciudad: '', edicion: null, quitar: null, pedido: 0, fCiudad: '', fSonido: '', resaltar: '' };
+  var SONIDOS_DJ = ['MACKIE', 'ALIEN18', 'OMEGA'];
+
+  function abrirDjs() {
+    if (!S.djs.lista) $('djsLista').innerHTML = '<div class="djs-msg">Cargando DJs…</div>';
+    var mio = ++S.djs.pedido;
+    llamar('servidor', ['djs'], function (r) {
+      if (mio !== S.djs.pedido) return;
+      ponerListaDjs(r.djs);
+      pintarDjs();
+    }, function (msg) {
+      if (mio !== S.djs.pedido) return;
+      $('djsLista').innerHTML = '<div class="djs-msg mal">' + esc(msg) + '</div>';
+      $('djsConteo').textContent = '';
+    });
+  }
+  // Lista nueva del servidor: lo que se está editando se vuelve a ubicar (las filas pueden moverse).
+  function ponerListaDjs(lista) {
+    S.djs.lista = lista;
+    if (S.djs.edicion) {
+      var e = lista.filter(function (d) { return d.huella === S.djs.edicion.huella; })[0];
+      if (e) S.djs.edicion = e;
+    }
+    if (S.djs.quitar && !lista.some(function (d) { return d.fila === S.djs.quitar; })) S.djs.quitar = null;
+  }
+  function ciudadesLista() { return (S.datos.listas.ciudad || []).map(function (o) { return o; }); }
+  function colorCiudad(c) {
+    var o = ciudadesLista().filter(function (x) { return normal(x.valor) === normal(c); })[0];
+    return o && o.fondo ? o.fondo : '';
+  }
+  function punto(c) { return c ? '<i style="background:' + c + '"></i>' : '<i></i>'; }
+
+  function pintarDjs() {
+    var lista = S.djs.lista || [];
+    // Ciudades: las de la lista de la agenda (en su orden) y luego las que solo estén en DATA.
+    var orden = ciudadesLista().map(function (o) { return o.valor; });
+    lista.forEach(function (d) {
+      if (d.ciudad && !orden.some(function (c) { return normal(c) === normal(d.ciudad); })) orden.push(d.ciudad);
+    });
+    var cuenta = {};
+    lista.forEach(function (d) { cuenta[normal(d.ciudad)] = (cuenta[normal(d.ciudad)] || 0) + 1; });
+    var chips = '<button type="button" class="chip' + (!S.djs.ciudad ? ' activo' : '') + '" data-djs-ciudad="">TODAS</button>';
+    orden.forEach(function (c) {
+      if (!cuenta[normal(c)]) return;
+      chips += '<button type="button" class="chip' + (normal(S.djs.ciudad) === normal(c) ? ' activo' : '') + '" data-djs-ciudad="' + esc(c) + '">' +
+        punto(colorCiudad(c)) + esc(c) + ' · ' + cuenta[normal(c)] + '</button>';
+    });
+    $('djsCiudades').innerHTML = chips;
+
+    var visibles = lista.filter(function (d) { return !S.djs.ciudad || normal(d.ciudad) === normal(S.djs.ciudad); });
+    $('djsConteo').textContent = visibles.length + (visibles.length === 1 ? ' DJ' : ' DJs');
+    if (!visibles.length) {
+      $('djsLista').innerHTML = '<div class="djs-vacio">No hay DJs' + (S.djs.ciudad ? ' en ' + esc(S.djs.ciudad) : '') + '. Toca «＋ AGREGAR DJ».</div>';
+      return;
+    }
+    var html = '';
+    orden.concat(['']).forEach(function (c) {
+      var deCiudad = visibles.filter(function (d) { return normal(d.ciudad) === normal(c); });
+      if (!deCiudad.length) return;
+      html += '<div class="djs-grupo"><div class="djs-grupo-cab">' + punto(colorCiudad(c)) + esc(c || 'SIN CIUDAD') + '</div>';
+      deCiudad.forEach(function (d) { html += htmlDj(d); });
+      html += '</div>';
+    });
+    $('djsLista').innerHTML = html;
+  }
+  function htmlDj(d) {
+    var p = puntoDeTexto(d.coordenadas);
+    var wa = enlaceWhats(d.telefono);
+    var clase = 'dj-item' + (S.djs.edicion && S.djs.edicion.fila === d.fila ? ' en-edicion' : '') +
+      (S.djs.resaltar && S.djs.resaltar === normal(d.nombre) + '|' + normal(d.ciudad) ? ' dj-nuevo' : '');
+    var html = '<div class="' + clase + '" data-dj-fila="' + d.fila + '">' +
+      '<div class="dj-nombre">' + esc(d.nombre || '(sin nombre)') + '</div>' +
+      '<div class="dj-sonido">' + (d.sonido ? '<span class="pill">' + esc(d.sonido) + '</span>' : '<span class="gris">Sin sonido</span>') + '</div>' +
+      '<div class="dj-tel">' + (d.telefono ? (wa ? '<a href="' + wa + '" target="_blank" rel="noopener">💬 ' + esc(d.telefono) + '</a>' : esc(d.telefono)) : '<span class="gris">Sin teléfono</span>') + '</div>' +
+      '<div class="dj-ubic">' + (p ? '<a href="https://www.google.com/maps/search/?api=1&query=' + p.lat + ',' + p.lng + '" target="_blank" rel="noopener">📍 Ver ubicación</a>'
+        : '<span class="falta">⚠ SIN UBICACIÓN</span>') + '</div>' +
+      '<div class="dj-btns"><button type="button" class="btn btn-chico" data-dj-editar="' + d.fila + '">EDITAR</button>' +
+      '<button type="button" class="btn btn-chico btn-borrar" data-dj-quitar="' + d.fila + '">QUITAR</button></div>';
+    if (S.djs.quitar === d.fila) {
+      html += '<div class="dj-confirma">¿Quitar a ' + esc(d.nombre) + ' de la lista de DJs?' +
+        '<button type="button" class="btn btn-rojo" data-dj-si="' + d.fila + '">SÍ, QUITAR</button>' +
+        '<button type="button" class="btn" data-dj-no>NO</button></div>';
+    }
+    return html + '</div>';
+  }
+  function djDeFila(fila) {
+    return (S.djs.lista || []).filter(function (d) { return d.fila === Number(fila); })[0] || null;
+  }
+
+  function chipsForm(id, valores, actual, conVacio) {
+    var html = conVacio ? '<button type="button" class="chip' + (!actual ? ' activo' : '') + '" data-valor="">—</button>' : '';
+    valores.forEach(function (v) {
+      html += '<button type="button" class="chip' + (actual && normal(actual) === normal(v.valor) ? ' activo' : '') + '" data-valor="' + esc(v.valor) + '">' +
+        (v.fondo !== undefined ? punto(v.fondo) : '') + esc(v.valor) + '</button>';
+    });
+    $(id).innerHTML = html;
+  }
+  function sonidosConocidos() {
+    var out = SONIDOS_DJ.slice();
+    (S.djs.lista || []).forEach(function (d) {
+      if (d.sonido && !out.some(function (s) { return normal(s) === normal(d.sonido); })) out.push(d.sonido);
+    });
+    return out.map(function (s) { return { valor: s }; });
+  }
+  function abrirFormDj(d) {
+    S.djs.edicion = d || null;
+    S.djs.quitar = null;
+    S.djs.resaltar = '';
+    S.djs.fCiudad = d ? d.ciudad : (S.djs.ciudad || '');
+    S.djs.fSonido = d ? d.sonido : '';
+    $('djfTitulo').textContent = d ? 'Editar a ' + d.nombre : 'Agregar DJ';
+    var ciudades = ciudadesLista().filter(function (o) { return !pausada(o.valor) || normal(o.valor) === normal(S.djs.fCiudad); });
+    chipsForm('djfCiudad', ciudades.map(function (o) { return { valor: o.valor, fondo: o.fondo || '' }; }), S.djs.fCiudad, false);
+    chipsForm('djfSonido', sonidosConocidos(), S.djs.fSonido, true);
+    $('djfNombre').value = d ? d.nombre : '';
+    $('djfTelefono').value = d ? d.telefono : '';
+    $('djfUbicacion').value = d ? d.coordenadas : '';
+    vistaUbicacionDj();
+    erroresDj([]);
+    $('djfGuardar').disabled = false;
+    $('djfGuardar').textContent = d ? 'GUARDAR CAMBIOS' : 'GUARDAR';
+    $('djForm').hidden = false;
+    $('djsAgregar').hidden = true;
+    pintarDjs();
+    verArriba($('djForm'));
+    if (!d) $('djfNombre').focus({ preventScroll: true });
+  }
+  function cerrarFormDj() {
+    $('djForm').hidden = true;
+    $('djsAgregar').hidden = false;
+    S.djs.edicion = null;
+    pintarDjs();
+  }
+  // Lleva un elemento arriba de la pantalla, debajo de la barra fija.
+  function verArriba(el) {
+    var y = el.getBoundingClientRect().top + window.pageYOffset - document.querySelector('.barra').offsetHeight - 8;
+    window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+  }
+  function vistaUbicacionDj() {
+    var v = $('djfUbicacion').value.trim(), em = $('djfUbicVista');
+    var p = puntoDeTexto(v);
+    em.className = '';
+    if (!v) em.textContent = '';
+    else if (p) em.textContent = '✓ ' + p.lat.toFixed(4) + ', ' + p.lng.toFixed(4);
+    else if (/https?:\/\//i.test(v)) em.textContent = '✓ LINK (se revisa al guardar)';
+    else { em.textContent = 'NO SON COORDENADAS'; em.className = 'mal'; }
+  }
+  function erroresDj(lista) {
+    var caja = $('djfErrores');
+    Array.prototype.forEach.call(document.querySelectorAll('[data-djcampo]'), function (c) {
+      c.classList.toggle('error', lista.some(function (e) { return e.campo === c.getAttribute('data-djcampo'); }));
+    });
+    caja.hidden = !lista.length;
+    caja.textContent = lista.map(function (e) { return e.msg; }).join('\n');
+  }
+  function guardarDj() {
+    var dato = {
+      ciudad: S.djs.fCiudad,
+      nombre: $('djfNombre').value.trim(),
+      ubicacion: $('djfUbicacion').value.trim(),
+      sonido: S.djs.fSonido,
+      telefono: $('djfTelefono').value.trim(),
+    };
+    var err = [];
+    if (!dato.ciudad) err.push({ campo: 'ciudad', msg: 'Elige la ciudad.' });
+    if (!dato.nombre) err.push({ campo: 'nombre', msg: 'Falta el nombre del DJ.' });
+    if (!dato.ubicacion) err.push({ campo: 'ubicacion', msg: 'Falta la ubicación: pega coordenadas o un link de Google Maps.' });
+    else if (!puntoDeTexto(dato.ubicacion) && !/https?:\/\//i.test(dato.ubicacion)) err.push({ campo: 'ubicacion', msg: 'La ubicación debe ser coordenadas («20.67, -103.35») o un link de Google Maps.' });
+    if (dato.telefono && digitos(dato.telefono).length < 10) err.push({ campo: 'telefono', msg: 'El teléfono debe tener al menos 10 dígitos.' });
+    erroresDj(err);
+    if (err.length) return;
+    if (S.djs.edicion) { dato.fila = S.djs.edicion.fila; dato.huella = S.djs.edicion.huella; }
+    var btn = $('djfGuardar');
+    btn.disabled = true;
+    btn.textContent = 'GUARDANDO…';
+    llamar('servidor', ['guardarDj', dato], function (r) {
+      ponerListaDjs(r.djs);
+      if (r.datos) { recibir(r.datos); armarDj(); }
+      S.djs.resaltar = normal(dato.nombre) + '|' + normal(dato.ciudad);
+      if (S.djs.ciudad && normal(S.djs.ciudad) !== normal(dato.ciudad)) S.djs.ciudad = '';
+      toast(r.mensaje);
+      cerrarFormDj();
+      var el = document.querySelector('.dj-item.dj-nuevo');
+      if (el) verArriba(el.closest('.djs-grupo'));
+    }, function (msg) {
+      btn.disabled = false;
+      btn.textContent = S.djs.edicion ? 'GUARDAR CAMBIOS' : 'GUARDAR';
+      erroresDj([{ campo: '', msg: msg }]);
+    });
+  }
+  function quitarDj(fila) {
+    var d = djDeFila(fila);
+    if (!d) return;
+    var btn = document.querySelector('[data-dj-si="' + fila + '"]');
+    if (btn) { btn.disabled = true; btn.textContent = 'QUITANDO…'; }
+    llamar('servidor', ['quitarDj', { fila: d.fila, huella: d.huella }], function (r) {
+      if (S.djs.edicion && S.djs.edicion.huella === d.huella) { $('djForm').hidden = true; $('djsAgregar').hidden = false; S.djs.edicion = null; }
+      S.djs.quitar = null;
+      S.djs.resaltar = '';
+      ponerListaDjs(r.djs);
+      pintarDjs();
+      toast(r.mensaje);
+    }, function (msg) {
+      S.djs.quitar = null;
+      toast(msg);
+      abrirDjs();
+    });
+  }
+  $('djsAgregar').addEventListener('click', function () { abrirFormDj(null); });
+  $('djsCiudades').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-djs-ciudad]');
+    if (!b) return;
+    S.djs.ciudad = b.getAttribute('data-djs-ciudad');
+    pintarDjs();
+  });
+  $('djsLista').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button');
+    if (!b) return;
+    if (b.hasAttribute('data-dj-editar')) abrirFormDj(djDeFila(b.getAttribute('data-dj-editar')));
+    else if (b.hasAttribute('data-dj-quitar')) { S.djs.quitar = Number(b.getAttribute('data-dj-quitar')); S.djs.resaltar = ''; pintarDjs(); }
+    else if (b.hasAttribute('data-dj-no')) { S.djs.quitar = null; pintarDjs(); }
+    else if (b.hasAttribute('data-dj-si')) quitarDj(b.getAttribute('data-dj-si'));
+  });
+  ['djfCiudad', 'djfSonido'].forEach(function (id) {
+    $(id).addEventListener('click', function (ev) {
+      var b = ev.target.closest('.chip');
+      if (!b) return;
+      var v = b.getAttribute('data-valor');
+      if (id === 'djfCiudad') S.djs.fCiudad = v; else S.djs.fSonido = v;
+      Array.prototype.forEach.call($(id).querySelectorAll('.chip'), function (x) { x.classList.toggle('activo', x === b); });
+      corregidoDj();
+    });
+  });
+  // Al corregir algo, el aviso anterior se quita (al guardar se vuelve a revisar todo).
+  function corregidoDj() { if (!$('djfErrores').hidden) erroresDj([]); }
+  $('djfUbicacion').addEventListener('input', function () { vistaUbicacionDj(); corregidoDj(); });
+  ['djfNombre', 'djfTelefono'].forEach(function (id) { $(id).addEventListener('input', corregidoDj); });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-dj-cancelar]'), function (b) { b.addEventListener('click', cerrarFormDj); });
+  $('djForm').addEventListener('submit', function (ev) { ev.preventDefault(); guardarDj(); });
   $('verPasados').addEventListener('change', function () { S.verPasados = this.checked; pintarLista(); });
   $('filtroCiudad').addEventListener('click', function (ev) {
     var b = ev.target.closest('.chip');

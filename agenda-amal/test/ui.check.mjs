@@ -289,7 +289,7 @@ await page.fill('#buscar', '');
 assert.equal(await page.locator('tr.evento').count(), 7);
 
 // 3b) Pestaña FINALIZADOS: los del mes que ya pasaron, el más reciente arriba, y se pueden editar
-assert.deepEqual(await page.locator('.pestana').allTextContents(), ['Eventos', 'Finalizados', 'Mapa']);
+assert.deepEqual(await page.locator('.pestana').allTextContents(), ['Eventos', 'Finalizados', 'Mapa', 'DJs']);
 await page.click('.pestana[data-vista="fin"]');
 assert.equal(await page.locator('.pestana.activa').textContent(), 'Finalizados');
 assert.equal(await page.locator('tr.evento').count(), 2); // 22 dic y 5 dic (el de hace 20 días ya viene: es de este mes)
@@ -470,7 +470,8 @@ assert.equal(await verSonido(), true);
 assert.equal(await page.inputValue('input[name=sonidoDe]'), '', 'en Tepic lo elige ella');
 await page.click('[data-chips=sonidoDe] .chip[data-valor="PAUL"]');
 await page.click('[data-chips=ciudad] .chip[data-valor="LEON"]');
-assert.deepEqual(await opcionesDj(), ['—', 'DJ TRES', 'DJ UNO', 'BUSCAR', 'Todos…']);
+// DJ DOS no tiene eventos en León, pero en DATA es de León: también sale
+assert.deepEqual(await opcionesDj(), ['—', 'DJ DOS', 'DJ TRES', 'DJ UNO', 'BUSCAR', 'Todos…']);
 assert.equal(await verSonido(), false);
 assert.equal(await page.inputValue('input[name=sonidoDe]'), 'OSVALDO');
 assert.match(await page.locator('#ocupados').textContent(), /^LEON: DJ UNO/);
@@ -889,6 +890,119 @@ await movil.waitForSelector('#mRechRes .rech-ok');
 assert.equal(await movil.locator('#mRechRes .opt-djs').textContent(), 'JALISCO');
 assert.ok(await movil.evaluate(() => document.documentElement.scrollWidth) <= 390, 'LUGAR RECHAZADO cabe en celular');
 if (CAPTURAS) await movil.locator('.mapa-info').screenshot({ path: path.join(CAPTURAS, 'agenda-rechazo-celular.png') });
+
+// 11) Pestaña DJs: la lista de DATA (P:T). Agregar, editar y quitar; el nuevo también queda en la lista de la agenda.
+const filasDataUi = () => h.data.filas.filter((f) => f.some((v) => v !== '')).map((f) => f.slice(0, 2).join(' '));
+await page.click('.pestana[data-vista="djs"]');
+await page.waitForSelector('#djsLista .dj-item');
+assert.equal(await page.locator('#vistaMapa').isVisible(), false);
+assert.equal(await page.locator('.tabla-caja').isVisible(), false);
+assert.equal(await page.locator('#buscar').isVisible(), false);
+assert.deepEqual(await page.locator('#djsLista .djs-grupo-cab').allTextContents(), ['GUADALAJARA', 'LEON']);
+assert.deepEqual(await page.locator('#djsLista .dj-nombre').allTextContents(), ['DJ DOS', 'DJ UNO', 'DJ DOS', 'DJ TRES', 'NUEVO DJ']);
+assert.equal(await page.locator('#djsConteo').textContent(), '5 DJs');
+const primero = page.locator('#djsLista .dj-item').first();
+assert.equal(await primero.locator('.dj-ubic a').getAttribute('href'), 'https://www.google.com/maps/search/?api=1&query=20.66,-103.35');
+assert.equal(await primero.locator('.dj-sonido').textContent(), 'Sin sonido');
+assert.equal(await primero.locator('.dj-tel').textContent(), 'Sin teléfono');
+await page.click('#djsCiudades [data-djs-ciudad="LEON"]');
+assert.equal(await page.locator('#djsConteo').textContent(), '4 DJs');
+assert.deepEqual(await page.locator('#djsLista .djs-grupo-cab').allTextContents(), ['LEON']);
+// Agregar: vacío no se manda
+const escData = h.registro.escriturasData;
+await page.click('#djsAgregar');
+assert.equal(await page.locator('#djsAgregar').isVisible(), false);
+assert.equal(await page.locator('#djfTitulo').textContent(), 'Agregar DJ');
+assert.equal(await page.locator('#djfCiudad .chip.activo').textContent(), 'LEON', 'toma la ciudad del filtro');
+assert.deepEqual(await page.locator('#djfCiudad .chip').allTextContents(), ['GUADALAJARA', 'LEON', 'TEPIC'], 'Monterrey está en pausa');
+await page.click('#djfGuardar');
+assert.equal(await page.locator('#djfErrores').textContent(), 'Falta el nombre del DJ.\nFalta la ubicación: pega coordenadas o un link de Google Maps.');
+assert.equal(await page.locator('[data-djcampo="nombre"].error').count(), 1);
+await page.fill('#djfUbicacion', 'Calle 5 de mayo');
+assert.equal(await page.locator('#djfUbicVista').textContent(), 'NO SON COORDENADAS');
+await page.fill('#djfNombre', 'Ejemplo Nuevo');
+await page.fill('#djfTelefono', '477 123');
+await page.click('#djfGuardar');
+assert.equal(await page.locator('#djfErrores').textContent(), 'La ubicación debe ser coordenadas («20.67, -103.35») o un link de Google Maps.\nEl teléfono debe tener al menos 10 dígitos.');
+assert.equal(h.registro.escriturasData, escData, 'nada se escribió');
+await page.fill('#djfUbicacion', '21.1500, -101.6500');
+assert.equal(await page.locator('#djfErrores').isVisible(), false, 'al corregir se quita el aviso');
+assert.equal(await page.locator('#djfUbicVista').textContent(), '✓ 21.1500, -101.6500');
+await page.fill('#djfTelefono', '477 123 4567');
+assert.deepEqual(await page.locator('#djfSonido .chip').allTextContents(), ['—', 'MACKIE', 'ALIEN18', 'OMEGA']);
+await page.click('#djfSonido .chip[data-valor="ALIEN18"]');
+if (CAPTURAS) await page.locator('#vistaDjs').screenshot({ path: path.join(CAPTURAS, 'agenda-djs-agregar.png') });
+await page.click('#djfGuardar');
+await page.waitForSelector('#djForm', { state: 'hidden' });
+assert.equal(await page.locator('#toast').textContent(), 'Se agregó a EJEMPLO NUEVO (LEON). También quedó en la lista de DJs de la agenda.');
+assert.deepEqual(h.data.filas[4], ['LEON', 'EJEMPLO NUEVO', '21.15, -101.65', 'ALIEN18', '477 123 4567'], 'junto a los de León');
+assert.deepEqual(filasDataUi(), ['LEON DJ UNO', 'LEON DJ DOS', 'LEON DJ TRES', 'LEON NUEVO DJ', 'LEON EJEMPLO NUEVO', 'GUADALAJARA DJ DOS']);
+assert.equal(await page.locator('.dj-item.dj-nuevo .dj-nombre').textContent(), 'EJEMPLO NUEVO');
+assert.equal(await page.locator('.dj-item.dj-nuevo .dj-tel a').getAttribute('href'), 'https://wa.me/524771234567');
+assert.equal(h.registro.listaDj, 1);
+assert.deepEqual(h.tabla.columnProperties.find((c) => c.columnName === 'DJ').dataValidationRule.condition.values.slice(-1), [{ userEnteredValue: 'EJEMPLO NUEVO' }]);
+// En el formulario de eventos ya sale con los de León
+if (await page.locator('#btnMostrarForm').isVisible()) await page.click('#btnMostrarForm');
+await page.click('[data-chips="ciudad"] .chip[data-valor="LEON"]');
+const deLeon = await page.evaluate(() => [...document.querySelectorAll('select[name=dj] optgroup[label="LEON"] option')].map((o) => o.value));
+assert.ok(deLeon.includes('EJEMPLO NUEVO'), 'el nuevo DJ se puede asignar en León: ' + deLeon);
+if (CAPTURAS) await page.locator('#vistaDjs').screenshot({ path: path.join(CAPTURAS, 'agenda-djs.png') });
+// El mapa lo usa
+await page.click('.pestana[data-vista="mapa"]');
+await page.waitForFunction(() => document.querySelector('#mDjsTxt').textContent === '6 DJs activos cargados.');
+await page.click('.pestana[data-vista="djs"]');
+await page.waitForSelector('#djsLista .dj-item');
+// Editar: cambiarlo de ciudad lo mueve con los de esa ciudad
+await page.click('#djsLista .dj-item:has(.dj-nombre:text-is("DJ TRES")) [data-dj-editar]');
+assert.equal(await page.locator('#djfTitulo').textContent(), 'Editar a DJ TRES');
+assert.equal(await page.inputValue('#djfUbicacion'), '21.20, -101.60');
+assert.equal(await page.locator('#djfGuardar').textContent(), 'GUARDAR CAMBIOS');
+assert.equal(await page.locator('.dj-item.en-edicion .dj-nombre').textContent(), 'DJ TRES');
+await page.fill('#djfNombre', 'dj uno');
+await page.click('#djfGuardar');
+await page.waitForFunction(() => document.querySelector('#djfErrores').textContent !== '');
+assert.equal(await page.locator('#djfErrores').textContent(), 'Ya está DJ UNO en LEON.', 'el error del servidor se ve');
+await page.fill('#djfNombre', 'DJ TRES');
+await page.click('#djfCiudad .chip[data-valor="GUADALAJARA"]');
+await page.fill('#djfTelefono', '52 33 1111 2222');
+await page.click('#djfGuardar');
+await page.waitForSelector('#djForm', { state: 'hidden' });
+assert.equal(await page.locator('#toast').textContent(), 'Se guardaron los cambios de DJ TRES (GUADALAJARA).');
+assert.deepEqual(filasDataUi(), ['LEON DJ UNO', 'LEON DJ DOS', 'LEON NUEVO DJ', 'LEON EJEMPLO NUEVO', 'GUADALAJARA DJ DOS', 'GUADALAJARA DJ TRES']);
+assert.deepEqual(h.data.filas[5], ['GUADALAJARA', 'DJ TRES', '21.2, -101.6', '', '52 33 1111 2222']);
+assert.equal(await page.locator('#djsConteo').textContent(), '6 DJs', 'quita el filtro para que se vea');
+assert.equal(h.registro.listaDj, 1, 'ya estaba en la lista de la agenda');
+// Quitar: pide confirmar; NO no hace nada
+await page.click('#djsLista .dj-item:has(.dj-nombre:text-is("NUEVO DJ")) [data-dj-quitar]');
+assert.equal(await page.locator('.dj-confirma').textContent(), '¿Quitar a NUEVO DJ de la lista de DJs?SÍ, QUITARNO');
+await page.click('[data-dj-no]');
+assert.equal(await page.locator('.dj-confirma').count(), 0);
+await page.click('#djsLista .dj-item:has(.dj-nombre:text-is("NUEVO DJ")) [data-dj-quitar]');
+if (CAPTURAS) await page.locator('#vistaDjs').screenshot({ path: path.join(CAPTURAS, 'agenda-djs-quitar.png') });
+await page.click('[data-dj-si]');
+await page.waitForFunction(() => document.querySelector('#toast').textContent === 'Se quitó a NUEVO DJ (LEON).');
+assert.deepEqual(filasDataUi(), ['LEON DJ UNO', 'LEON DJ DOS', 'LEON EJEMPLO NUEVO', 'GUADALAJARA DJ DOS', 'GUADALAJARA DJ TRES']);
+assert.deepEqual(h.data.filas[5], ['', '', '', '', ''], 'la última quedó vacía');
+assert.equal(await page.locator('#djsConteo').textContent(), '5 DJs');
+assert.equal(h.registro.listaDj, 1, 'quitar no toca la lista de la agenda');
+// Si alguien cambió la lista en la hoja, no se pisa: avisa y vuelve a leerla
+h.data.filas[0][4] = '33 0000 0000';
+await page.click('#djsLista .dj-item:has(.dj-nombre:text-is("DJ UNO")) [data-dj-quitar]');
+await page.click('[data-dj-si]');
+await page.waitForFunction(() => /cambió en la hoja/.test(document.querySelector('#toast').textContent));
+await page.waitForFunction(() => [...document.querySelectorAll('.dj-tel')].some((x) => x.textContent.includes('33 0000 0000')));
+assert.equal(h.data.filas[0][1], 'DJ UNO', 'no se quitó');
+// En celular cabe
+await movil.click('.pestana[data-vista="djs"]');
+await movil.waitForSelector('#djsLista .dj-item');
+assert.ok(await movil.evaluate(() => document.documentElement.scrollWidth) <= 390, 'la lista de DJs cabe en celular');
+if (CAPTURAS) await movil.locator('#vistaDjs').screenshot({ path: path.join(CAPTURAS, 'agenda-djs-celular.png') });
+await movil.click('#djsLista .dj-item:has(.dj-nombre:text-is("EJEMPLO NUEVO")) [data-dj-editar]');
+assert.ok(await movil.evaluate(() => document.documentElement.scrollWidth) <= 390, 'el formulario cabe en celular');
+assert.equal(await movil.locator('#djfSonido .chip.activo').textContent(), 'ALIEN18');
+if (CAPTURAS) await movil.locator('#djForm').screenshot({ path: path.join(CAPTURAS, 'agenda-djs-editar-celular.png') });
+await movil.click('#djForm .btn[data-dj-cancelar]');
+assert.equal(await movil.locator('#djForm').isVisible(), false);
 
 await browser.close();
 fs.rmSync(TEMP, { recursive: true, force: true });
