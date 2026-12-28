@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612281954';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612281954';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612281954';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612281954';
-import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico, planRenovacion } from './modelo.js?v=202612281954';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612282036';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612282036';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612282036';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612282036';
+import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico, planRenovacion } from './modelo.js?v=202612282036';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612281954';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612281954';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612281954';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612281954';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612281954';
-import { fuentesDemo } from './demo.js?v=202612281954';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612281954';
-import { agendaDinero } from './agenda.js?v=202612281954';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612281954';
-import { leerCashflow } from './dashprestamos.js?v=202612281954';
-import { icono } from './iconos.js?v=202612281954';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612281954';
+} from './fechas.js?v=202612282036';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612282036';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612282036';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612282036';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612282036';
+import { fuentesDemo } from './demo.js?v=202612282036';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612282036';
+import { agendaDinero } from './agenda.js?v=202612282036';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612282036';
+import { leerCashflow } from './dashprestamos.js?v=202612282036';
+import { icono } from './iconos.js?v=202612282036';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612282036';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -2439,17 +2439,25 @@ async function renovarPrestamo({ token, id, op, nombre, monto, plan, filaPago, f
   // 2) Op. vieja liquidada.
   await escribirRango(token, id, `'${hoja}'!J${filaVieja}:K${filaVieja}`, [[fechaISO(plan.diaFinalIdx), 'LIQUIDADO']], { entrada: 'USER_ENTERED' });
   // Presentación como tus filas: formato de la fila vecina en la nueva y fechas «d mmm» / «d-mmm».
+  // Cada paso por separado y con un reintento: si Google rechaza uno, los demás sí se aplican y se avisa (no se oculta).
+  let falloFormato = '';
   if (sheetId !== undefined) {
-    const req = [fmt(filaPago, 20, 'd mmm'), fmt(filaVieja, 9, 'd"-"mmm')];
-    if (plan.tipo === 'renovar') req.unshift({ copyPaste: { source: { sheetId, startRowIndex: filaNueva - 2, endRowIndex: filaNueva - 1, startColumnIndex: 1, endColumnIndex: 18 },
-      destination: { sheetId, startRowIndex: filaNueva - 1, endRowIndex: filaNueva, startColumnIndex: 1, endColumnIndex: 18 }, pasteType: 'PASTE_FORMAT' } });
-    await actualizarHoja(token, id, req.filter(Boolean)).catch(() => {});
-  }
+    const pasos = [];
+    if (plan.tipo === 'renovar') pasos.push({ copyPaste: { source: { sheetId, startRowIndex: filaNueva - 2, endRowIndex: filaNueva - 1, startColumnIndex: 0, endColumnIndex: 19 },
+      destination: { sheetId, startRowIndex: filaNueva - 1, endRowIndex: filaNueva, startColumnIndex: 0, endColumnIndex: 19 }, pasteType: 'PASTE_FORMAT' } });
+    pasos.push(fmt(filaPago, 20, 'd mmm'), fmt(filaVieja, 9, 'd"-"mmm'));
+    for (const paso of pasos) {
+      try { await actualizarHoja(token, id, [paso]); } catch {
+        try { await new Promise((r) => setTimeout(r, 800)); await actualizarHoja(token, id, [paso]); } catch (e) { falloFormato ||= e.message || 'error desconocido'; }
+      }
+    }
+  } else falloFormato = 'no encontré la pestaña';
   const hecho = { op, nombre, filaVieja, filaPago, interes: plan.interes, filaNueva: plan.tipo === 'renovar' ? filaNueva : null, nuevo: plan.nuevo, opNueva: plan.tipo === 'renovar' ? opNueva : null };
   E.ultimaRenovacionHoja = hecho;
   const resumen = resumenDePlan(nombre, num0(f[5]), num0(f[7]), monto, plan);
   E.ultimaRenovacion = resumen;
   E.avisoTemporal = plan.tipo === 'renovar' ? `Op. ${op} de ${nombre} renovada: op. ${opNueva} por ${dinero(plan.nuevo, 0)}.` : `Op. ${op} de ${nombre} liquidada.`;
+  if (falloFormato) alert(`Los datos quedaron bien escritos, pero Google no aceptó copiar el formato de la fila de arriba${plan.tipo === 'renovar' ? ` a la fila ${filaNueva}` : ''} (${falloFormato}). Cópialo a mano con «Pegar solo formato».`);
   if ($('#detalle').open) $('#detalle').close();
   await actualizar({ interactivo: true });
   abrirDialogo(`<header class="det-cab"><span class="chip u-sin-fecha"><i class="punto" aria-hidden="true"></i>${plan.tipo === 'renovar' ? 'Renovado' : 'Liquidado'}</span><h2>Pago de ${esc(nombre)}</h2></header>

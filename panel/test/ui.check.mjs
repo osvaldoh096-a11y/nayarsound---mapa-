@@ -476,6 +476,12 @@ try {
             && nueva?.valores[0][2] === 'CLIENTE DEMO UNO' && nueva?.valores[0][4] === 49500 && nueva?.valores[0][6] === 0.05 && nueva?.valores[0][8] === '=TODAY()' && nueva?.valores[0][9] === 'ACTIVO'
             && /\$F12\*.*\$H12$/.test(formulas?.valores[0][0] ?? '') && vieja?.valores[0][1] === 'LIQUIDADO' && /^\d{4}-\d{2}-\d{2}$/.test(vieja?.valores[0][0] ?? ''),
             `Renovación: interés al registro, op. nueva por el saldo y op. vieja LIQUIDADO (${puts.map((l) => `${l.celda}=${JSON.stringify(l.valores)}`).join(' · ')})`);
+          for (let i = 0; i < 40 && lecturas.slice(antes).filter((l) => l.clave === 'formato').length < 3; i++) await pagina.waitForTimeout(100);
+          const fmtReq = lecturas.slice(antes).filter((l) => l.clave === 'formato').flatMap((l) => l.valor ?? []);
+          const copia = fmtReq.find((r) => r.copyPaste)?.copyPaste;
+          revisar(copia?.pasteType === 'PASTE_FORMAT' && copia.source.startRowIndex === 10 && copia.destination.startRowIndex === 11 && copia.destination.endColumnIndex === 19
+            && fmtReq.some((r) => r.repeatCell?.range.startColumnIndex === 20) && fmtReq.some((r) => r.repeatCell?.range.startColumnIndex === 9),
+            `Renovación: copia el formato de la fila de arriba (A:S) a la op. nueva y da formato a las fechas (${fmtReq.length} pasos)`);
           for (let i = 0; i < 50 && !/Nuevo préstamo:\* \$49,500/.test(await pagina.locator('#detalle[open]').innerText().catch(() => '')); i++) await pagina.waitForTimeout(100);
           revisar(/Nuevo préstamo:\* \$49,500/.test(await pagina.locator('#detalle[open]').innerText().catch(() => '')), 'Renovación: queda el resumen para el cliente con el préstamo nuevo');
           const antesDes = lecturas.length;

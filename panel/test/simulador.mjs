@@ -112,7 +112,7 @@ export async function simularGoogle(contexto, datosOriginales, { fallas = {}, ta
     if (ruta.request().headers().authorization !== 'Bearer token-de-prueba') return ruta.fulfill({ status: 401, headers: cors, body: '{}' });
     if (url.pathname.includes(`/spreadsheets/${TAREAS.id}/`) || url.pathname.endsWith(`/spreadsheets/${TAREAS.id}:batchUpdate`)) return tareasSim(ruta, url, metodo, cors);
     if (metodo === 'POST' && url.pathname.endsWith(':batchUpdate')) {
-      lecturas.push({ metodo, clave: 'formato', celda: ':batchUpdate' });
+      lecturas.push({ metodo, clave: 'formato', celda: ':batchUpdate', valor: JSON.parse(ruta.request().postData() ?? '{}').requests });
       return ruta.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify({ replies: [] }) });
     }
     const m = url.pathname.match(/\/v4\/spreadsheets\/([^/:]+)\/values(?::batchGet|\/(.+))$/);
