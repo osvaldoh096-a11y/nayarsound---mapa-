@@ -60,6 +60,13 @@ export async function simularGoogle(contexto, datosOriginales, { fallas = {}, ta
   // Un archivo que no viene en los datos (copia anterior a ese negocio) se lee vacío.
   for (const k of Object.keys(IDS)) datos[k] ??= { meta: {}, valores: [] };
   const lecturas = [];
+  // Pestañas que el panel no lee al cargar, pero sí al escribir (A1 = esquina).
+  // NAYARSOUND › GASTOS: encabezados en la fila 10 (B:I) y dos gastos de ejemplo.
+  const gastos = Array.from({ length: 9 }, () => []);
+  gastos.push(['', 'OP.', 'FECHA', 'DUEÑO', 'CIUDAD', 'TIPO', 'CONCEPTO', 'TOTAL', 'AUX']);
+  gastos.push(['', 1, 46356, 'OSVALDO', 'TEPIC', 'PUBLICIDAD', 'ADS', 6937, 'NOVIEMBRE 2026']);
+  gastos.push(['', 2, 46356, 'OSVALDO', 'GUADALAJARA', 'AT. CLIENTE', 'AT. CLIENTE', 6345, 'NOVIEMBRE 2026']);
+  const extras = { nayarsound: { GASTOS: { filas: gastos, base: { c1: 1, f1: 1 } } } };
   const num = (l) => [...l].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0);
   const partir = (r) => {
     const m = r.match(/^'?(.+?)'?!([A-Z]+)(\d+)(?::([A-Z]+)(\d+)?)?$/);
@@ -69,7 +76,7 @@ export async function simularGoogle(contexto, datosOriginales, { fallas = {}, ta
   const cuadricula = (clave, hoja) => {
     const rangos = Object.values(ARCHIVOS[clave].rangos);
     const i = rangos.findIndex((r) => partir(r).hoja === hoja);
-    if (i < 0) return null;
+    if (i < 0) return extras[clave]?.[hoja] ?? null;
     const base = partir(rangos[i]);
     return { filas: datos[clave].valores[i] ?? (datos[clave].valores[i] = []), base };
   };

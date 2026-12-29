@@ -762,3 +762,22 @@ test('Pago Amal: reparto por número de eventos del mes según SONIDO DE (noviem
   assert.equal(repartoAmal(reg, { y: 2026, m: 11 }, null).OSVALDO.pago, null);
   assert.deepEqual(mesesAmal(reg, { y: 2026, m: 12 }).map((x) => `${x.y}-${x.m}`), ['2026-12', '2026-11']);
 });
+
+test('Publicidad Tepic → GASTOS: Jorge y Paul con su publicidad completa, Osvaldo el restante (26 nov–26 dic, $6,518)', async () => {
+  const { filasGastoPublicidad, ubicarEnGastos } = await import('../js/modelo.js');
+  const rep = { total: 6518, JORGE: { publicidad: 3496.2 }, PAUL: { publicidad: 2063.6 }, OTROS: { publicidad: 958.2 } };
+  const fin = idxDesdeYMD(2026, 12, 26);
+  const filas = filasGastoPublicidad(rep, fin);
+  assert.deepEqual(filas, [
+    [46382, 'JORGE', 'TEPIC', 'PUBLICIDAD', 'ADS', 3496.2],
+    [46382, 'PAUL', 'TEPIC', 'PUBLICIDAD', 'ADS', 2063.6],
+    [46382, 'OSVALDO', 'TEPIC', 'PUBLICIDAD', 'ADS', 958.2],
+  ]);
+  assert.equal(filasGastoPublicidad({ ...rep, total: null }, fin).length, 0);
+  assert.deepEqual(filasGastoPublicidad({ total: 500, JORGE: { publicidad: 0 }, PAUL: { publicidad: 0 } }, fin).map((f) => f[1]), ['OSVALDO']);
+  const enc = ['OP.', 'FECHA', 'DUEÑO', 'CIUDAD', 'TIPO', 'CONCEPTO', 'TOTAL', 'AUX'];
+  const g = [enc, [1, 46356, 'OSVALDO', 'TEPIC', 'PUBLICIDAD', 'ADS', 6937, 'NOVIEMBRE 2026'], [2, 46356, 'PAUL', 'TEPIC', 'AT. CLIENTE', 'AT. CLIENTE', 1600, 'x'], [3, '', '', '', '', '', '', '']];
+  assert.equal(ubicarEnGastos(g, filas), 13);
+  assert.throws(() => ubicarEnGastos([...g.slice(0, 2), [2, 46382, 'JORGE', 'TEPIC', 'PUBLICIDAD', 'ADS', 1, 'x']], filas), /Ya hay publicidad de Tepic anotada/);
+  assert.throws(() => ubicarEnGastos([['OP.', 'FECHA', 'CIUDAD', 'DUEÑO']], filas), /GASTOS cambió de columnas/);
+});

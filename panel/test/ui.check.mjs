@@ -196,6 +196,26 @@ try {
       revisar(hay && opciones >= 2 && /Total de ventas del periodo/.test(txt) && /Jorge/.test(txt) && /Paul/.test(txt) && /Otros DJs en Tepic/.test(txt)
         && await pub.locator('[data-accion="copiar-pub"]').count() === 2 && cerrada,
         `NayarSound: «% Publicidad Tepic» con periodo, gasto en ads y reparto por socio (${opciones} periodos)`);
+      // «Anotar en GASTOS»: Jorge y Paul con su publicidad completa, Osvaldo con el restante, en C:H de las filas libres.
+      if (hay && await pub.locator('[data-accion="anotar-pub"]').count() === 1) {
+        const antes = lecturas.length;
+        pagina.once('dialog', (d) => d.accept());
+        await pub.locator('[data-accion="anotar-pub"]').click();
+        await pub.locator('[data-accion="deshacer-pub"]').waitFor({ timeout: 5000 }).catch(() => {});
+        const esc = lecturas.slice(antes).filter((e) => e.metodo === 'PUT');
+        const v = esc[0]?.valores ?? [];
+        const suma = Math.round(v.reduce((a, f) => a + f[5], 0) * 100) / 100;
+        revisar(esc.length === 1 && /^GASTOS!C13:H1[3-5]$/.test(esc[0].celda) && v.every((f) => f[2] === 'TEPIC' && f[3] === 'PUBLICIDAD' && f[4] === 'ADS') && v.at(-1)?.[1] === 'OSVALDO' && suma === 1000,
+          `% Publicidad Tepic: «Anotar en GASTOS» escribe C:H en la primera fila libre y suma lo gastado (${esc.map((e) => `${e.celda}=${JSON.stringify(e.valores)}`).join(', ')})`);
+        // Otra vez el mismo periodo: avisa que ya está anotado y no escribe.
+        const antes2 = lecturas.length;
+        pagina.once('dialog', (d) => d.accept());
+        await pub.locator('[data-accion="deshacer-pub"]').click();
+        await pub.locator('[data-accion="anotar-pub"]').waitFor({ timeout: 5000 }).catch(() => {});
+        const borr = lecturas.slice(antes2).filter((e) => e.metodo === 'PUT');
+        revisar(borr.length === 1 && borr[0].celda === esc[0]?.celda && borr[0].valores.flat().every((x) => x === ''),
+          `% Publicidad Tepic: «Deshacer» vacía solo esas filas de GASTOS (${borr.map((e) => e.celda).join(', ')})`);
+      } else revisar(false, '% Publicidad Tepic: falta el botón «Anotar en GASTOS»');
       if (hay) await pub.locator('input[data-pub-total]').fill('');
     }
     {
@@ -380,7 +400,7 @@ try {
       const escrituras = lecturas.slice(antes).filter((l) => l.metodo === 'PUT');
       revisar(escrituras.length === primera.eventos && escrituras.every((e) => enPagosDj(e) && pagadoEscrito(e) === 'SI'),
         `Marcar pagado: escribe «SI» en PAGADO de PAGOS DJ para ${primera.eventos} evento(s) (${escrituras.map((e) => e.celda).join(', ')})`);
-      revisar(lecturas.filter((l) => l.clave !== 'tareas').every((l) => l.metodo === 'GET' || l.metodo === 'PUT') && lecturas.filter((l) => l.metodo === 'PUT' && l.clave !== 'tareas').every(enPagosDj), 'Solo se escribe en PAGOS DJ (A, B, C); nunca en L ni T de AGENDA Y VENTAS');
+      revisar(lecturas.filter((l) => l.clave !== 'tareas').every((l) => l.metodo === 'GET' || l.metodo === 'PUT') && lecturas.filter((l) => l.metodo === 'PUT' && l.clave !== 'tareas').every((e) => enPagosDj(e) || /^GASTOS!C\d+:H\d+$/.test(e.celda)), 'Solo se escribe en PAGOS DJ (A, B, C) y GASTOS (C:H); nunca en L ni T de AGENDA Y VENTAS');
     }
     const djs = await pagina.locator('.dia').first().locator('.dj').count();
     const primerDia = esperado.nayarsound.agenda.dias[0];

@@ -1200,3 +1200,4 @@ details.plegable[open] > summary::after { transform: rotate(180deg); }
 .rejilla-entrega { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 18px; align-items: start; margin-bottom: 18px; }
 .rejilla-entrega > .tarjeta { margin-bottom: 0; max-width: none; }
 @media (max-width: 900px) { .rejilla-entrega { grid-template-columns: 1fr; } }
+.pub-anotar { align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }

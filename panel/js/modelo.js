@@ -7,17 +7,17 @@
 
 import {
   normalizar, idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, inferirFecha, etiquetaMes, leerEtiquetaMes, horaDesdeFraccion, fechaLarga,
-} from './fechas.js?v=202612290223';
-import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612290223';
+} from './fechas.js?v=202612290253';
+import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612290253';
 import {
   textoBajoEncabezado, tablaPorEncabezados, buscarFilaEncabezado, inicioRango, urlHoja,
   numeroCelda, letraColumna,
-} from './sheets.js?v=202612290223';
-import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612290223';
-import { leerDashboardPrestamos } from './dashprestamos.js?v=202612290223';
-import { modeloST } from './st.js?v=202612290223';
-import { modeloOperacion } from './nsops.js?v=202612290223';
-import { dinero } from './formato.js?v=202612290223';
+} from './sheets.js?v=202612290253';
+import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612290253';
+import { leerDashboardPrestamos } from './dashprestamos.js?v=202612290253';
+import { modeloST } from './st.js?v=202612290253';
+import { modeloOperacion } from './nsops.js?v=202612290253';
+import { dinero } from './formato.js?v=202612290253';
 
 export const URGENCIAS = ['vencido', 'hoy', 'proximo', 'sin-fecha', 'aviso'];
 const RANGO_URGENCIA = Object.fromEntries(URGENCIAS.map((u, i) => [u, i]));
@@ -635,7 +635,7 @@ export function modeloNayarsound({ nayarsound, agenda }, hoyIdx, minuto = null) 
   // Lo que falta recibir este mes de los eventos por realizar (misma regla REG-NS-06).
   salida.restanteMes = ventas ? proyeccionCobros(ventas.registros, hoyIdx, 0, 0)[0] : null;
   // Periodos 26→26 para repartir la publicidad de Tepic entre socios (GASTOS › % PUBLICIDAD TEPIC).
-  salida.publicidadTepic = ventas ? { registros: ventas.registros, periodos: periodosPublicidad(hoyIdx) } : null;
+  salida.publicidadTepic = ventas ? { registros: ventas.registros, periodos: periodosPublicidad(hoyIdx), archivo: nayarsound.demo ? null : nayarsound.id } : null;
   const destinoPago = salida.pagosDj.disponible && ventas?.columnas?.llave && !nayarsound.demo
     ? { archivo: nayarsound.id, pestana: 'PAGOS DJ', columnas: ventas.columnas } : null;
   salida.pagosDj.destino = destinoPago;
@@ -1573,4 +1573,45 @@ export function mensajePublicidad(socio, etiqueta, rep) {
     `💰 *PUBLICIDAD DE TUS EVENTOS:* ${f(p.publicidad ?? 0)}`,
     `🤝 *TE CORRESPONDE (50%):* ${f(p.corresponde ?? 0)}`,
   ].join('\n');
+}
+
+/**
+ * Filas para NAYARSOUND › GASTOS (C FECHA, D DUEÑO, E CIUDAD, F TIPO, G CONCEPTO, H TOTAL)
+ * del gasto en ads de Tepic de un periodo: Jorge y Paul con su publicidad COMPLETA
+ * (la hoja ya asume que la mitad es de Osvaldo) y Osvaldo con el restante.
+ * Fecha = fin del periodo (serial de Sheets). Centavos redondeados; las tres suman el total.
+ * Un dueño con $0 no lleva fila.
+ */
+export function filasGastoPublicidad(rep, finIdx) {
+  if (!rep || typeof rep.total !== 'number' || !(rep.total > 0)) return [];
+  const c = (v) => Math.round((v ?? 0) * 100) / 100;
+  const jorge = c(rep.JORGE?.publicidad); const paul = c(rep.PAUL?.publicidad);
+  const osvaldo = c(rep.total - jorge - paul);
+  const serial = finIdx + 25569;
+  return [['JORGE', jorge], ['PAUL', paul], ['OSVALDO', osvaldo]]
+    .filter(([, v]) => v > 0)
+    .map(([d, v]) => [serial, d, 'TEPIC', 'PUBLICIDAD', 'ADS', v]);
+}
+
+/**
+ * Dónde escribir en GASTOS. `cuadricula` = GASTOS!B10:I (fila 10 = encabezados).
+ * Revisa que los encabezados sigan en su lugar, busca filas de PUBLICIDAD · TEPIC con la
+ * misma fecha (para no anotar doble) y devuelve la primera fila después del último
+ * renglón con datos en C:H. Lanza un Error con el motivo si algo no cuadra.
+ */
+export function ubicarEnGastos(cuadricula, filas) {
+  const enc = (cuadricula?.[0] ?? []).map((x) => normalizar(x));
+  const esperado = ['FECHA', 'DUENO', 'CIUDAD', 'TIPO', 'CONCEPTO', 'TOTAL'];
+  if (esperado.some((e, i) => enc[i + 1] !== e)) throw new Error(`GASTOS cambió de columnas (esperaba ${esperado.join(', ')} en C:H). No se escribió nada.`);
+  const serial = filas[0]?.[0];
+  let ultima = 10;
+  const repetidas = [];
+  (cuadricula ?? []).slice(1).forEach((f, i) => {
+    const fila = 11 + i;
+    const datos = (f ?? []).slice(1, 7);
+    if (datos.some((v) => v !== '' && v !== null && v !== undefined)) ultima = fila;
+    if (Math.floor(Number(f?.[1])) === serial && normalizar(f?.[3]) === 'TEPIC' && normalizar(f?.[4]) === 'PUBLICIDAD') repetidas.push(fila);
+  });
+  if (repetidas.length) throw new Error(`Ya hay publicidad de Tepic anotada con esa fecha en GASTOS (fila ${repetidas.join(', ')}). No se escribió nada.`);
+  return ultima + 1;
 }

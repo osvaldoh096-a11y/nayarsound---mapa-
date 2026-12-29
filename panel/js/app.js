@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612290223';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612290223';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612290223';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612290223';
-import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico, planRenovacion, repartoPublicidad, mensajePublicidad, mesesAmal, repartoAmal, mensajeAmal } from './modelo.js?v=202612290223';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612290253';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612290253';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612290253';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612290253';
+import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico, planRenovacion, repartoPublicidad, mensajePublicidad, filasGastoPublicidad, ubicarEnGastos, mesesAmal, repartoAmal, mensajeAmal } from './modelo.js?v=202612290253';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612290223';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612290223';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612290223';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612290223';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612290223';
-import { fuentesDemo } from './demo.js?v=202612290223';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612290223';
-import { agendaDinero } from './agenda.js?v=202612290223';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612290223';
-import { leerCashflow } from './dashprestamos.js?v=202612290223';
-import { icono } from './iconos.js?v=202612290223';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612290223';
+} from './fechas.js?v=202612290253';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612290253';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612290253';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612290253';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612290253';
+import { fuentesDemo } from './demo.js?v=202612290253';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612290253';
+import { agendaDinero } from './agenda.js?v=202612290253';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612290253';
+import { leerCashflow } from './dashprestamos.js?v=202612290253';
+import { icono } from './iconos.js?v=202612290253';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612290253';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -294,6 +294,8 @@ function alHacerClic(evento) {
   if (accion === 'copiar-mensaje') copiarMensaje(el);
   if (accion === 'copiar-renov') copiarRenovacion(el);
   if (accion === 'copiar-pub') copiarPublicidad(el);
+  if (accion === 'anotar-pub') anotarPublicidad(el);
+  if (accion === 'deshacer-pub') deshacerPublicidad(el);
   if (accion === 'copiar-amal') copiarAmal(el);
   if (accion === 'gasto-cambiar') { if (confirm('¿Volver a usar el enlace fijo de la API de gasto?')) { delete E.pref.gastoUrl; E.gasto = null; guardarPreferencias(E.pref); pintar(); } }
   if (accion === 'marcar-pagado') marcarPagado(el);
@@ -875,10 +877,71 @@ function resultadoPublicidad(pub) {
   };
   return `<p class="pub-ventas">Total de ventas del periodo: <b>${esc(dinero(rep.ventas, 0))}</b></p>
     ${fila('JORGE', 'Jorge', true)}${fila('PAUL', 'Paul', true)}${fila('OTROS', 'Otros DJs en Tepic (tuyo)', false)}
-    ${total === null ? '<p class="nota">Escribe lo que se gastó en ads del periodo para ver el reparto.</p>' : ''}`;
+    ${total === null ? '<p class="nota">Escribe lo que se gastó en ads del periodo para ver el reparto.</p>' : botonAnotarPublicidad(pub, periodo, rep)}`;
 }
 
-/** «% Publicidad Tepic»: lo mismo que GASTOS › % PUBLICIDAD TEPIC de tu hoja, sin escribir en ella. */
+/** Botón para anotar el gasto del periodo en NAYARSOUND › GASTOS (o «Anotado» con Deshacer). */
+function botonAnotarPublicidad(pub, periodo, rep) {
+  const hecho = E.pubAnotado?.[periodo.etiqueta];
+  if (hecho) return `<div class="pub-copiar"><span class="texto-tenue">✓ Anotado en GASTOS (filas ${hecho.desde}–${hecho.desde + hecho.filas.length - 1})</span><button class="boton boton-chico" data-accion="deshacer-pub">Deshacer</button></div>`;
+  const filas = filasGastoPublicidad(rep, periodo.finIdx);
+  if (!filas.length || !pub.archivo) return '';
+  const detalle = filas.map((f) => `${capitalizar(f[1].toLowerCase())} ${dinero(f[5], 0)}`).join(' · ');
+  return `<div class="pub-copiar pub-anotar"><small class="texto-tenue">${esc(detalle)}</small><button class="boton boton-chico" data-accion="anotar-pub">Anotar en GASTOS</button></div>`;
+}
+
+/**
+ * Escribe en NAYARSOUND › GASTOS (C:H) las filas del periodo: Jorge y Paul con su publicidad
+ * completa y Osvaldo con el restante (REG-NS-23). Antes revisa encabezados y que no esté ya anotado.
+ */
+async function anotarPublicidad(boton) {
+  const pub = E.modelo?.nayarsound?.publicidadTepic;
+  const { periodo, total } = estadoPublicidad(pub);
+  if (!periodo || total === null || !pub?.archivo) return;
+  const filas = filasGastoPublicidad(repartoPublicidad(pub.registros, periodo, total), periodo.finIdx);
+  if (!filas.length) return;
+  const lista = filas.map((f) => `• ${f[1]} · TEPIC · PUBLICIDAD · ADS: ${dinero(f[5], 2)}`).join('\n');
+  if (!confirm(`¿Anotar en NAYARSOUND › GASTOS con fecha ${fechaCorta(periodo.finIdx)}?\n\n${lista}\n\nTotal: ${dinero(total, 2)}`)) return;
+  let token = tokenVigente();
+  try { if (!token) token = await iniciarSesion(); } catch (error) { alert(error.message); return; }
+  boton.disabled = true; boton.textContent = 'Anotando…';
+  try {
+    const [cuadricula] = await leerRangos(token, pub.archivo, ['GASTOS!B10:I']);
+    const desde = ubicarEnGastos(cuadricula ?? [], filas);
+    const hasta = desde + filas.length - 1;
+    if (hasta > 213) throw new Error('La tabla de GASTOS ya no tiene filas libres (llega a la 213). Agrega filas a la tabla en tu hoja y vuelve a intentar.');
+    await escribirRango(token, pub.archivo, `GASTOS!C${desde}:H${hasta}`, filas);
+    E.pubAnotado = { ...(E.pubAnotado ?? {}), [periodo.etiqueta]: { desde, filas } };
+    E.avisoTemporal = `Listo: publicidad de Tepic (${periodo.etiqueta}) anotada en GASTOS, filas ${desde}–${hasta}.`;
+  } catch (error) { alert(error.message); boton.disabled = false; boton.textContent = 'Anotar en GASTOS'; return; }
+  const caja = document.querySelector('[data-pub-resultado]');
+  if (caja) caja.innerHTML = resultadoPublicidad(pub);
+}
+
+/** Deshace la anotación: vacía C:H de esas filas solo si siguen diciendo lo que se escribió. */
+async function deshacerPublicidad(boton) {
+  const pub = E.modelo?.nayarsound?.publicidadTepic;
+  const { periodo } = estadoPublicidad(pub);
+  const hecho = periodo && E.pubAnotado?.[periodo.etiqueta];
+  if (!hecho || !pub?.archivo) return;
+  const hasta = hecho.desde + hecho.filas.length - 1;
+  if (!confirm(`¿Borrar las filas ${hecho.desde}–${hasta} que se anotaron en GASTOS (columnas C a H)?`)) return;
+  let token = tokenVigente();
+  try { if (!token) token = await iniciarSesion(); } catch (error) { alert(error.message); return; }
+  boton.disabled = true;
+  try {
+    const [actual] = await leerRangos(token, pub.archivo, [`GASTOS!C${hecho.desde}:H${hasta}`]);
+    const igual = hecho.filas.every((f, i) => f.every((v, k) => String(actual?.[i]?.[k] ?? '') === String(v)));
+    if (!igual) throw new Error(`Las filas ${hecho.desde}–${hasta} de GASTOS ya cambiaron. No se borró nada; revísalas en tu hoja.`);
+    await escribirRango(token, pub.archivo, `GASTOS!C${hecho.desde}:H${hasta}`, hecho.filas.map((f) => f.map(() => '')));
+    delete E.pubAnotado[periodo.etiqueta];
+    E.avisoTemporal = `Listo: se quitaron las filas ${hecho.desde}–${hasta} de GASTOS.`;
+  } catch (error) { alert(error.message); boton.disabled = false; return; }
+  const caja = document.querySelector('[data-pub-resultado]');
+  if (caja) caja.innerHTML = resultadoPublicidad(pub);
+}
+
+/** «% Publicidad Tepic»: lo mismo que GASTOS › % PUBLICIDAD TEPIC de tu hoja; con «Anotar en GASTOS» escribe ahí. */
 function tarjetaPublicidadTepic(pub) {
   const { periodos, periodo, total } = estadoPublicidad(pub);
   if (!periodo) return '';
