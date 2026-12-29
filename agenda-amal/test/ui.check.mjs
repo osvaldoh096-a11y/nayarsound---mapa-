@@ -403,6 +403,19 @@ assert.equal(await page.locator('#mEventos').count(), 0, 'sin la lista de evento
 assert.equal(await page.locator('#mapa .leaflet-tooltip.mapa-etq-dj').count(), 5, 'los 5 DJs de DATA');
 assert.equal(await page.locator('#mapa .mk-dj').count(), 5, 'con el punto rojo del MAPA');
 assert.equal(await page.locator('#mDjsTxt').textContent(), '5 DJs activos cargados.');
+// Panel desplegable: tocar el título lo oculta (se ve el mapa) y lo vuelve a mostrar
+assert.equal(await page.locator('#mPlegar').getAttribute('aria-expanded'), 'true');
+const altoPanel = await page.locator('.mapa-panel').evaluate((x) => x.getBoundingClientRect().height);
+await page.click('#mPlegar');
+assert.equal(await page.locator('#mPlegar').getAttribute('aria-expanded'), 'false');
+assert.equal(await page.locator('#mFecha').isVisible(), false);
+assert.equal(await page.locator('#mBuscar').isVisible(), false);
+const plegado = await page.locator('.mapa-panel').evaluate((x) => x.getBoundingClientRect());
+assert.ok(plegado.height < 60 && plegado.height < altoPanel / 4, 'solo queda el título: ' + plegado.height);
+if (CAPTURAS) await page.locator('#vistaMapa').screenshot({ path: path.join(CAPTURAS, 'agenda-mapa-plegado.png') });
+await page.click('#mPlegar');
+assert.equal(await page.locator('#mPlegar').getAttribute('aria-expanded'), 'true');
+assert.equal(await page.locator('#mFecha').isVisible(), true);
 // Día con un evento sin ubicación (su link no trae coordenadas)
 await page.fill('#mFecha', iso(1));
 await page.dispatchEvent('#mFecha', 'change');
@@ -475,8 +488,10 @@ await page.dispatchEvent('#mFecha', 'change');
 await page.waitForSelector('#mapa .mk-evento');
 assert.equal(await page.locator('#mCercano').isVisible(), false, 'otro día: se limpia lo buscado');
 assert.match(await page.locator('#mapa .leaflet-tooltip.mapa-etq:not(.mapa-etq-dj)').textContent(), /^6 pm · BUSCAR$/);
+await page.click('#mPlegar'); // oculto: al tocar un evento se abre solo para ver los DJs
 await page.click('#mapa .mk-evento');
 await page.waitForSelector('#mCercano .cercano-dj');
+assert.equal(await page.locator('#mPlegar').getAttribute('aria-expanded'), 'true');
 assert.equal(await page.inputValue('#mInicio'), '18:00');
 assert.equal(await page.inputValue('#mHoras'), '5');
 assert.match(await page.locator('#mCercano .cercano-aviso').textContent(), /TEPIC no tiene DJs en DATA: se muestran todos/);
@@ -768,6 +783,17 @@ if (CAPTURAS) {
   await movil.evaluate(() => document.querySelector('#panelLista').scrollIntoView());
   await movil.screenshot({ path: path.join(CAPTURAS, 'agenda-mapa-celular.png'), fullPage: false });
 }
+// En celular también se oculta: el mapa sube y queda arriba casi completo
+const altoControl = await movil.evaluate(() => document.querySelector('.mapa-control').getBoundingClientRect().height);
+await movil.click('#mPlegar');
+const altoPlegado = await movil.evaluate(() => document.querySelector('.mapa-control').getBoundingClientRect().height);
+assert.ok(altoPlegado < 60 && altoControl > 300, 'arriba del mapa solo queda el título: ' + altoControl + ' → ' + altoPlegado);
+assert.equal(await movil.locator('#mCercano').isVisible(), false);
+if (CAPTURAS) {
+  await movil.evaluate(() => document.querySelector('#vistaMapa').scrollIntoView());
+  await movil.screenshot({ path: path.join(CAPTURAS, 'agenda-mapa-plegado-celular.png'), fullPage: false });
+}
+await movil.click('#mPlegar');
 await movil.click('.pestana[data-vista="agenda"]');
 if (CAPTURAS) {
   await movil.evaluate(() => document.querySelector('#panelLista').scrollIntoView());

@@ -155,8 +155,17 @@
     display: flex; flex-direction: column; gap: 12px; padding: 14px; background: var(--m-panel); border: 1px solid var(--m-line);
     border-radius: 8px; box-shadow: 0 8px 28px rgba(0,0,0,.55); scrollbar-color: var(--m-line) transparent;
   }
-  .mapa-control { display: flex; flex-direction: column; gap: 9px; }
+  .mapa-control, .mp-cuerpo { display: flex; flex-direction: column; gap: 9px; }
   .mp-cab { font: 700 12px var(--titulo); letter-spacing: .05em; color: var(--m-azul); }
+  /* Desplegable: tocar el título oculta o muestra el panel (para ver el mapa completo). */
+  .mp-plegar { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; margin: 0; padding: 0; background: none; border: 0; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .mp-plegar:focus-visible { outline: 2px solid var(--m-azul); outline-offset: 3px; border-radius: 3px; }
+  .mp-flecha { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border: 1px solid var(--m-line); border-radius: 4px; color: var(--m-texto); font-size: 11px; }
+  .mp-flecha i { font-style: normal; display: inline-block; }
+  .mp-plegar:hover .mp-flecha { border-color: var(--m-azul); }
+  .mapa-vista.plegado .mp-flecha i { transform: rotate(-90deg); }
+  .mapa-vista.plegado .mp-cuerpo, .mapa-vista.plegado .mapa-info { display: none; }
+  .mapa-vista.plegado .mapa-panel { width: auto; padding: 10px 12px; }
   .mp-nota { font-size: 10.5px; color: var(--m-gris); margin-top: -4px; }
   .mp-campo { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
   .mp-campo > span { font-size: 10px; letter-spacing: .06em; color: var(--m-gris); white-space: nowrap; }
@@ -635,7 +644,9 @@
       </div>
       <aside class="mapa-panel">
         <div class="mapa-control">
-          <div class="mp-cab">ASIGNACIÓN DE DJ</div>
+          <button type="button" id="mPlegar" class="mp-cab mp-plegar" aria-expanded="true" aria-controls="mCuerpo" title="Mostrar u ocultar el panel">
+            <span>ASIGNACIÓN DE DJ</span><span class="mp-flecha" aria-hidden="true"><i>▾</i></span></button>
+          <div id="mCuerpo" class="mp-cuerpo">
           <div id="mDjsTxt" class="mp-nota"></div>
           <label class="mp-campo"><span>FECHA DEL EVENTO</span><input type="date" id="mFecha" class="mp-input"></label>
           <label class="mp-campo"><span>UBICACIÓN DEL EVENTO</span><input type="text" id="mUbic" class="mp-input" autocomplete="off" placeholder="Pega coordenadas o link de Google Maps"></label>
@@ -647,6 +658,7 @@
           <button type="button" id="mBuscar" class="mp-btn">BUSCAR DJ MÁS CERCANO</button>
           <button type="button" id="mOptimizar" class="mp-btn mp-btn-2" aria-expanded="false" aria-controls="mOpt">OPTIMIZAR</button>
           <button type="button" id="mRechazo" class="mp-btn mp-btn-2" aria-expanded="false" aria-controls="mRech">ANOTAR RECHAZO</button>
+          </div>
         </div>
         <div class="mapa-info">
           <div id="mCercano" class="cercano" hidden></div>
@@ -1605,6 +1617,7 @@
   function planearEvento(fila) {
     var e = eventoMapa(fila);
     if (!e) return;
+    plegarPanelMapa(false);
     S.mapa.fila = fila;
     $('mInicio').value = inputHora(e.inicio);
     $('mHoras').value = esNumero(e.horas) ? e.horas : '';
@@ -1657,7 +1670,13 @@
       pintarCercanoMapa({ error: msg });
     });
   }
+  // El panel se puede ocultar tocando su título; se vuelve a abrir solo cuando hay algo nuevo que ver.
+  function plegarPanelMapa(plegar) {
+    $('vistaMapa').classList.toggle('plegado', plegar);
+    $('mPlegar').setAttribute('aria-expanded', String(!plegar));
+  }
   function pintarCercanoMapa(r) {
+    plegarPanelMapa(false);
     cerrarOptimizar(); // no quedan dos paneles encimados
     cerrarRechazo();
     $('mCercano').innerHTML = htmlCercano(r, { elegido: S.mapa.elegido });
@@ -2413,6 +2432,7 @@
   $('mUbic').addEventListener('keydown', function (ev) {
     if (ev.key === 'Enter') { ev.preventDefault(); this.blur(); buscarMapa(); }
   });
+  $('mPlegar').addEventListener('click', function () { plegarPanelMapa(!$('vistaMapa').classList.contains('plegado')); });
   $('mOptimizar').addEventListener('click', function () { if ($('mOpt').hidden) abrirOptimizar(); else cerrarOptimizar(); });
   $('mOpt').addEventListener('click', function (ev) { if (ev.target.closest('[data-cerrar-opt]')) cerrarOptimizar(); });
   $('mPeriodos').addEventListener('change', function (ev) {
