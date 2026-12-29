@@ -1175,3 +1175,14 @@ summary.int-inicio-cab::-webkit-details-marker { display: none; }
 .pf-kpi-interes small{display:block;color:var(--tenue);font-size:11.5px;margin-top:2px}
 .pf-tasa{display:inline-block;margin:2px 6px 4px 0;padding:2px 8px;border-radius:999px;background:var(--suave);color:var(--tinta);font-weight:700;font-size:13px}
 .pf-tasa-primero{background:#FDEDEA;color:#B23A22}
+
+/* % Publicidad Tepic (reparto con socios) */
+.pub-controles { display: flex; flex-wrap: wrap; gap: .75rem; margin-bottom: .75rem; }
+.pub-controles label { display: flex; flex-direction: column; gap: .25rem; font-size: .85rem; color: var(--tenue, #6b7280); flex: 1 1 12rem; }
+.pub-controles select, .pub-controles input { font: inherit; font-size: 1rem; padding: .5rem .6rem; border: 1px solid var(--borde, #e5e7eb); border-radius: .5rem; background: #fff; color: inherit; min-width: 0; }
+.pub-ventas { margin: 0 0 .5rem; }
+.pub-fila { display: flex; align-items: center; gap: .75rem; padding: .6rem 0; border-top: 1px solid var(--borde, #e5e7eb); flex-wrap: wrap; }
+.pub-quien { display: flex; flex-direction: column; flex: 1 1 10rem; min-width: 0; }
+.pub-quien small { color: var(--tenue, #6b7280); }
+.pub-cifras { display: flex; flex-direction: column; align-items: flex-end; gap: .1rem; }
+.pub-toca b { color: var(--rojo, #c0392b); }

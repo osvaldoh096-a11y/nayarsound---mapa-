@@ -184,6 +184,18 @@ try {
     }
     if (capturas) await pagina.locator(".ns-entrega").screenshot({ path: `${capturas}/ns-entrega.png` });
     revisar(/Entregar a Osvaldo/.test(await texto(pagina, '.ns-entrega')) && await pagina.locator('.ns-entrega .pm-fila').count() === 4, 'NayarSound: «Entregar a Osvaldo» de las últimas 4 semanas');
+    {
+      // % Publicidad Tepic: periodo 26→26 y lo gastado en ads → reparto y botón para copiar el mensaje de cada socio.
+      const pub = pagina.locator('.pub-tepic');
+      const hay = await pub.count() === 1;
+      const opciones = hay ? await pub.locator('select[data-pub-periodo] option').count() : 0;
+      if (hay) await pub.locator('input[data-pub-total]').fill('1000');
+      const txt = hay ? await pub.innerText() : '';
+      revisar(hay && opciones >= 2 && /Total de ventas del periodo/.test(txt) && /Jorge/.test(txt) && /Paul/.test(txt) && /Otros DJs en Tepic/.test(txt)
+        && await pub.locator('[data-accion="copiar-pub"]').count() === 2,
+        `NayarSound: «% Publicidad Tepic» con periodo, gasto en ads y reparto por socio (${opciones} periodos)`);
+      if (hay) await pub.locator('input[data-pub-total]').fill('');
+    }
     revisar(/Falta por recibir\s*≈ \$[\d,]+\s*\d+ eventos? por realizar[\s\S]*Total del mes\s*≈ \$[\d,]+/.test(await texto(pagina, '.pf-c-verde .ns-restante')), 'NayarSound: «Tu ganancia del mes» muestra «Falta por recibir» y «Total del mes»');
     revisar(/\d+ eventos?\s*\$/.test(await texto(pagina, '.ns-entrega .pm-fila')) && await pagina.locator('.ns-entrega .pm-fila .ns-entrega-n').count() === 4, 'NayarSound: «Entregar a Osvaldo» muestra los eventos realizados de cada semana junto al monto');
     if (!rutaSnapshot) {

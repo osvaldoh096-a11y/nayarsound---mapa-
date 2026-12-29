@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612282036';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612282036';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612282036';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612282036';
-import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico, planRenovacion } from './modelo.js?v=202612282036';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612290201';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612290201';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612290201';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612290201';
+import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico, planRenovacion, repartoPublicidad, mensajePublicidad } from './modelo.js?v=202612290201';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612282036';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612282036';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612282036';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612282036';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612282036';
-import { fuentesDemo } from './demo.js?v=202612282036';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612282036';
-import { agendaDinero } from './agenda.js?v=202612282036';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612282036';
-import { leerCashflow } from './dashprestamos.js?v=202612282036';
-import { icono } from './iconos.js?v=202612282036';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612282036';
+} from './fechas.js?v=202612290201';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612290201';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612290201';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612290201';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612290201';
+import { fuentesDemo } from './demo.js?v=202612290201';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612290201';
+import { agendaDinero } from './agenda.js?v=202612290201';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612290201';
+import { leerCashflow } from './dashprestamos.js?v=202612290201';
+import { icono } from './iconos.js?v=202612290201';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612290201';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -293,6 +293,7 @@ function alHacerClic(evento) {
   }
   if (accion === 'copiar-mensaje') copiarMensaje(el);
   if (accion === 'copiar-renov') copiarRenovacion(el);
+  if (accion === 'copiar-pub') copiarPublicidad(el);
   if (accion === 'gasto-cambiar') { if (confirm('¿Volver a usar el enlace fijo de la API de gasto?')) { delete E.pref.gastoUrl; E.gasto = null; guardarPreferencias(E.pref); pintar(); } }
   if (accion === 'marcar-pagado') marcarPagado(el);
   if (accion === 'transferencia-dj') marcarTransferencia(el, true);
@@ -710,6 +711,7 @@ document.addEventListener('keydown', (e) => {
 function alEscribir(evento) {
   const el = evento.target;
   if (el.matches?.('input[data-pago-int]')) { pintarRenovacion(el); return; }
+  if (el.matches?.('input[data-pub-total]')) { cambiarPublicidad(el); return; }
   if (!el.matches?.('input[data-fila-pagodj]')) return;
   const p = E.pendientes.get(el.dataset.pendientePago);
   const r = registroDe(p, el.dataset.filaPagodj);
@@ -757,6 +759,7 @@ function alCambiar(evento) {
     return;
   }
   const el = evento.target;
+  if (el.matches?.('select[data-pub-periodo]')) { cambiarPublicidad(el); return; }
   if (el.id === 'sel-mes') { E.mes = el.value.startsWith('a') ? el.value : Number(el.value); pintar(); }
   if (el.id === 'sel-auto') {
     E.pref.autoMinutos = Number(el.value);
@@ -844,6 +847,76 @@ function tarjetaGasto() {
     <p class="gasto-hoy">Gastado hoy: <b>${esc(dinero(d.total, 2))}</b></p>` : ''}
     <div class="gasto-lista">${[...d.cuentas].filter((c) => (c.presupuesto ?? 0) > 0 || (c.gasto ?? 0) > 0).sort((x, z) => (valor(z) ?? 0) - (valor(x) ?? 0)).map((c) => `<div class="pm-fila"><span>${etiquetaCiudad(nombre(c.nombre))}${conPresupuesto && c.gasto > 0 ? ` <small class="texto-tenue">hoy ${esc(dinero(c.gasto, 0))}</small>` : ''}</span><span class="gasto-cifras"><b>${valor(c) === null || valor(c) === undefined ? '—' : esc(dinero(valor(c), 2))}</b>${conPresupuesto && typeof c.presupuesto === 'number' ? `<small>${esc(dinero(c.presupuesto * diasMes, 0))} al mes</small>` : ''}</span></div>`).join('')}</div>
   </article>`;
+}
+
+/** Periodo elegido y lo gastado en ads (se recuerda por periodo en este navegador). */
+function estadoPublicidad(pub) {
+  const periodos = pub?.periodos ?? [];
+  // Por omisión, el último periodo ya cerrado (fin ≤ hoy); si ninguno, el más reciente.
+  const hoy = E.modelo?.hoy?.idx ?? hoyCDMX().idx;
+  const defecto = periodos.find((x) => x.finIdx <= hoy) ?? periodos[0];
+  const periodo = periodos.find((x) => x.etiqueta === E.pubPeriodo) ?? defecto;
+  const guardado = periodo ? E.pref.pubTepic?.[periodo.etiqueta] : undefined;
+  return { periodos, periodo, total: typeof guardado === 'number' ? guardado : null };
+}
+
+function resultadoPublicidad(pub) {
+  const { periodo, total } = estadoPublicidad(pub);
+  if (!periodo) return '';
+  const rep = repartoPublicidad(pub.registros, periodo, total);
+  const fila = (k, nombre, copiar) => {
+    const p = rep[k];
+    return `<div class="pub-fila"><div class="pub-quien"><b>${esc(nombre)}</b><small>${esc(plural(p.eventos, 'evento', 'eventos'))} · venta ${esc(dinero(p.venta, 0))}</small></div>
+      <div class="pub-cifras">${total === null ? '<span class="texto-tenue">—</span>' : `<span>Publicidad <b>${esc(dinero(p.publicidad, 0))}</b></span>${copiar ? `<span class="pub-toca">Le toca (50%) <b>${esc(dinero(p.corresponde, 0))}</b></span>` : ''}`}</div>
+      ${copiar && total !== null ? `<button class="boton boton-chico" data-accion="copiar-pub" data-socio="${k}">Copiar</button>` : ''}</div>`;
+  };
+  return `<p class="pub-ventas">Total de ventas del periodo: <b>${esc(dinero(rep.ventas, 0))}</b></p>
+    ${fila('JORGE', 'Jorge', true)}${fila('PAUL', 'Paul', true)}${fila('OTROS', 'Otros DJs en Tepic (tuyo)', false)}
+    ${total === null ? '<p class="nota">Escribe lo que se gastó en ads del periodo para ver el reparto.</p>' : ''}`;
+}
+
+/** «% Publicidad Tepic»: lo mismo que GASTOS › % PUBLICIDAD TEPIC de tu hoja, sin escribir en ella. */
+function tarjetaPublicidadTepic(pub) {
+  const { periodos, periodo, total } = estadoPublicidad(pub);
+  if (!periodo) return '';
+  return `<article class="tarjeta pub-tepic">
+    <header class="pf-cab"><h2>% Publicidad Tepic</h2><span class="pf-cab-der">Reparto con socios</span></header>
+    <div class="pub-controles">
+      <label>Periodo<select data-pub-periodo>${periodos.map((x) => `<option value="${esc(x.etiqueta)}"${x === periodo ? ' selected' : ''}>${esc(x.etiqueta)}</option>`).join('')}</select></label>
+      <label>Gastado en ads<input data-pub-total type="number" inputmode="decimal" min="0" step="0.01" placeholder="$0" value="${total === null ? '' : esc(String(total))}"></label>
+    </div>
+    <div data-pub-resultado>${resultadoPublicidad(pub)}</div>
+  </article>`;
+}
+
+function cambiarPublicidad(el) {
+  const pub = E.modelo?.nayarsound?.publicidadTepic;
+  if (!pub) return;
+  if (el.matches('select[data-pub-periodo]')) {
+    E.pubPeriodo = el.value;
+    const { total } = estadoPublicidad(pub);
+    const entrada = document.querySelector('input[data-pub-total]');
+    if (entrada) entrada.value = total === null ? '' : String(total);
+  } else {
+    const { periodo } = estadoPublicidad(pub);
+    const texto = String(el.value).trim();
+    const valor = texto === '' ? null : Number(texto);
+    if (texto !== '' && !Number.isFinite(valor)) return;
+    E.pref.pubTepic = { ...(E.pref.pubTepic ?? {}) };
+    if (valor === null) delete E.pref.pubTepic[periodo.etiqueta]; else E.pref.pubTepic[periodo.etiqueta] = valor;
+    guardarPreferencias(E.pref);
+  }
+  const caja = document.querySelector('[data-pub-resultado]');
+  if (caja) caja.innerHTML = resultadoPublicidad(pub);
+}
+
+async function copiarPublicidad(boton) {
+  const pub = E.modelo?.nayarsound?.publicidadTepic;
+  const { periodo, total } = estadoPublicidad(pub);
+  if (!periodo || total === null) return;
+  const texto = mensajePublicidad(boton.dataset.socio, periodo.etiqueta, repartoPublicidad(pub.registros, periodo, total));
+  try { await navigator.clipboard.writeText(texto); boton.textContent = 'Copiado ✓'; } catch { boton.textContent = 'No se pudo copiar'; }
+  setTimeout(() => { boton.textContent = 'Copiar'; }, 1600);
 }
 
 function pintar() {
@@ -1336,6 +1409,7 @@ function vistaNayarsound(m) {
   <h1 class="titulo-vista">NayarSound</h1>
   ${alertaSinDj(m)}
   ${tarjetaGasto()}
+  ${tarjetaPublicidadTepic(ns.publicidadTepic)}
   <div class="pf">${operacionNs(ns.operacion, m, ns.restanteMes)}</div>
   <div class="rejilla-ns">
     ${tarjetaAgenda(ns.agenda, m.hoy.idx)}

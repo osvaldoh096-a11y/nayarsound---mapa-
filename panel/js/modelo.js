@@ -7,17 +7,17 @@
 
 import {
   normalizar, idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, inferirFecha, etiquetaMes, leerEtiquetaMes, horaDesdeFraccion, fechaLarga,
-} from './fechas.js?v=202612282036';
-import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612282036';
+} from './fechas.js?v=202612290201';
+import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612290201';
 import {
   textoBajoEncabezado, tablaPorEncabezados, buscarFilaEncabezado, inicioRango, urlHoja,
   numeroCelda, letraColumna,
-} from './sheets.js?v=202612282036';
-import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612282036';
-import { leerDashboardPrestamos } from './dashprestamos.js?v=202612282036';
-import { modeloST } from './st.js?v=202612282036';
-import { modeloOperacion } from './nsops.js?v=202612282036';
-import { dinero } from './formato.js?v=202612282036';
+} from './sheets.js?v=202612290201';
+import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612290201';
+import { leerDashboardPrestamos } from './dashprestamos.js?v=202612290201';
+import { modeloST } from './st.js?v=202612290201';
+import { modeloOperacion } from './nsops.js?v=202612290201';
+import { dinero } from './formato.js?v=202612290201';
 
 export const URGENCIAS = ['vencido', 'hoy', 'proximo', 'sin-fecha', 'aviso'];
 const RANGO_URGENCIA = Object.fromEntries(URGENCIAS.map((u, i) => [u, i]));
@@ -634,6 +634,8 @@ export function modeloNayarsound({ nayarsound, agenda }, hoyIdx, minuto = null) 
   salida.proyeccion = ventas ? proyeccionCobros(ventas.registros, hoyIdx) : null;
   // Lo que falta recibir este mes de los eventos por realizar (misma regla REG-NS-06).
   salida.restanteMes = ventas ? proyeccionCobros(ventas.registros, hoyIdx, 0, 0)[0] : null;
+  // Periodos 26→26 para repartir la publicidad de Tepic entre socios (GASTOS › % PUBLICIDAD TEPIC).
+  salida.publicidadTepic = ventas ? { registros: ventas.registros, periodos: periodosPublicidad(hoyIdx) } : null;
   const destinoPago = salida.pagosDj.disponible && ventas?.columnas?.llave && !nayarsound.demo
     ? { archivo: nayarsound.id, pestana: 'PAGOS DJ', columnas: ventas.columnas } : null;
   salida.pagosDj.destino = destinoPago;
@@ -1465,4 +1467,66 @@ export function planRenovacion({ inicioIdx, capital, tasa, pagoMes, pagadoPrevio
   const base = { interes, meses, aCapital, diaFinalIdx: fin.idx, dias: fin.dias, periodoIni: mesMasIdx(inicioIdx, cubiertos + meses - 1), periodoFin: nuevoInicioIdx };
   if (nuevo <= 0) return { tipo: 'liquidado', ...base, aCapital: Math.min(aCapital, capital), deMas: Math.max(0, -nuevo), nuevo: 0 };
   return { tipo: 'renovar', ...base, nuevo, nuevoInicioIdx, compromisoIdx: mesMasIdx(nuevoInicioIdx, 1) };
+}
+
+/**
+ * Periodos de publicidad del 26 al 26 (como DATA!G de NAYARSOUND), desde el
+ * 26-sep-2025 hasta el que ya empezó (inicio ≤ hoy), del más reciente al más viejo.
+ * { inicioIdx, finIdx, etiqueta: «26 nov 2026 – 26 dic 2026» }
+ */
+export function periodosPublicidad(hoyIdx) {
+  const cortos = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const salida = [];
+  let y = 2025; let m = 9;
+  while (idxDesdeYMD(y, m, 26) <= hoyIdx) {
+    const y2 = m === 12 ? y + 1 : y; const m2 = m === 12 ? 1 : m + 1;
+    salida.push({ inicioIdx: idxDesdeYMD(y, m, 26), finIdx: idxDesdeYMD(y2, m2, 26), etiqueta: `26 ${cortos[m - 1]} ${y} – 26 ${cortos[m2 - 1]} ${y2}` });
+    y = y2; m = m2;
+  }
+  return salida.reverse();
+}
+
+/**
+ * Reparto de la publicidad de Tepic (misma fórmula que GASTOS!D4:E4 y DATA!J:L de
+ * NAYARSOUND): eventos REALIZADOS con fecha > inicio y ≤ fin.
+ *  Peso JORGE / PAUL = GANANCIA 2 de los eventos con SONIDO DE ese socio × 2.
+ *  Peso OTROS = GANANCIA 2 de eventos en TEPIC cuyo DJ no es JORGE ni PAUL.
+ *  Publicidad de cada uno = total × peso / suma de pesos; al socio le toca el 50%.
+ *  Venta generada: TOTAL EVENTO (socios) y GANANCIA (otros).
+ */
+export function repartoPublicidad(registros, { inicioIdx, finIdx }, total) {
+  const n = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+  const acc = { JORGE: { venta: 0, peso: 0, eventos: 0 }, PAUL: { venta: 0, peso: 0, eventos: 0 }, OTROS: { venta: 0, peso: 0, eventos: 0 } };
+  for (const r of registros ?? []) {
+    if (typeof r.idx !== 'number' || !(r.idx > inicioIdx && r.idx <= finIdx) || normalizar(r.realizado) !== 'SI') continue;
+    const sonido = normalizar(r.sonido);
+    if (sonido === 'JORGE' || sonido === 'PAUL') {
+      acc[sonido].venta += n(r.total); acc[sonido].peso += n(r.ganancia2) * 2; acc[sonido].eventos += 1;
+    }
+    const dj = normalizar(r.dj);
+    if (normalizar(r.ciudad).includes('TEPIC') && dj !== 'JORGE' && dj !== 'PAUL') {
+      acc.OTROS.venta += n(r.ganancia); acc.OTROS.peso += n(r.ganancia2); acc.OTROS.eventos += 1;
+    }
+  }
+  const suma = Math.max(1, acc.JORGE.peso + acc.PAUL.peso + acc.OTROS.peso);
+  const t = typeof total === 'number' && Number.isFinite(total) ? total : null;
+  const parte = (k) => ({ ...acc[k], publicidad: t === null ? null : (t * acc[k].peso) / suma, corresponde: t === null ? null : (t * acc[k].peso) / suma / 2 });
+  return { total: t, ventas: acc.JORGE.venta + acc.PAUL.venta + acc.OTROS.venta, JORGE: parte('JORGE'), PAUL: parte('PAUL'), OTROS: parte('OTROS') };
+}
+
+/** Mensaje para WhatsApp, igual al de GASTOS!D4 / E4. */
+export function mensajePublicidad(socio, etiqueta, rep) {
+  const f = (v) => `$${Math.round(v).toLocaleString('en-US')}`;
+  const p = rep[socio];
+  return [
+    '📣 *RESUMEN DE PUBLICIDAD* 📣',
+    `🗓️ *PERIODO:* ${etiqueta.toUpperCase()}`,
+    `💰 *TOTAL DE PUBLICIDAD:* ${f(rep.total ?? 0)}`,
+    `📊 *TOTAL DE VENTAS:* ${f(rep.ventas)}`,
+    '',
+    `👤 *${socio}*`,
+    `💵 *VENTA GENERADA:* ${f(p.venta)}`,
+    `💰 *PUBLICIDAD DE TUS EVENTOS:* ${f(p.publicidad ?? 0)}`,
+    `🤝 *TE CORRESPONDE (50%):* ${f(p.corresponde ?? 0)}`,
+  ].join('\n');
 }

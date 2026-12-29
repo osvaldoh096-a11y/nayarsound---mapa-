@@ -717,3 +717,30 @@ test('Renovación de préstamo: interés del mes primero, resto a capital, op. n
   const todo = planRenovacion({ ...base, abono: 6400 });
   assert.equal(todo.tipo, 'liquidado'); assert.equal(todo.deMas, 108);
 });
+
+test('Publicidad Tepic: reparto igual que GASTOS › % PUBLICIDAD TEPIC (26 oct – 26 nov 2026, $6,920)', async () => {
+  const { repartoPublicidad, mensajePublicidad, periodosPublicidad } = await import('../js/modelo.js');
+  const d = (m, dia) => idxDesdeYMD(2026, m, dia);
+  const ev = (sonido, ciudad, dj, idx, total, ganancia, ganancia2, realizado = 'SI') => ({ sonido, ciudad, dj, idx, total, ganancia, ganancia2, realizado });
+  const reg = [
+    // Socios (venta = TOTAL EVENTO; peso = GANANCIA 2 × 2)
+    ...[[10, 31, 2500, 950], [11, 7, 2500, 950], [11, 13, 1750, 450], [11, 14, 2500, 950], [11, 20, 2500, 950], [11, 21, 2500, 950]].map(([m, x, t, g2]) => ev(' JORGE ', ' TEPIC ', ' JORGE ', d(m, x), t, t - 600, g2)),
+    ...[[10, 31, 2500, 950], [11, 7, 2500, 950], [11, 8, 2500, 950], [11, 13, 1750, 450], [11, 14, 2500, 950], [11, 21, 2500, 950]].map(([m, x, t, g2]) => ev(' PAUL ', ' TEPIC ', ' PAUL ', d(m, x), t, t - 600, g2)),
+    // Otros DJs en Tepic (venta = GANANCIA; peso = GANANCIA 2): suman 9,700
+    ...[900, 1300, 500, 900, 1300, 500, 1000, 1100, 1700, 500].map((g) => ev(' OSVALDO ', ' TEPIC ', ' CE ', d(11, 10), 2500, g, g)),
+    // Fuera del periodo o del filtro: el 26-oct no entra (inicio exclusivo), Guadalajara no cuenta, no realizado no cuenta
+    ev(' JORGE ', ' TEPIC ', ' JORGE ', d(10, 26), 9999, 9999, 9999),
+    ev(' OSVALDO ', ' GUADALAJARA ', ' LEE ', d(11, 10), 3000, 1500, 1500),
+    ev(' PAUL ', ' TEPIC ', ' PAUL ', d(11, 22), 2500, 1900, 950, 'NO'),
+  ];
+  const r = repartoPublicidad(reg, { inicioIdx: d(10, 26), finIdx: d(11, 26) }, 6920);
+  assert.equal(r.JORGE.venta, 14250); assert.equal(r.PAUL.venta, 14250); assert.equal(r.OTROS.venta, 9700); assert.equal(r.ventas, 38200);
+  assert.equal(Math.round(r.JORGE.publicidad), 2360); assert.equal(Math.round(r.JORGE.corresponde), 1180);
+  assert.equal(Math.round(r.JORGE.publicidad + r.PAUL.publicidad + r.OTROS.publicidad), 6920);
+  const msg = mensajePublicidad('JORGE', '26 oct 2026 – 26 nov 2026', r);
+  assert.match(msg, /PERIODO:\* 26 OCT 2026 – 26 NOV 2026/); assert.match(msg, /TOTAL DE VENTAS:\* \$38,200/); assert.match(msg, /TE CORRESPONDE \(50%\):\* \$1,180$/);
+  // Sin total: cifras de venta sí, publicidad null (sin inventar)
+  assert.equal(repartoPublicidad(reg, { inicioIdx: d(10, 26), finIdx: d(11, 26) }, null).JORGE.publicidad, null);
+  const p = periodosPublicidad(idxDesdeYMD(2026, 12, 28));
+  assert.equal(p[0].etiqueta, '26 dic 2026 – 26 ene 2027'); assert.equal(p[1].etiqueta, '26 nov 2026 – 26 dic 2026'); assert.equal(p.at(-1).etiqueta, '26 sep 2025 – 26 oct 2025');
+});
