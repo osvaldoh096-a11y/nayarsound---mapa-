@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612290207';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612290207';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612290207';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612290207';
-import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico, planRenovacion, repartoPublicidad, mensajePublicidad, mesesAmal, repartoAmal, mensajeAmal } from './modelo.js?v=202612290207';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612290217';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612290217';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612290217';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612290217';
+import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico, planRenovacion, repartoPublicidad, mensajePublicidad, mesesAmal, repartoAmal, mensajeAmal } from './modelo.js?v=202612290217';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612290207';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612290207';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612290207';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612290207';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612290207';
-import { fuentesDemo } from './demo.js?v=202612290207';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612290207';
-import { agendaDinero } from './agenda.js?v=202612290207';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612290207';
-import { leerCashflow } from './dashprestamos.js?v=202612290207';
-import { icono } from './iconos.js?v=202612290207';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612290207';
+} from './fechas.js?v=202612290217';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612290217';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612290217';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612290217';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612290217';
+import { fuentesDemo } from './demo.js?v=202612290217';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612290217';
+import { agendaDinero } from './agenda.js?v=202612290217';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612290217';
+import { leerCashflow } from './dashprestamos.js?v=202612290217';
+import { icono } from './iconos.js?v=202612290217';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612290217';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -882,14 +882,15 @@ function resultadoPublicidad(pub) {
 function tarjetaPublicidadTepic(pub) {
   const { periodos, periodo, total } = estadoPublicidad(pub);
   if (!periodo) return '';
-  return `<article class="tarjeta pub-tepic">
-    <header class="pf-cab"><h2>% Publicidad Tepic</h2><span class="pf-cab-der">Reparto con socios</span></header>
+  const abierta = (E.pref.pfAbiertos ?? []).includes('ns-pub-tepic');
+  return `<details class="tarjeta pub-tepic plegable" data-pf="ns-pub-tepic"${abierta ? ' open' : ''}>
+    <summary class="pf-cab"><h2>% Publicidad Tepic</h2><span class="pf-cab-der">${esc(periodo.etiqueta)}${total === null ? '' : ` · ${esc(dinero(total, 0))}`}</span></summary>
     <div class="pub-controles">
       <label>Periodo<select data-pub-periodo>${periodos.map((x) => `<option value="${esc(x.etiqueta)}"${x === periodo ? ' selected' : ''}>${esc(x.etiqueta)}</option>`).join('')}</select></label>
       <label>Gastado en ads<input data-pub-total type="number" inputmode="decimal" min="0" step="0.01" placeholder="$0" value="${total === null ? '' : esc(String(total))}"></label>
     </div>
     <div data-pub-resultado>${resultadoPublicidad(pub)}</div>
-  </article>`;
+  </details>`;
 }
 
 function cambiarPublicidad(el) {
@@ -951,14 +952,15 @@ function resultadoAmal(pub) {
 function tarjetaAmal(pub) {
   const { meses, mes, clave, total } = estadoAmal(pub);
   if (!mes) return '';
-  return `<article class="tarjeta pago-amal">
-    <header class="pf-cab"><h2>Pago Amal</h2><span class="pf-cab-der">Atención al cliente</span></header>
+  const abierta = (E.pref.pfAbiertos ?? []).includes('ns-pago-amal');
+  return `<details class="tarjeta pago-amal plegable" data-pf="ns-pago-amal"${abierta ? ' open' : ''}>
+    <summary class="pf-cab"><h2>Pago Amal</h2><span class="pf-cab-der">${esc(`${MESES[mes.m - 1].toLowerCase()} ${mes.y}`)}${total === null ? '' : ` · ${esc(dinero(total, 0))}`}</span></summary>
     <div class="pub-controles">
       <label>Mes<select data-amal-mes>${meses.map((x) => `<option value="${clave(x)}"${x === mes ? ' selected' : ''}>${esc(`${MESES[x.m - 1].toLowerCase()} ${x.y}`)}</option>`).join('')}</select></label>
       <label>Total a pagar<input data-amal-total type="number" inputmode="decimal" min="0" step="0.01" placeholder="$0" value="${total === null ? '' : esc(String(total))}"></label>
     </div>
     <div data-amal-resultado>${resultadoAmal(pub)}</div>
-  </article>`;
+  </details>`;
 }
 
 function cambiarAmal(el) {
@@ -1479,10 +1481,9 @@ function vistaNayarsound(m) {
   return `
   <h1 class="titulo-vista">NayarSound</h1>
   ${alertaSinDj(m)}
-  ${tarjetaGasto()}
-  ${tarjetaPublicidadTepic(ns.publicidadTepic)}
-  ${tarjetaAmal(ns.publicidadTepic)}
   <div class="pf">${operacionNs(ns.operacion, m, ns.restanteMes)}</div>
+  ${tarjetaGasto()}
+  <div class="rejilla-dos rejilla-pub">${tarjetaPublicidadTepic(ns.publicidadTepic)}${tarjetaAmal(ns.publicidadTepic)}</div>
   <div class="rejilla-ns">
     ${tarjetaAgenda(ns.agenda, m.hoy.idx)}
     ${tarjetaDeuda(ns.deuda)}
