@@ -289,7 +289,8 @@ await page.fill('#buscar', '');
 assert.equal(await page.locator('tr.evento').count(), 7);
 
 // 3b) Pestaña FINALIZADOS: los del mes que ya pasaron, el más reciente arriba, y se pueden editar
-assert.deepEqual(await page.locator('.pestana').allTextContents(), ['Eventos', 'Finalizados', 'Mapa', 'DJs']);
+assert.deepEqual(await page.locator('.pestana').allTextContents(), ['Eventos', 'Finalizados', 'Mapa', 'DJs', 'Por reagendarReagendar']);
+assert.equal(await page.locator('#nEspera').isVisible(), false, 'nadie esperando: sin numerito');
 await page.click('.pestana[data-vista="fin"]');
 assert.equal(await page.locator('.pestana.activa').textContent(), 'Finalizados');
 assert.equal(await page.locator('tr.evento').count(), 2); // 22 dic y 5 dic (el de hace 20 días ya viene: es de este mes)
@@ -1014,6 +1015,112 @@ assert.equal(await movil.locator('#djfSonido .chip.activo').textContent(), 'ALIE
 if (CAPTURAS) await movil.locator('#djForm').screenshot({ path: path.join(CAPTURAS, 'agenda-djs-editar-celular.png') });
 await movil.click('#djForm .btn[data-dj-cancelar]');
 assert.equal(await movil.locator('#djForm').isVisible(), false);
+
+// 12) POR REAGENDAR: el cliente canceló y quiere otra fecha. Sale de la agenda a su propia pestaña con su anticipo.
+await page.click('.pestana[data-vista="agenda"]');
+await page.click('#btnCancelar');
+assert.equal(await page.locator('#btnEspera').isVisible(), false, 'solo al editar');
+const enTabla = () => h.tabla.range.endRowIndex;
+const finAntes = enTabla();
+await page.locator('tr.evento', { hasText: 'Sofía Ficticia' }).locator('td.c-cliente').first().click();
+assert.equal(await page.locator('#btnEspera').isVisible(), true);
+// Cancelar el aviso no mueve nada
+let avisoEspera = [];
+page.once('dialog', (d) => { avisoEspera.push(d.message()); d.dismiss(); });
+await page.click('#btnEspera');
+await page.waitForTimeout(300);
+assert.match(avisoEspera[0], /^POR REAGENDAR\n.* · Sofía Ficticia · anticipo \$500\n\nSale de la agenda/);
+assert.equal(enTabla(), finAntes);
+assert.equal(h.espera(), null);
+if (CAPTURAS) await page.locator('#panelForm').screenshot({ path: path.join(CAPTURAS, 'agenda-espera-boton.png') });
+page.once('dialog', (d) => d.accept('Se enfermó la festejada, quiere enero'));
+await page.click('#btnEspera');
+await page.waitForFunction(() => /Pasó a POR REAGENDAR/.test(document.querySelector('#toast').textContent));
+assert.equal(enTabla(), finAntes - 1, 'salió de la tabla');
+assert.equal(await page.locator('tr.evento', { hasText: 'Sofía Ficticia' }).count(), 0);
+assert.equal(h.filaEspera(2)['NOMBRE CLIENTE'], 'Sofía Ficticia');
+assert.equal(h.filaEspera(2).NOTA, 'Se enfermó la festejada, quiere enero');
+assert.equal(h.filaEspera(2).ANTICIPO, 500);
+assert.equal(await page.locator('#tituloForm').textContent(), 'Agendar');
+assert.equal(await page.locator('#nEspera').textContent(), '1');
+// Uno viejo (más de 30 días esperando) puesto desde la hoja
+h.espera().filas.push(['EN ESPERA', HOY - 45, '', '', '', '', 'OSVALDO', 'LEON', 'DJ UNO', 'MACKIE', HOY - 50, 'BODA', 0.75, 5, 4770001234, '', '', 3500, 1000, 0, '', '', '', '', 'Cliente Olvidado']);
+await page.click('#btnActualizar');
+await page.waitForFunction(() => document.querySelector('#nEspera').textContent === '2');
+assert.equal(await page.locator('#nEspera.viejo').count(), 1, 'se marca si alguien lleva 30 días o más');
+await page.click('.pestana[data-vista="espera"]');
+await page.waitForSelector('#espLista .esp-item');
+assert.equal(await page.locator('.tabla-caja').isVisible(), false);
+assert.equal(await page.locator('#vistaDjs').isVisible(), false);
+assert.equal(await page.locator('#espResumen').textContent(), '2 clientes esperando · $1,500 en anticipos · 1 con 30 días o más');
+assert.deepEqual(await page.locator('.esp-nombre').allTextContents(), ['Cliente Olvidado 💬 477 000 1234', 'Sofía Ficticia 💬 477 000 0112'], 'el que lleva más esperando, arriba');
+const olvidado = page.locator('.esp-item', { hasText: 'Cliente Olvidado' });
+assert.equal(await olvidado.evaluate((x) => x.classList.contains('viejo')), true);
+assert.equal(await olvidado.locator('.esp-dias').textContent(), '⚠ 45 días esperando: dale seguimiento (desde mar 10 nov)');
+assert.equal(await olvidado.locator('.esp-dinero').textContent(), 'Anticipo $1,000 de $3,500');
+const sofia = page.locator('.esp-item', { hasText: 'Sofía Ficticia' });
+assert.equal(await sofia.locator('.esp-nota').textContent(), '«Se enfermó la festejada, quiere enero»');
+assert.match(await sofia.locator('.esp-det').textContent(), /^GUADALAJARAPOSADA · era el .+ 2027 · 6–11 pmDJ DOS$/);
+assert.equal(await sofia.locator('.esp-dias').textContent(), 'Esperando 0 días (desde vie 25 dic)');
+assert.equal(await sofia.locator('.esp-nombre a').getAttribute('href'), 'https://wa.me/524770000112');
+if (CAPTURAS) await page.locator('#vistaEspera').screenshot({ path: path.join(CAPTURAS, 'agenda-espera.png') });
+// CANCELAR: pregunta qué pasó con el anticipo; «sigue esperando» no cambia nada
+await olvidado.locator('[data-esp-cancelar]').click();
+assert.equal(await page.locator('.dj-confirma').textContent(), '¿Ya no se hace? El anticipo de $1,000:SE DEVOLVIÓSE QUEDÓNO, SIGUE ESPERANDO');
+if (CAPTURAS) await page.locator('#vistaEspera').screenshot({ path: path.join(CAPTURAS, 'agenda-espera-cancelar.png') });
+await page.click('[data-esp-no]');
+assert.equal(await page.locator('.dj-confirma').count(), 0);
+await olvidado.locator('[data-esp-cancelar]').click();
+await page.click('[data-esp-final="SE QUEDÓ"]');
+await page.waitForFunction(() => document.querySelector('#toast').textContent === 'Cancelado: Cliente Olvidado (anticipo se quedó).');
+assert.deepEqual([h.filaEspera(3).ESTADO, h.filaEspera(3)['ANTICIPO FINAL'], h.filaEspera(3).CIERRE], ['CANCELADO', 'SE QUEDÓ', HOY]);
+assert.equal(await page.locator('#nEspera').textContent(), '1');
+assert.equal(await page.locator('#nEspera.viejo').count(), 0);
+assert.equal(await page.locator('#espResumen').textContent(), '1 cliente esperando · $500 en anticipos');
+assert.equal(await page.locator('.esp-item').count(), 1, 'los cancelados no se ven si no se piden');
+assert.equal(await page.locator('#espTxtCancelados').textContent(), 'Ver cancelados (1)');
+await page.check('#espCancelados');
+assert.equal(await page.locator('.esp-item.cancelado .esp-estado').textContent(), 'CANCELADO el vie 25 dic · anticipo se quedó');
+// Por si se canceló por error, regresa a la espera
+await page.click('.esp-item.cancelado [data-esp-volver]');
+await page.waitForFunction(() => /regresó a la lista de espera/.test(document.querySelector('#toast').textContent));
+assert.equal(h.filaEspera(3).ESTADO, 'EN ESPERA');
+assert.equal(await page.locator('#nEspera').textContent(), '2');
+// REAGENDAR: el formulario se llena con sus datos, sin fecha; al agendar sale de la lista
+await sofia.locator('[data-esp-reagendar]').click();
+assert.match(await page.locator('#tituloForm').textContent(), /^ReagendarSofía Ficticia · anticipo \$500/);
+assert.equal(await page.inputValue('input[name=fecha]'), '');
+assert.equal(await page.inputValue('input[name=nombre]'), 'Sofía Ficticia');
+assert.equal(await page.inputValue('input[name=anticipo]'), '500');
+assert.equal(await page.locator('#btnGuardar').textContent(), 'AGENDAR');
+assert.equal(await page.locator('#btnEliminar').isVisible(), false);
+assert.equal(await page.locator('#btnEspera').isVisible(), false);
+if (CAPTURAS) await page.locator('#panelForm').screenshot({ path: path.join(CAPTURAS, 'agenda-reagendar.png') });
+await page.click('#btnGuardar');
+await page.waitForSelector('#errores:not([hidden])');
+assert.match(await page.locator('#errores').textContent(), /fecha/i, 'falta la fecha nueva');
+await page.fill('input[name=fecha]', iso(30));
+await page.click('#btnGuardar');
+await page.waitForFunction(() => /Reagendado/.test(document.querySelector('#toast').textContent));
+assert.equal(await page.locator('.pestana[data-vista="agenda"]').getAttribute('aria-selected'), 'true', 'regresa a la agenda');
+assert.equal(await page.locator('tr.evento', { hasText: 'Sofía Ficticia' }).count(), 1);
+assert.equal(enTabla(), finAntes, 'volvió a la tabla');
+assert.equal(h.espera().filas.length, 2, 'ya no está en la lista');
+assert.equal(h.filaEspera(2)['NOMBRE CLIENTE'], 'Cliente Olvidado');
+assert.equal(await page.locator('#nEspera').textContent(), '1');
+assert.equal(await page.locator('#tituloForm').textContent(), 'Agendar');
+// En celular cabe (pestañas incluidas)
+await movil.click('#btnActualizar');
+await movil.waitForFunction(() => document.querySelector('#nEspera').textContent === '1');
+await movil.click('.pestana[data-vista="espera"]');
+await movil.waitForSelector('#espLista .esp-item');
+assert.ok(await movil.evaluate(() => document.documentElement.scrollWidth) <= 390, 'la lista por reagendar cabe en celular');
+const pestanasMovil = await movil.evaluate(() => { const r = document.querySelector('.pestana[data-vista="espera"]').getBoundingClientRect(); return r.right; });
+assert.ok(pestanasMovil <= 390, 'las pestañas caben en celular: ' + pestanasMovil);
+await movil.locator('.esp-item [data-esp-cancelar]').click();
+assert.ok(await movil.evaluate(() => document.documentElement.scrollWidth) <= 390, 'el aviso de cancelar cabe en celular');
+if (CAPTURAS) await movil.screenshot({ path: path.join(CAPTURAS, 'agenda-espera-celular.png'), fullPage: false });
+await movil.click('[data-esp-no]');
 
 await browser.close();
 fs.rmSync(TEMP, { recursive: true, force: true });

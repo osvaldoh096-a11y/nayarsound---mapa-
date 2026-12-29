@@ -285,7 +285,7 @@
   .lista-barra .chip { height: 30px; }
   /* Pestañas: EVENTOS (de hoy en adelante) y FINALIZADOS (los del mes que ya pasaron) */
   .pestanas { display: inline-flex; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; background: var(--panel); }
-  .pestana { appearance: none; border: 0; background: none; margin: 0; padding: 0 12px; height: 32px; font-family: var(--titulo); font-weight: 700; font-size: 13px; letter-spacing: .03em; text-transform: uppercase; color: var(--text); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .pestana { appearance: none; border: 0; background: none; margin: 0; padding: 0 12px; height: 32px; white-space: nowrap; font-family: var(--titulo); font-weight: 700; font-size: 13px; letter-spacing: .03em; text-transform: uppercase; color: var(--text); cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .pestana + .pestana { border-left: 1px solid var(--line2); }
   .pestana.activa { background: var(--text); color: #fff; }
   .pestana:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; }
@@ -346,6 +346,30 @@
   .marca-si { display: inline-block; font-size: 10.5px; font-weight: 600; color: var(--amarillo); background: var(--nota); border: 1px solid var(--nota-borde); border-radius: 4px; padding: 0 6px; margin-right: 4px; }
   .acc-fila { display: flex; gap: 4px; }
   .vacio { text-align: center; color: var(--muted); padding: 26px !important; }
+
+  /* POR REAGENDAR: eventos cancelados que esperan otra fecha */
+  .btn-espera { color: var(--amarillo); border-color: var(--nota-borde); background: var(--nota); }
+  .btn-espera:hover { color: #fff; background: var(--amarillo); border-color: var(--amarillo); }
+  .pestana-n { display: inline-block; margin-left: 6px; min-width: 18px; padding: 1px 5px; border-radius: 9px; font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: 0; background: var(--line2); color: var(--text); vertical-align: 1px; }
+  .pestana-n.viejo { background: var(--naranja); color: #fff; }
+  .esp-resumen { font-size: 13px; color: var(--suave); }
+  .esp-resumen b { color: var(--text); }
+  .esp-resumen .falta { font-weight: 600; }
+  .esp-item { display: grid; grid-template-columns: 1fr auto; gap: 6px 14px; align-items: start; padding: 10px 12px; font-size: 13px; }
+  .esp-item + .esp-item { border-top: 1px solid var(--regla); }
+  .esp-item.viejo { background: #fff4ec; }
+  .esp-item.cancelado { color: var(--suave); }
+  .esp-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .esp-nombre { font-weight: 700; letter-spacing: .02em; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+  .esp-nombre a { font-weight: 500; }
+  .esp-det { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; color: var(--suave); }
+  .esp-dinero b { color: var(--text); }
+  .esp-nota { font-style: italic; color: var(--suave); }
+  .esp-dias { font-family: var(--mono); font-size: 11px; letter-spacing: .03em; color: var(--suave); }
+  .esp-item.viejo .esp-dias { color: var(--naranja); font-weight: 600; }
+  .esp-estado { font-family: var(--mono); font-size: 11px; letter-spacing: .03em; font-weight: 600; color: #c62828; }
+  .esp-item .dj-btns { flex-direction: column; align-items: stretch; }
+  .esp-item .dj-btns .btn { justify-content: center; }
 
   /* Pestaña DJs: la lista de DATA (ciudad, nombre, ubicación, sonido, teléfono) */
   .djs-barra { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-bottom: 10px; }
@@ -410,6 +434,9 @@
     .c-dj .pill { max-width: 74px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
   }
   @media (max-width: 600px) {
+    .pestana { padding: 0 8px; font-size: 12px; }
+    .pestana-n { margin-left: 4px; }
+    .botones { flex-wrap: wrap; }
     main { padding: 10px 8px 60px; }
     .barra { padding: 8px 10px; }
     .bloques { grid-template-columns: 1fr; }
@@ -508,6 +535,7 @@
         <div class="campo w-dinero"><span>Resta</span><b id="resta" class="resta">$0</b></div>
         <div class="botones">
           <button type="button" id="btnEliminar" class="btn btn-borrar" hidden>ELIMINAR</button>
+          <button type="button" id="btnEspera" class="btn btn-espera" hidden title="Se canceló y espera otra fecha: sale de la agenda y queda en la lista con su anticipo">POR REAGENDAR</button>
           <button type="button" id="btnCancelar" class="btn">CANCELAR</button>
           <button type="submit" id="btnGuardar" class="btn btn-acento">GUARDAR</button>
         </div>
@@ -523,6 +551,7 @@
         <button type="button" role="tab" class="pestana" data-vista="fin" aria-selected="false">Finalizados</button>
         <button type="button" role="tab" class="pestana" data-vista="mapa" aria-selected="false">Mapa</button>
         <button type="button" role="tab" class="pestana" data-vista="djs" aria-selected="false">DJs</button>
+        <button type="button" role="tab" class="pestana" data-vista="espera" aria-selected="false"><span class="t-largo">Por reagendar</span><span class="t-corto">Reagendar</span><span id="nEspera" class="pestana-n" hidden></span></button>
       </div>
       <span id="conteo" class="badge"></span>
       <input type="search" id="buscar" placeholder="Buscar">
@@ -541,6 +570,13 @@
         </thead>
         <tbody id="lista"></tbody>
       </table>
+    </div>
+    <div id="vistaEspera" class="esp-vista" hidden>
+      <div class="djs-barra">
+        <span id="espResumen" class="esp-resumen"></span>
+        <label class="toggle"><input type="checkbox" id="espCancelados"><span id="espTxtCancelados">Ver cancelados</span></label>
+      </div>
+      <div id="espLista" class="djs-lista"></div>
     </div>
     <div id="vistaDjs" class="djs-vista" hidden>
       <div class="djs-barra">
@@ -874,6 +910,7 @@
     var primera = !S.datos;
     S.ultimaCarga = Date.now();
     $('leido').textContent = d.leido + (d.versionServidor ? ' · V' + d.versionServidor : '');
+    pintarPestanaEspera(d.espera);
     // Si nada cambió desde la última lectura, no se vuelve a dibujar (la PC vieja lo agradece).
     var huella = JSON.stringify([d.hoy, d.eventos, d.listas]);
     if (!primera && huella === S.huellaDatos) return;
@@ -1059,6 +1096,8 @@
     $('tituloForm').innerHTML = 'Agendar';
     $('btnGuardar').textContent = 'GUARDAR';
     $('btnEliminar').hidden = true;
+    $('btnEspera').hidden = true;
+    S.reagendar = null;
     cerrarCercano();
     $('errores').hidden = true;
     Array.prototype.forEach.call(form.querySelectorAll('.campo.error'), function (c) { c.classList.remove('error'); });
@@ -1103,6 +1142,7 @@
       (ev.nombre ? ' · ' + esc(ev.nombre) : '') + '</span>';
     $('btnGuardar').textContent = 'GUARDAR';
     $('btnEliminar').hidden = false;
+    $('btnEspera').hidden = false;
     vistaFecha('fecha');
     vistaFecha('fechaAnticipo');
     mostrarForm(true);
@@ -1207,6 +1247,8 @@
     btn.textContent = 'GUARDANDO…';
     var pedido = { campos: c };
     if (S.edicion) { pedido.fila = S.edicion.fila; pedido.huella = S.edicion.huella; }
+    var eraReagendar = !S.edicion && !!S.reagendar;
+    if (eraReagendar) pedido.reagendar = { fila: S.reagendar.fila, huella: S.reagendar.huella };
     var eraEdicion = !!S.edicion;
     var mio = ++S.pedido;
     S.guardando = true;
@@ -1225,7 +1267,11 @@
       $('buscar').value = '';
       limpiarForm();
       recibir(r.datos);
-      toast(r.aviso || 'Guardado ✅');
+      toast(r.aviso || (eraReagendar ? 'Reagendado ✅ Ya está en la agenda' : 'Guardado ✅'));
+      if (eraReagendar) {
+        S.esp.lista = null; // la lista cambió: se vuelve a leer al abrirla
+        if (S.vista !== 'agenda') document.querySelector('.pestana[data-vista="agenda"]').click();
+      }
       var el = document.querySelector('tr.resaltado');
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, function (msg) {
@@ -2335,7 +2381,11 @@
     if (b) elegirDjMapa(Number(b.getAttribute('data-ver')));
   });
   $('btnMostrarForm').addEventListener('click', function () { limpiarForm(); mostrarForm(true); });
-  $('btnActualizar').addEventListener('click', function () { cargar(false); if (S.vista === 'djs') abrirDjs(); });
+  $('btnActualizar').addEventListener('click', function () {
+    cargar(false);
+    if (S.vista === 'djs') abrirDjs();
+    if (S.vista === 'espera') abrirEspera();
+  });
   form.elements.total.addEventListener('input', calcularResta);
   form.elements.anticipo.addEventListener('input', function () {
     calcularResta();
@@ -2403,15 +2453,192 @@
         x.classList.toggle('activa', activa);
         x.setAttribute('aria-selected', String(activa));
       });
-      var mapa = S.vista === 'mapa', djs = S.vista === 'djs', tabla = !mapa && !djs;
+      var mapa = S.vista === 'mapa', djs = S.vista === 'djs', espera = S.vista === 'espera', tabla = !mapa && !djs && !espera;
       ['conteo', 'buscar', 'filtroCiudad'].forEach(function (id) { $(id).hidden = !tabla; });
       document.querySelector('.tabla-caja').hidden = !tabla;
       $('vistaMapa').hidden = !mapa;
       $('vistaDjs').hidden = !djs;
+      $('vistaEspera').hidden = !espera;
       pintarLista();
       if (mapa) abrirMapa();
       if (djs) abrirDjs();
+      if (espera) abrirEspera();
     });
+  });
+
+  /* ---------- POR REAGENDAR: eventos cancelados que esperan otra fecha (pestaña propia en la hoja) ---------- */
+  S.esp = { lista: null, hoy: 0, diasAviso: 30, pedido: 0, cancelar: null };
+
+  function pintarPestanaEspera(r) {
+    var b = $('nEspera');
+    b.hidden = !r || !r.n;
+    b.textContent = r && r.n ? r.n : '';
+    if (!r) return;
+    b.classList.toggle('viejo', r.viejos > 0);
+    b.title = r.viejos ? r.viejos + ' con 30 días o más esperando' : '';
+  }
+  // Desde el formulario (al editar): sale de la agenda y queda en la lista con su anticipo.
+  function pasarAEspera() {
+    if (!S.edicion) return;
+    var ed = S.edicion;
+    var ev = S.datos.eventos.filter(function (e) { return e.fila === ed.fila && e.huella === ed.huella; })[0] || {};
+    var detalle = [textoDiaCorto(ed.fecha), ev.nombre || ev.telefono || '', num(ev.anticipo) ? 'anticipo ' + dinero.format(ev.anticipo) : ''].filter(Boolean).join(' · ');
+    var nota = window.prompt('POR REAGENDAR\n' + detalle + '\n\nSale de la agenda y queda en la lista «Por reagendar» con todos sus datos y su anticipo.\n\nNota (opcional): ¿qué dijo el cliente?', '');
+    if (nota === null) return;
+    var btn = $('btnEspera');
+    btn.disabled = true;
+    btn.textContent = 'PASANDO…';
+    var mio = ++S.pedido;
+    S.guardando = true;
+    function listo() {
+      S.guardando = false;
+      btn.disabled = false;
+      btn.textContent = 'POR REAGENDAR';
+    }
+    llamar('servidor', ['porReagendar', { fila: ed.fila, huella: ed.huella, nota: nota }], function (r) {
+      listo();
+      S.aplicado = Math.max(S.aplicado, mio);
+      S.esp.lista = null;
+      limpiarForm();
+      recibir(r.datos);
+      toast(r.aviso || 'Pasó a POR REAGENDAR ✅');
+    }, function (msg) {
+      listo();
+      mostrarErrores(msg);
+    });
+  }
+
+  function abrirEspera() {
+    if (!S.esp.lista) $('espLista').innerHTML = '<div class="djs-msg">Cargando…</div>';
+    var mio = ++S.esp.pedido;
+    llamar('servidor', ['espera'], function (r) {
+      if (mio !== S.esp.pedido) return;
+      ponerListaEspera(r.lista);
+      S.esp.hoy = r.hoy;
+      S.esp.diasAviso = r.diasAviso;
+      pintarEspera();
+    }, function (msg) {
+      if (mio !== S.esp.pedido) return;
+      $('espLista').innerHTML = '<div class="djs-msg mal">' + esc(msg) + '</div>';
+      $('espResumen').textContent = '';
+    });
+  }
+  function ponerListaEspera(lista) {
+    S.esp.lista = lista;
+    if (S.esp.cancelar && !lista.some(function (x) { return x.fila === S.esp.cancelar; })) S.esp.cancelar = null;
+  }
+  function itemEspera(fila) {
+    return (S.esp.lista || []).filter(function (x) { return x.fila === Number(fila); })[0] || null;
+  }
+  function diasEsperando(x) { return esNumero(x.desde) ? Math.max(0, S.esp.hoy - x.desde) : null; }
+
+  function pintarEspera() {
+    var lista = S.esp.lista || [];
+    var espera = lista.filter(function (x) { return x.estado !== 'CANCELADO'; }).sort(function (a, b) { return num(a.desde) - num(b.desde) || a.fila - b.fila; });
+    var cancelados = lista.filter(function (x) { return x.estado === 'CANCELADO'; }).sort(function (a, b) { return num(b.cierre) - num(a.cierre) || b.fila - a.fila; });
+    var ver = $('espCancelados').checked;
+    $('espTxtCancelados').textContent = 'Ver cancelados (' + cancelados.length + ')';
+    $('espCancelados').closest('.toggle').hidden = !cancelados.length;
+    var anticipos = espera.reduce(function (s, x) { return s + num(x.evento.anticipo); }, 0);
+    var viejos = espera.filter(function (x) { return diasEsperando(x) >= S.esp.diasAviso; }).length;
+    $('espResumen').innerHTML = espera.length
+      ? '<b>' + espera.length + (espera.length === 1 ? ' cliente' : ' clientes') + '</b> esperando' +
+        (anticipos ? ' · <b>' + dinero.format(anticipos) + '</b> en anticipos' : '') +
+        (viejos ? ' · <span class="falta">' + viejos + ' con ' + S.esp.diasAviso + ' días o más</span>' : '')
+      : '';
+    var html = '';
+    if (espera.length) html += '<div class="djs-grupo"><div class="djs-grupo-cab">EN ESPERA</div>' + espera.map(htmlEspera).join('') + '</div>';
+    else html += '<div class="djs-vacio">No hay clientes por reagendar.<br>Cuando un cliente cancele y quiera otra fecha: abre su evento y toca «POR REAGENDAR».</div>';
+    if (ver && cancelados.length) html += '<div class="djs-grupo"><div class="djs-grupo-cab">CANCELADOS</div>' + cancelados.map(htmlEspera).join('') + '</div>';
+    $('espLista').innerHTML = html;
+  }
+  function htmlEspera(x) {
+    var e = x.evento, cancelado = x.estado === 'CANCELADO';
+    var dias = diasEsperando(x);
+    var viejo = !cancelado && dias !== null && dias >= S.esp.diasAviso;
+    var wa = enlaceWhats(e.telefono);
+    var tel = e.telefono !== '' ? (wa ? '<a href="' + wa + '" target="_blank" rel="noopener">💬 ' + esc(telefonoTexto(e.telefono)) + '</a>' : esc(e.telefono)) : '';
+    var hor = horario12(e.inicio, e.horas);
+    var texto = [esc(e.tipoEvento || ''), esNumero(e.fecha) ? 'era el ' + esc(textoDiaCorto(e.fecha, true)) : '',
+      hor ? esc(hor.join('')) : ''].filter(Boolean).join(' · ');
+    var det = chipColor('ciudad', e.ciudad) + (texto ? '<span>' + texto + '</span>' : '') + chipColor('dj', e.dj);
+    var dinero1 = num(e.anticipo)
+      ? 'Anticipo <b>' + dinero.format(e.anticipo) + '</b>' + (num(e.total) ? ' de ' + dinero.format(e.total) : '')
+      : (num(e.total) ? 'Sin anticipo · total ' + dinero.format(e.total) : 'Sin anticipo');
+    var estado = cancelado
+      ? '<div class="esp-estado">CANCELADO' + (esNumero(x.cierre) ? ' el ' + esc(textoDiaCorto(x.cierre)) : '') + (x.anticipoFinal ? ' · anticipo ' + esc(x.anticipoFinal.toLowerCase()) : '') + '</div>'
+      : '<div class="esp-dias">' + (dias === null ? '' : viejo ? '⚠ ' + dias + ' días esperando: dale seguimiento' : 'Esperando ' + dias + (dias === 1 ? ' día' : ' días')) +
+        (esNumero(x.desde) ? ' (desde ' + esc(textoDiaCorto(x.desde)) + ')' : '') + '</div>';
+    var html = '<div class="esp-item' + (viejo ? ' viejo' : '') + (cancelado ? ' cancelado' : '') + '" data-esp-fila="' + x.fila + '">' +
+      '<div class="esp-info">' +
+        '<div class="esp-nombre">' + esc(e.nombre || 'Sin nombre') + (tel ? ' ' + tel : '') + '</div>' +
+        '<div class="esp-det">' + det + '</div>' +
+        '<div class="esp-dinero">' + dinero1 + '</div>' +
+        (x.nota ? '<div class="esp-nota">«' + esc(x.nota) + '»</div>' : '') +
+        estado +
+      '</div>' +
+      '<div class="dj-btns"><button type="button" class="btn btn-chico btn-acento" data-esp-reagendar="' + x.fila + '">REAGENDAR</button>' +
+      (cancelado
+        ? '<button type="button" class="btn btn-chico" data-esp-volver="' + x.fila + '">VOLVER A ESPERA</button>'
+        : '<button type="button" class="btn btn-chico btn-borrar" data-esp-cancelar="' + x.fila + '">CANCELAR</button>') +
+      '</div>';
+    if (S.esp.cancelar === x.fila && !cancelado) {
+      html += '<div class="dj-confirma">' + (num(e.anticipo)
+        ? '¿Ya no se hace? El anticipo de ' + dinero.format(e.anticipo) + ':' +
+          '<button type="button" class="btn btn-rojo" data-esp-final="DEVUELTO">SE DEVOLVIÓ</button>' +
+          '<button type="button" class="btn btn-rojo" data-esp-final="SE QUEDÓ">SE QUEDÓ</button>' +
+          '<button type="button" class="btn" data-esp-no>NO, SIGUE ESPERANDO</button>'
+        : '¿Cancelar definitivamente?' +
+          '<button type="button" class="btn btn-rojo" data-esp-final="">SÍ, CANCELAR</button>' +
+          '<button type="button" class="btn" data-esp-no>NO</button>') + '</div>';
+    }
+    return html + '</div>';
+  }
+  // REAGENDAR: el formulario se llena con sus datos; falta la fecha nueva (y revisar hora y DJ).
+  function reagendar(x) {
+    var e = x.evento;
+    llenarForm(Object.assign({}, e, { fila: null, huella: null, fecha: esNumero(e.fecha) ? e.fecha : S.esp.hoy }));
+    S.edicion = null;
+    S.reagendar = { fila: x.fila, huella: x.huella };
+    var f = form.elements;
+    f.fecha.value = '';
+    f.horasExtra.value = '';
+    $('tituloForm').innerHTML = 'Reagendar<span class="editando">' + esc(e.nombre || telefonoTexto(e.telefono) || 'cliente') +
+      (num(e.anticipo) ? ' · anticipo ' + esc(dinero.format(e.anticipo)) : '') + '</span>';
+    $('btnEliminar').hidden = true;
+    $('btnEspera').hidden = true;
+    $('btnGuardar').textContent = 'AGENDAR';
+    vistaFecha('fecha');
+    ajustarHorasExtra();
+    revisarOcupados();
+    marcarEdicion();
+    f.fecha.focus({ preventScroll: true });
+  }
+  function estadoEspera(x, estado, anticipo, btn) {
+    if (btn) { btn.disabled = true; btn.textContent = 'GUARDANDO…'; }
+    llamar('servidor', ['estadoEspera', { fila: x.fila, huella: x.huella, estado: estado, anticipo: anticipo }], function (r) {
+      S.esp.cancelar = null;
+      ponerListaEspera(r.lista);
+      pintarEspera();
+      pintarPestanaEspera(r.datos.espera);
+      toast(r.mensaje);
+    }, function (msg) {
+      S.esp.cancelar = null;
+      toast(msg);
+      abrirEspera();
+    });
+  }
+  $('btnEspera').addEventListener('click', pasarAEspera);
+  $('espCancelados').addEventListener('change', pintarEspera);
+  $('espLista').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button');
+    if (!b) return;
+    var x;
+    if (b.hasAttribute('data-esp-reagendar')) { x = itemEspera(b.getAttribute('data-esp-reagendar')); if (x) reagendar(x); }
+    else if (b.hasAttribute('data-esp-cancelar')) { S.esp.cancelar = Number(b.getAttribute('data-esp-cancelar')); pintarEspera(); }
+    else if (b.hasAttribute('data-esp-no')) { S.esp.cancelar = null; pintarEspera(); }
+    else if (b.hasAttribute('data-esp-final')) { x = itemEspera(S.esp.cancelar); if (x) estadoEspera(x, 'CANCELADO', b.getAttribute('data-esp-final'), b); }
+    else if (b.hasAttribute('data-esp-volver')) { x = itemEspera(b.getAttribute('data-esp-volver')); if (x) estadoEspera(x, 'EN ESPERA', '', b); }
   });
 
   /* ---------- DJs: la lista de la pestaña DATA (de ahí salen DJ CERCANO, OPTIMIZAR y el mapa) ---------- */

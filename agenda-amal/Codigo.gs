@@ -12,7 +12,7 @@
 
 // Versión de este archivo. SÚBELA EN CADA CAMBIO: la copia instalada en Apps Script
 // descarga este archivo de GitHub y lo usa solo si su versión es más nueva que la suya.
-const VERSION_SERVIDOR = 15;
+const VERSION_SERVIDOR = 16;
 
 const CONFIG = {
   TABLA: 'TABLA AGENDA', // nombre de la tabla de eventos
@@ -242,7 +242,7 @@ function guardarEvento(datos) { return funcion_('guardarEvento')(datos); }
 /** Para funciones nuevas sin pegar código: la página puede llamar servidor('nombre', dato). */
 function servidor(nombre, dato) { return funcion_(String(nombre))(dato); }
 
-const API_PUBLICA = { obtenerDatos: obtenerDatos_, guardarEvento: guardarEvento_, eliminarEvento: eliminarEvento_, djCercano: djCercano_, optimizar: optimizar_, rechazo: anotarRechazo_, deshacerRechazo: deshacerRechazo_, djs: djs_, guardarDj: guardarDj_, quitarDj: quitarDj_, mapa: mapa_, rutaDj: rutaDj_, pagina: paginaHtml_, salida: salidaHtml_ };
+const API_PUBLICA = { obtenerDatos: obtenerDatos_, guardarEvento: guardarEvento_, eliminarEvento: eliminarEvento_, djCercano: djCercano_, optimizar: optimizar_, rechazo: anotarRechazo_, deshacerRechazo: deshacerRechazo_, djs: djs_, guardarDj: guardarDj_, quitarDj: quitarDj_, mapa: mapa_, rutaDj: rutaDj_, pagina: paginaHtml_, salida: salidaHtml_, porReagendar: porReagendar_, espera: listaEspera_, estadoEspera: estadoEspera_ };
 
 function funcion_(nombre) {
   const api = servidorRemoto_() || API_PUBLICA;
@@ -306,8 +306,13 @@ function guardarEvento_(datos) {
   try {
     let t = leer_();
     const valores = convertir_(datos.campos, t.listas);
-    t = absorberAbajo_(t);
     const editar = !!datos.fila;
+    // Reagendar: el evento sale de la lista POR REAGENDAR al quedar en la agenda.
+    let espera = null;
+    if (datos.reagendar && !editar) {
+      espera = buscarEnEspera_(t, datos.reagendar);
+    }
+    t = absorberAbajo_(t);
     let fila;
     if (editar) {
       fila = localizar_(t, Number(datos.fila), String(datos.huella || ''));
@@ -328,6 +333,15 @@ function guardarEvento_(datos) {
       }
     } catch (e) {
       aviso = 'Se guardó, pero no pude ordenar la tabla por fecha. Ordénala desde la hoja.';
+    }
+    if (espera) {
+      try {
+        borrarDeEspera_(t, espera);
+        SpreadsheetApp.flush();
+        t = leer_();
+      } catch (e) {
+        aviso = 'Se agendó, pero no pude quitarlo de la lista POR REAGENDAR. Quítalo desde la hoja (fila ' + espera.fila + ').';
+      }
     }
     return {
       ok: true,
@@ -353,75 +367,80 @@ function eliminarEvento_(datos) {
     throw new Error('Alguien más está guardando en la hoja. Espera unos segundos y vuelve a intentar.');
   }
   try {
-    let t = leer_();
+    const t = leer_();
     const fila = localizar_(t, Number(datos.fila), String(datos.huella || ''));
-
-    // 1) Vaciar sus datos (las fórmulas REALIZADO y OP se quedan).
-    escribir_(t, fila, {});
-    SpreadsheetApp.flush();
-    t = leer_();
-
-    // 2) Subir los de abajo: se ordena por FECHA desde ese renglón hasta el último lleno
-    //    (ya estaban en orden, así que solo el renglón vacío baja al final).
-    let ultimaLlena = 0;
-    t.eventos.forEach(function (e) { if (!e.vacia) ultimaLlena = e.fila; });
-    if (ultimaLlena > fila) {
-      api_().Spreadsheets.batchUpdate({
-        requests: [{
-          sortRange: {
-            range: {
-              sheetId: t.hoja.sheetId,
-              startRowIndex: fila - 1,
-              endRowIndex: ultimaLlena,
-              startColumnIndex: t.c0,
-              endColumnIndex: t.c0 + t.nCols,
-            },
-            sortSpecs: [{ dimensionIndex: t.c0 + t.columnas.fecha, sortOrder: 'ASCENDING' }],
-          },
-        }],
-      }, t.id);
-      SpreadsheetApp.flush();
-      t = leer_();
-    }
-
-    // 3) Quitar el último renglón de la tabla (ya vacío) y borrar sus fórmulas, para que quede
-    //    libre como antes de agregar el evento. Si no quedó vacío, no se toca nada más.
-    let aviso = '';
-    const ultimo = t.eventos[t.eventos.length - 1];
-    if (ultimo && ultimo.vacia && t.filaFin > t.fila0) {
-      const r = t.tabla.range;
-      api_().Spreadsheets.batchUpdate({
-        requests: [{
-          updateTable: {
-            table: {
-              tableId: t.tabla.tableId,
-              range: {
-                sheetId: t.hoja.sheetId,
-                startRowIndex: r.startRowIndex || 0,
-                endRowIndex: t.filaFin - 1,
-                startColumnIndex: t.c0,
-                endColumnIndex: t.c0 + t.nCols,
-              },
-            },
-            fields: 'range',
-          },
-        }],
-      }, t.id);
-      const vacios = [];
-      for (let i = 0; i < t.nCols; i++) vacios.push('');
-      api_().Spreadsheets.Values.batchUpdate({
-        valueInputOption: 'USER_ENTERED',
-        data: [{ range: rangoA1_(t.hoja.title, t.filaFin, t.c0 + 1, t.filaFin, t.c0 + t.nCols), values: [vacios] }],
-      }, t.id);
-      SpreadsheetApp.flush();
-      t = leer_();
-    } else {
-      aviso = 'Se eliminó, pero quedó un renglón vacío en la tabla. Bórralo desde la hoja.';
-    }
-    return { ok: true, aviso: aviso, datos: respuesta_(t) };
+    const r = quitarDeTabla_(t, fila);
+    return { ok: true, aviso: r.quedoVacio ? 'Se eliminó, pero quedó un renglón vacío en la tabla. Bórralo desde la hoja.' : '', datos: respuesta_(r.t) };
   } finally {
     candado.releaseLock();
   }
+}
+
+/** Saca de la tabla el evento de esa fila: los de abajo suben y la tabla queda un renglón más corta. */
+function quitarDeTabla_(t, fila) {
+  // 1) Vaciar sus datos (las fórmulas REALIZADO y OP se quedan).
+  escribir_(t, fila, {});
+  SpreadsheetApp.flush();
+  t = leer_();
+
+  // 2) Subir los de abajo: se ordena por FECHA desde ese renglón hasta el último lleno
+  //    (ya estaban en orden, así que solo el renglón vacío baja al final).
+  let ultimaLlena = 0;
+  t.eventos.forEach(function (e) { if (!e.vacia) ultimaLlena = e.fila; });
+  if (ultimaLlena > fila) {
+    api_().Spreadsheets.batchUpdate({
+      requests: [{
+        sortRange: {
+          range: {
+            sheetId: t.hoja.sheetId,
+            startRowIndex: fila - 1,
+            endRowIndex: ultimaLlena,
+            startColumnIndex: t.c0,
+            endColumnIndex: t.c0 + t.nCols,
+          },
+          sortSpecs: [{ dimensionIndex: t.c0 + t.columnas.fecha, sortOrder: 'ASCENDING' }],
+        },
+      }],
+    }, t.id);
+    SpreadsheetApp.flush();
+    t = leer_();
+  }
+
+  // 3) Quitar el último renglón de la tabla (ya vacío) y borrar sus fórmulas, para que quede
+  //    libre como antes de agregar el evento. Si no quedó vacío, no se toca nada más.
+  let quedoVacio = false;
+  const ultimo = t.eventos[t.eventos.length - 1];
+  if (ultimo && ultimo.vacia && t.filaFin > t.fila0) {
+    const r = t.tabla.range;
+    api_().Spreadsheets.batchUpdate({
+      requests: [{
+        updateTable: {
+          table: {
+            tableId: t.tabla.tableId,
+            range: {
+              sheetId: t.hoja.sheetId,
+              startRowIndex: r.startRowIndex || 0,
+              endRowIndex: t.filaFin - 1,
+              startColumnIndex: t.c0,
+              endColumnIndex: t.c0 + t.nCols,
+            },
+          },
+          fields: 'range',
+        },
+      }],
+    }, t.id);
+    const vacios = [];
+    for (let i = 0; i < t.nCols; i++) vacios.push('');
+    api_().Spreadsheets.Values.batchUpdate({
+      valueInputOption: 'USER_ENTERED',
+      data: [{ range: rangoA1_(t.hoja.title, t.filaFin, t.c0 + 1, t.filaFin, t.c0 + t.nCols), values: [vacios] }],
+    }, t.id);
+    SpreadsheetApp.flush();
+    t = leer_();
+  } else {
+    quedoVacio = true;
+  }
+  return { t: t, quedoVacio: quedoVacio };
 }
 
 /**
@@ -1128,6 +1147,250 @@ function mayusculas_(s) {
 }
 
 /* ------------------------------------------------------------------ */
+/* POR REAGENDAR: eventos que se cancelaron y esperan otra fecha.      */
+/* Viven en su propia pestaña (no en la tabla): no estorban en la      */
+/* agenda, no apartan DJs y su anticipo no se pierde.                  */
+/* ------------------------------------------------------------------ */
+
+const ESPERA = {
+  HOJA: 'POR REAGENDAR',
+  EXTRA: ['ESTADO', 'DESDE', 'NOTA', 'ANTICIPO FINAL', 'CIERRE'], // luego, las columnas del evento
+  EN_ESPERA: 'EN ESPERA',
+  CANCELADO: 'CANCELADO',
+  ANTICIPO_FINAL: ['DEVUELTO', 'SE QUEDÓ'],
+  DIAS_AVISO: 30,     // después de estos días esperando, se marca para darle seguimiento
+  ULTIMA_FILA: 5000,
+};
+
+function encabezadosEspera_() {
+  return ESPERA.EXTRA.concat(Object.keys(CAMPOS).map(function (k) { return CAMPOS[k]; }));
+}
+
+/**
+ * Pasa un evento de la agenda a la lista POR REAGENDAR (con todos sus datos y la nota) y lo quita
+ * de la tabla, como «Eliminar». La pestaña se crea la primera vez. dato = { fila, huella, nota? }.
+ */
+function porReagendar_(dato) {
+  if (!dato || typeof dato !== 'object' || !dato.fila) throw new Error('No llegó el evento.');
+  const nota = String(dato.nota || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+  const candado = LockService.getDocumentLock() || LockService.getScriptLock();
+  if (!candado.tryLock(30000)) {
+    throw new Error('Alguien más está guardando en la hoja. Espera unos segundos y vuelve a intentar.');
+  }
+  try {
+    let t = leer_();
+    const fila = localizar_(t, Number(dato.fila), String(dato.huella || ''));
+    const ev = t.eventos.find(function (e) { return e.fila === fila; });
+    let lista = leerEspera_(t);
+    if (!lista.hoja) {
+      crearEspera_(t);
+      t = leer_();
+      lista = leerEspera_(t);
+    }
+    const destino = lista.siguiente;
+    if (destino > ESPERA.ULTIMA_FILA) throw new Error('La lista POR REAGENDAR ya está llena (hasta la fila ' + ESPERA.ULTIMA_FILA + ').');
+    const faltan = destino - ((lista.hoja.gridProperties && lista.hoja.gridProperties.rowCount) || 0);
+    if (faltan > 0) {
+      api_().Spreadsheets.batchUpdate({ requests: [{ appendDimension: { sheetId: lista.hoja.sheetId, dimension: 'ROWS', length: faltan + 100 } }] }, t.id);
+    }
+    const valores = [ESPERA.EN_ESPERA, hoySerial_(t.tz), nota, '', ''].concat(Object.keys(CAMPOS).map(function (k) { return ev[k]; }));
+    escribirEspera_(t, lista.hoja, destino, valores);
+    SpreadsheetApp.flush();
+    let r;
+    try {
+      r = quitarDeTabla_(t, fila);
+    } catch (e) {
+      // Si no salió de la agenda, se borra lo anotado: el evento no debe quedar en los dos lados.
+      try { escribirEspera_(t, lista.hoja, destino, encabezadosEspera_().map(function () { return ''; })); } catch (e2) { /* se avisa abajo */ }
+      throw e;
+    }
+    return {
+      ok: true,
+      aviso: r.quedoVacio ? 'Pasó a POR REAGENDAR, pero quedó un renglón vacío en la tabla. Bórralo desde la hoja.' : '',
+      fila: destino,
+      datos: respuesta_(r.t),
+    };
+  } finally {
+    candado.releaseLock();
+  }
+}
+
+/** La lista POR REAGENDAR (en espera y cancelados). */
+function listaEspera_() {
+  const t = leer_();
+  return { lista: leerEspera_(t).filas, hoy: hoySerial_(t.tz), diasAviso: ESPERA.DIAS_AVISO };
+}
+
+/**
+ * Cancela definitivamente (estado CANCELADO, con qué pasó con el anticipo) o lo regresa a EN ESPERA.
+ * dato = { fila, huella, estado: 'CANCELADO' | 'EN ESPERA', anticipo?: 'DEVUELTO' | 'SE QUEDÓ' }.
+ */
+function estadoEspera_(dato) {
+  if (!dato || typeof dato !== 'object' || !dato.fila) throw new Error('No llegó el cliente.');
+  const cancelar = normal_(dato.estado) === ESPERA.CANCELADO;
+  if (!cancelar && normal_(dato.estado) !== ESPERA.EN_ESPERA) throw new Error('Estado no válido.');
+  const candado = LockService.getDocumentLock() || LockService.getScriptLock();
+  if (!candado.tryLock(30000)) {
+    throw new Error('Alguien más está guardando en la hoja. Espera unos segundos y vuelve a intentar.');
+  }
+  try {
+    const t = leer_();
+    const x = buscarEnEspera_(t, dato);
+    const conAnticipo = typeof x.evento.anticipo === 'number' && x.evento.anticipo > 0;
+    let anticipo = '';
+    if (cancelar) {
+      anticipo = ESPERA.ANTICIPO_FINAL.find(function (a) { return normal_(a) === normal_(dato.anticipo); }) || '';
+      if (conAnticipo && !anticipo) throw new Error('Falta decir si el anticipo se devolvió o se quedó.');
+    }
+    const extra = cancelar
+      ? [ESPERA.CANCELADO, x.desde, x.nota, anticipo, hoySerial_(t.tz)]
+      : [ESPERA.EN_ESPERA, x.desde, x.nota, '', ''];
+    api_().Spreadsheets.Values.batchUpdate({
+      valueInputOption: 'USER_ENTERED',
+      data: [{ range: rangoA1_(x.hoja.title, x.fila, 1, x.fila, ESPERA.EXTRA.length), values: [extra.map(valorCelda_)] }],
+    }, t.id);
+    SpreadsheetApp.flush();
+    const nombre = x.evento.nombre || x.evento.telefono || 'el cliente';
+    return {
+      ok: true,
+      mensaje: cancelar ? 'Cancelado: ' + nombre + (anticipo ? ' (anticipo ' + anticipo.toLowerCase() + ').' : '.') : nombre + ' regresó a la lista de espera.',
+      lista: leerEspera_(t).filas,
+      datos: respuesta_(t),
+    };
+  } finally {
+    candado.releaseLock();
+  }
+}
+
+/** La pestaña POR REAGENDAR, si existe. */
+function hojaEspera_(t) {
+  return (t.hojas || []).find(function (h) { return normal_(h.title) === normal_(ESPERA.HOJA); }) || null;
+}
+
+/** Lee la lista (revisa los encabezados). filas = las que tienen algo; siguiente = la primera libre al final. */
+function leerEspera_(t) {
+  const hoja = hojaEspera_(t);
+  if (!hoja) return { hoja: null, filas: [], siguiente: 2 };
+  const enc = encabezadosEspera_();
+  const res = api_().Spreadsheets.Values.get(t.id, rangoA1_(hoja.title, 1, 1, ESPERA.ULTIMA_FILA, enc.length), {
+    valueRenderOption: 'UNFORMATTED_VALUE',
+    dateTimeRenderOption: 'SERIAL_NUMBER',
+  });
+  const vals = res.values || [];
+  const cab = (vals[0] || []).map(normal_);
+  if (enc.some(function (h, i) { return cab[i] !== normal_(h); })) {
+    throw new Error('En la pestaña ' + ESPERA.HOJA + ', la fila 1 debe decir: ' + enc.join(', ') + '. No toco nada para no encimar datos.');
+  }
+  const filas = [];
+  let ultima = 1;
+  const n = ESPERA.EXTRA.length;
+  vals.slice(1).forEach(function (f, i) {
+    const v = enc.map(function (_, j) { return f[j] === undefined || f[j] === null ? '' : f[j]; });
+    if (!v.some(function (x) { return x !== ''; })) return;
+    ultima = i + 2;
+    const evento = {};
+    Object.keys(CAMPOS).forEach(function (k, j) { evento[k] = v[n + j]; });
+    filas.push({
+      fila: i + 2, hoja: hoja,
+      estado: normal_(v[0]) === ESPERA.CANCELADO ? ESPERA.CANCELADO : ESPERA.EN_ESPERA,
+      desde: v[1], nota: String(v[2]), anticipoFinal: String(v[3]), cierre: v[4],
+      evento: evento,
+      huella: JSON.stringify(v),
+    });
+  });
+  filas.forEach(function (x) { delete x.hoja; });
+  return { hoja: hoja, filas: filas, siguiente: ultima + 1 };
+}
+
+/** El renglón de la lista que se pide, si no cambió (fila + huella). */
+function buscarEnEspera_(t, ref) {
+  const lista = leerEspera_(t);
+  const x = lista.filas.find(function (f) { return f.fila === Number(ref.fila) && f.huella === String(ref.huella || ''); });
+  if (!x) throw new Error('Ese cliente cambió en la lista POR REAGENDAR. Vuelve a abrir la lista y repite.');
+  return Object.assign({ hoja: lista.hoja }, x);
+}
+
+function borrarDeEspera_(t, x) {
+  // Antes de borrar el renglón, se revisa que siga igual (pudo moverse mientras se guardaba).
+  const y = buscarEnEspera_(t, x);
+  api_().Spreadsheets.batchUpdate({
+    requests: [{ deleteDimension: { range: { sheetId: y.hoja.sheetId, dimension: 'ROWS', startIndex: y.fila - 1, endIndex: y.fila } } }],
+  }, t.id);
+}
+
+/** Cuántos esperan, cuántos llevan mucho y cuánto suman sus anticipos (para la pestaña de la agenda). */
+function resumenEspera_(t, hoy) {
+  try {
+    const filas = leerEspera_(t).filas.filter(function (x) { return x.estado === ESPERA.EN_ESPERA; });
+    return {
+      n: filas.length,
+      viejos: filas.filter(function (x) { return typeof x.desde === 'number' && hoy - x.desde >= ESPERA.DIAS_AVISO; }).length,
+      anticipos: filas.reduce(function (s, x) { return s + (typeof x.evento.anticipo === 'number' ? x.evento.anticipo : 0); }, 0),
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+/** Crea la pestaña con sus encabezados y formatos de número (fechas, hora y dinero). */
+function crearEspera_(t) {
+  const enc = encabezadosEspera_();
+  const res = api_().Spreadsheets.batchUpdate({
+    requests: [{
+      addSheet: { properties: { title: ESPERA.HOJA, gridProperties: { rowCount: 500, columnCount: enc.length, frozenRowCount: 1 } } },
+    }],
+  }, t.id);
+  const id = res.replies[0].addSheet.properties.sheetId;
+  const col = function (nombre) { return enc.indexOf(nombre); };
+  const formato = function (nombre, patron, tipo) {
+    return {
+      repeatCell: {
+        range: { sheetId: id, startRowIndex: 1, endRowIndex: 500, startColumnIndex: col(nombre), endColumnIndex: col(nombre) + 1 },
+        cell: { userEnteredFormat: { numberFormat: { type: tipo, pattern: patron } } },
+        fields: 'userEnteredFormat.numberFormat',
+      },
+    };
+  };
+  api_().Spreadsheets.batchUpdate({
+    requests: [
+      {
+        repeatCell: {
+          range: { sheetId: id, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: enc.length },
+          cell: { userEnteredFormat: { textFormat: { bold: true } } },
+          fields: 'userEnteredFormat.textFormat.bold',
+        },
+      },
+      formato('DESDE', 'dd/mm/yyyy', 'DATE'),
+      formato('CIERRE', 'dd/mm/yyyy', 'DATE'),
+      formato(CAMPOS.fechaAnticipo, 'dd/mm/yyyy', 'DATE'),
+      formato(CAMPOS.fecha, 'dd/mm/yyyy', 'DATE'),
+      formato(CAMPOS.inicio, 'h:mm am/pm', 'TIME'),
+      formato(CAMPOS.total, '$#,##0.00', 'CURRENCY'),
+      formato(CAMPOS.anticipo, '$#,##0.00', 'CURRENCY'),
+      formato(CAMPOS.gasolina, '$#,##0.00', 'CURRENCY'),
+    ],
+  }, t.id);
+  api_().Spreadsheets.Values.batchUpdate({
+    valueInputOption: 'USER_ENTERED',
+    data: [{ range: rangoA1_(ESPERA.HOJA, 1, 1, 1, enc.length), values: [enc.map(valorCelda_)] }],
+  }, t.id);
+  SpreadsheetApp.flush();
+}
+
+function escribirEspera_(t, hoja, fila, valores) {
+  api_().Spreadsheets.Values.batchUpdate({
+    valueInputOption: 'USER_ENTERED',
+    data: [{ range: rangoA1_(hoja.title, fila, 1, fila, valores.length), values: [valores.map(valorCelda_)] }],
+  }, t.id);
+}
+
+/** Un valor tal cual para USER_ENTERED: números y sí/no igual; el texto, como texto. */
+function valorCelda_(v) {
+  if (typeof v === 'number' || typeof v === 'boolean') return v;
+  return v === undefined || v === null ? '' : texto_(v);
+}
+
+/* ------------------------------------------------------------------ */
 /* DJs: la lista de la pestaña DATA (P:T = CIUDAD, NOMBRE, COORDENADAS, */
 /* SONIDO, TELEFONO). De ahí salen DJ CERCANO, OPTIMIZAR y el mapa.     */
 /* ------------------------------------------------------------------ */
@@ -1575,6 +1838,7 @@ function leer_() {
     ss: ss, id: id, hoja: hoja, tabla: tabla,
     c0: c0, nCols: nCols, fila0: fila0, filaFin: filaFin,
     columnas: columnas, eventos: eventos, listas: listas, debajo: debajo, abajo: abajo,
+    hojas: (info.sheets || []).map(function (sh) { return sh.properties; }),
     tz: ss.getSpreadsheetTimeZone(),
   };
 }
@@ -1604,6 +1868,7 @@ function respuesta_(t) {
     colUltima: letra_(t.c0 + t.nCols),
     totalEventos: t.eventos.filter(function (e) { return !e.vacia; }).length,
     djsPorCiudad: djsPorCiudad_(t, hoy),
+    espera: resumenEspera_(t, hoy),
     versionServidor: VERSION_SERVIDOR,
     optimizar: { periodos: OPTIMIZAR.PERIODOS, periodo: OPTIMIZAR.PERIODO_INICIAL, umbralKm: OPTIMIZAR.UMBRAL_KM },
     leido: Utilities.formatDate(new Date(), t.tz, 'HH:mm'),

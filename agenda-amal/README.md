@@ -4,7 +4,7 @@ Es una página sencilla para agendar y editar eventos sin abrir la hoja completa
 
 - **Arriba:** los bloques de la hoja: Datos para DJ y Recordatorios, con el mismo texto que arman sus fórmulas, listo para copiar.
 - **En medio:** un formulario para agendar un evento con todos sus datos. La fecha se puede escribir con palabras ("5 junio", "mañana").
-- **Abajo:** una tabla como la de la hoja, con los eventos de hoy en adelante y los colores de ciudades y DJs. Dos pestañas: **EVENTOS** (de hoy en adelante) y **FINALIZADOS** (los de este mes que ya pasaron, el más reciente arriba; clic para editarlos, por ejemplo para anotar horas extra). Los eventos van agrupados por mes: toca el mes para abrirlo o cerrarlo (al entrar solo está abierto el mes actual; al buscar se abren). Hay buscador, filtro por ciudad y la opción de ver los últimos 7 días. Clic en un evento para editarlo; al editar aparece **ELIMINAR** (pide confirmar).
+- **Abajo:** una tabla como la de la hoja, con los eventos de hoy en adelante y los colores de ciudades y DJs. Dos pestañas: **EVENTOS** (de hoy en adelante) y **FINALIZADOS** (los de este mes que ya pasaron, el más reciente arriba; clic para editarlos, por ejemplo para anotar horas extra). Los eventos van agrupados por mes: toca el mes para abrirlo o cerrarlo (al entrar solo está abierto el mes actual; al buscar se abren). Hay buscador, filtro por ciudad y la opción de ver los últimos 7 días. Clic en un evento para editarlo; al editar aparecen **ELIMINAR** (pide confirmar) y **POR REAGENDAR** (ver abajo).
 - **Arriba a la derecha:** **Hoja completa**, para entrar a la hoja cuando haga falta.
 - **Se actualiza sola:** vuelve a leer la hoja cada 2 minutos mientras está abierta (y al regresar a la pestaña), sin borrar lo que se esté escribiendo.
 
@@ -48,6 +48,16 @@ Pestaña **DJs**, junto a Mapa: la lista de la pestaña **DATA** (P:T = CIUDAD, 
 - **QUITAR:** pide confirmar. Sale de la lista de DATA y los de abajo suben. Sus eventos no cambian y sigue en la lista desplegable de la agenda (está en eventos pasados).
 - **Qué toca:** solo los valores de DATA!P3:T500 (nada de formato ni de las otras columnas de DATA) y, si el DJ es nuevo, una opción más en la lista de DJ. Si la lista cambió en la hoja mientras tanto, no pisa nada: avisa y la vuelve a leer. No pone dos veces el mismo DJ en una ciudad.
 
+## POR REAGENDAR (clientes que cancelaron y quieren otra fecha)
+
+Para no apartar fechas falsas en la agenda (como los eventos «BUSCAR» de fin de año que en realidad se cancelaron).
+
+- **Al editar un evento**, junto a ELIMINAR, está **POR REAGENDAR**. Pide una nota opcional (qué dijo el cliente). El evento sale de la agenda igual que con ELIMINAR (los de abajo suben y la tabla se acorta) y queda anotado con **todos sus datos** en la pestaña **POR REAGENDAR** de la hoja.
+- **Pestaña «Por reagendar»** de la app (en celular dice «Reagendar»), con un numerito de cuántos esperan (naranja si alguno lleva **30 días o más**). Muestra cliente con su WhatsApp, anticipo a favor, la fecha que tenía, los días que lleva esperando y la nota. Arriba, el total de anticipos en espera.
+- **REAGENDAR:** llena el formulario con sus datos (cliente, teléfono, anticipo, total, lugar…) sin fecha. Se pone la fecha nueva, se revisa hora y DJ y se toca **AGENDAR**: queda en la agenda y sale de la lista.
+- **CANCELAR:** si ya no se hace, pregunta qué pasó con el anticipo (**SE DEVOLVIÓ** o **SE QUEDÓ**). No se borra: queda como CANCELADO con la fecha, en «Ver cancelados». **VOLVER A ESPERA** lo regresa por si fue un error.
+- **Qué toca:** la pestaña POR REAGENDAR la crea sola la primera vez (encabezados en la fila 1: ESTADO, DESDE, NOTA, ANTICIPO FINAL, CIERRE y las columnas del evento). La tabla de la agenda, sus colores y la lista de rechazos no cambian. Como los eventos que salen de la tabla nunca llegan a REALIZADO «SI», no cuentan en las ventas de PERSONAL. Si la tabla o la lista cambiaron mientras tanto, no pisa nada: avisa.
+
 ## OPTIMIZAR ASIGNACIONES (en la pestaña Mapa)
 
 Botón **OPTIMIZAR**, debajo de «Buscar DJ más cercano». Abre su propio panel (y cierra el de DJ CERCANO). Revisa los eventos **ya agendados** y sugiere qué DJs convendría intercambiar para manejar menos. **Solo sugiere: nunca escribe en la hoja.**
@@ -66,6 +76,7 @@ Botón **OPTIMIZAR**, debajo de «Buscar DJ más cercano». Abre su propio panel
 - **Evento nuevo:** la tabla crece una fila al final y luego se ordena por FECHA, igual que ahora. No se insertan filas completas, así que la lista de lugares rechazados (Y:AC) no se mueve.
 - **Eventos que quedaron debajo de la tabla** (por ejemplo, pegados a mano en la hoja): al abrir la agenda o al guardar, la tabla crece para incluirlos, así se ven y se puede seguir agregando. Sus datos y colores no se tocan; solo se les ponen REALIZADO y OP si les faltan. Si debajo hay algo sin FECHA, no se toca y el aviso dice qué fila revisar.
 - **Eliminar:** el evento sale de la tabla, los de abajo suben y la tabla queda un renglón más corta. Solo se mueven las columnas de la tabla (B:W); Y:AC no se toca. OP se recorre solo (es `=ROW()-12`). Si el evento cambió en la hoja mientras se editaba, no borra nada y pide actualizar.
+- **Por reagendar:** igual que Eliminar en la tabla, pero antes copia el evento a la pestaña POR REAGENDAR (la única pestaña que la página agrega). Si no logra sacarlo de la tabla, borra lo que copió: nunca queda en los dos lados.
 - **Fórmulas y formato:** REALIZADO y OP se copian de la fila de al lado, y el formato y los colores se copian de la fila anterior. No cambia ningún color de la hoja.
 - **Edición:** solo se reescribe la fila de ese evento. Si alguien la cambió en la hoja mientras tanto, la página pide **Actualizar** antes de guardar, para no encimar datos.
 - **Validación:** valida obligatorios, números, horas y que ciudad, DJ, sonido y tipo de evento estén en las listas de la hoja.

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { crearHoja, eventoEjemplo, HOY, SERIAL, HOY_ISO } from './simulador.mjs';
+import { crearHoja, eventoEjemplo, HOY, SERIAL, HOY_ISO, ENCABEZADOS_ESPERA } from './simulador.mjs';
 
 const BASE = () => [
   eventoEjemplo(-20, { CIUDAD: 'TEPIC' }),
@@ -1321,4 +1321,132 @@ test('djs: quitar uno sube los de abajo, deja vacía la última fila y no toca l
   assert.equal(JSON.stringify(h.tabla.columnProperties), opcionesAntes);
   assert.throws(() => h.llamar('servidor', 'quitarDj', { fila: tony.fila, huella: tony.huella }), /cambió en la hoja/);
   assert.throws(() => h.llamar('servidor', 'quitarDj', {}), /No llegó/);
+});
+
+/* ---------- POR REAGENDAR (pestaña propia) ---------- */
+
+const pasarAEspera = (h, nombre, nota = '') => {
+  const ev = h.llamar('obtenerDatos').eventos.find((e) => e.nombre === nombre);
+  return { ev, r: h.llamar('servidor', 'porReagendar', { fila: ev.fila, huella: ev.huella, nota }) };
+};
+
+test('por reagendar: la primera vez crea la pestaña; el evento sale de la tabla con todos sus datos', () => {
+  const h = crearHoja({ eventos: BASE() }); // filas 13 a 18
+  const listaY = h.columnaY(13, 24);
+  const antes = h.llamar('obtenerDatos');
+  assert.deepEqual(antes.espera, { n: 0, viejos: 0, anticipos: 0 }, 'sin pestaña aún: nadie esperando');
+  const { ev, r } = pasarAEspera(h, 'Cliente Dos', '  Cancelaron:   quieren otra fecha  ');
+  assert.equal(r.ok, true);
+  assert.equal(r.aviso, '');
+  assert.equal(r.fila, 2);
+  assert.equal(h.registro.esperaCreada, 1);
+  const esp = h.espera();
+  assert.deepEqual(esp.filas[0], ENCABEZADOS_ESPERA, 'encabezados');
+  assert.equal(esp.congeladas, 1);
+  assert.ok(esp.formatos.some((f) => f.formato.textFormat?.bold), 'encabezado en negritas');
+  assert.ok(esp.formatos.some((f) => f.formato.numberFormat?.pattern === '$#,##0.00'), 'dinero con formato');
+  assert.deepEqual(h.filaEspera(2), {
+    ESTADO: 'EN ESPERA', DESDE: HOY, NOTA: 'Cancelaron: quieren otra fecha', 'ANTICIPO FINAL': '', CIERRE: '',
+    'FECHA ANTICIPO': '', 'SONIDO DE': 'OSVALDO', CIUDAD: 'LEON', DJ: 'DJ UNO', 'TIPO SONIDO': 'MACKIE', FECHA: HOY + 2,
+    'TIPO EVENTO': 'BODA', 'INICIO DEL EVENTO': 0.75, 'TOT.HORAS': 5, CLIENTE: ev.telefono, 'TIPO MUSICA': 'Música variada',
+    DOMICILIO: 'https://maps.example/x', 'TOTAL EVENTO': 3000, ANTICIPO: 500, GASOLINA: 0, COORDENADAS: '', BLOQUEADO: '',
+    'Horas Extra': '', FACTURA: '', 'NOMBRE CLIENTE': 'Cliente Dos',
+  });
+  // Salió de la agenda como con ELIMINAR: los de abajo suben, la tabla se acorta y Y:AC no se mueve
+  assert.equal(h.tabla.range.endRowIndex, 17);
+  assert.ok(!r.datos.eventos.some((e) => e.nombre === 'Cliente Dos'));
+  assert.deepEqual(h.columnaY(13, 24), listaY);
+  assert.deepEqual(r.datos.espera, { n: 1, viejos: 0, anticipos: 500 });
+  // La lista
+  const l = h.llamar('servidor', 'espera');
+  assert.equal(l.lista.length, 1);
+  assert.equal(l.diasAviso, 30);
+  assert.equal(l.hoy, HOY);
+  assert.deepEqual([l.lista[0].fila, l.lista[0].estado, l.lista[0].nota, l.lista[0].evento.nombre, l.lista[0].evento.anticipo], [2, 'EN ESPERA', 'Cancelaron: quieren otra fecha', 'Cliente Dos', 500]);
+  // El segundo va abajo, sin crear otra pestaña
+  const r2 = pasarAEspera(h, 'Cliente Hoy').r;
+  assert.equal(r2.fila, 3);
+  assert.equal(h.registro.esperaCreada, 1);
+  assert.equal(r2.datos.espera.n, 2);
+});
+
+test('por reagendar: si el evento cambió en la hoja no se mueve nada; la pestaña debe tener sus encabezados', () => {
+  const h = crearHoja({ eventos: BASE() });
+  const ev = h.llamar('obtenerDatos').eventos.find((e) => e.nombre === 'Cliente Dos');
+  assert.throws(() => h.llamar('servidor', 'porReagendar', { fila: ev.fila, huella: 'otra' }), /cambió en la hoja/);
+  assert.equal(h.espera(), null);
+  assert.equal(h.tabla.range.endRowIndex, 18);
+  assert.throws(() => h.llamar('servidor', 'porReagendar', {}), /No llegó el evento/);
+  const h2 = crearHoja({ eventos: BASE(), espera: [] });
+  h2.espera().filas[0][2] = 'COMENTARIO';
+  const ev2 = h2.llamar('obtenerDatos').eventos.find((e) => e.nombre === 'Cliente Dos');
+  assert.throws(() => h2.llamar('servidor', 'porReagendar', { fila: ev2.fila, huella: ev2.huella }), /la fila 1 debe decir: ESTADO, DESDE, NOTA/);
+  assert.equal(h2.tabla.range.endRowIndex, 18, 'no salió de la agenda');
+  assert.equal(h2.llamar('obtenerDatos').espera, null, 'la agenda abre igual');
+});
+
+test('por reagendar: si no se puede quitar de la agenda, se borra lo anotado (no queda en los dos lados)', () => {
+  const h = crearHoja({ eventos: BASE(), espera: [] });
+  const ev = h.llamar('obtenerDatos').eventos.find((e) => e.nombre === 'Cliente Dos');
+  const original = h.contexto.quitarDeTabla_;
+  h.contexto.quitarDeTabla_ = () => { throw new Error('falla de prueba'); };
+  assert.throws(() => h.llamar('servidor', 'porReagendar', { fila: ev.fila, huella: ev.huella }), /falla de prueba/);
+  h.contexto.quitarDeTabla_ = original;
+  assert.equal(h.llamar('servidor', 'espera').lista.length, 0);
+  assert.equal(h.tabla.range.endRowIndex, 18);
+});
+
+test('por reagendar: cancelar definitivo (con qué pasó con el anticipo) y regresar a espera', () => {
+  const h = crearHoja({ eventos: BASE(), espera: [
+    { ESTADO: 'EN ESPERA', DESDE: HOY - 40, NOTA: 'Vieja', 'NOMBRE CLIENTE': 'Cliente Viejo', ANTICIPO: 800, 'TOTAL EVENTO': 3000, FECHA: HOY - 45 },
+    { ESTADO: 'EN ESPERA', DESDE: HOY - 3, 'NOMBRE CLIENTE': 'Sin Anticipo', CLIENTE: 3311112222 },
+  ] });
+  const d = h.llamar('obtenerDatos');
+  assert.deepEqual(d.espera, { n: 2, viejos: 1, anticipos: 800 }, 'uno lleva 30 días o más');
+  let l = h.llamar('servidor', 'espera').lista;
+  const viejo = l[0];
+  assert.throws(() => h.llamar('servidor', 'estadoEspera', { fila: viejo.fila, huella: viejo.huella, estado: 'CANCELADO' }), /si el anticipo se devolvió o se quedó/);
+  assert.throws(() => h.llamar('servidor', 'estadoEspera', { fila: viejo.fila, huella: 'x', estado: 'CANCELADO', anticipo: 'DEVUELTO' }), /cambió en la lista/);
+  assert.throws(() => h.llamar('servidor', 'estadoEspera', { fila: viejo.fila, huella: viejo.huella, estado: 'PERDIDO' }), /Estado no válido/);
+  let r = h.llamar('servidor', 'estadoEspera', { fila: viejo.fila, huella: viejo.huella, estado: 'CANCELADO', anticipo: 'se quedó' });
+  assert.equal(r.mensaje, 'Cancelado: Cliente Viejo (anticipo se quedó).');
+  assert.deepEqual([h.filaEspera(2).ESTADO, h.filaEspera(2).DESDE, h.filaEspera(2).NOTA, h.filaEspera(2)['ANTICIPO FINAL'], h.filaEspera(2).CIERRE, h.filaEspera(2)['NOMBRE CLIENTE']],
+    ['CANCELADO', HOY - 40, 'Vieja', 'SE QUEDÓ', HOY, 'Cliente Viejo']);
+  assert.deepEqual(r.datos.espera, { n: 1, viejos: 0, anticipos: 0 }, 'los cancelados ya no cuentan');
+  // Sin anticipo no se pregunta
+  const sin = r.lista[1];
+  r = h.llamar('servidor', 'estadoEspera', { fila: sin.fila, huella: sin.huella, estado: 'CANCELADO' });
+  assert.equal(r.mensaje, 'Cancelado: Sin Anticipo.');
+  // Regresar a espera (por si se canceló por error)
+  const cancelado = r.lista[0];
+  r = h.llamar('servidor', 'estadoEspera', { fila: cancelado.fila, huella: cancelado.huella, estado: 'EN ESPERA' });
+  assert.equal(r.mensaje, 'Cliente Viejo regresó a la lista de espera.');
+  assert.deepEqual([h.filaEspera(2).ESTADO, h.filaEspera(2)['ANTICIPO FINAL'], h.filaEspera(2).CIERRE, h.filaEspera(2).DESDE], ['EN ESPERA', '', '', HOY - 40]);
+});
+
+test('por reagendar: REAGENDAR lo agenda con sus datos y lo quita de la lista', () => {
+  const h = crearHoja({ eventos: BASE() });
+  pasarAEspera(h, 'Cliente Dos', 'Quieren febrero');
+  pasarAEspera(h, 'Cliente Hoy');
+  const l = h.llamar('servidor', 'espera').lista;
+  const x = l.find((f) => f.evento.nombre === 'Cliente Dos');
+  const e = x.evento;
+  const campos = {
+    fecha: iso(40), inicio: '20:00', horas: String(e.horas), tipoEvento: e.tipoEvento, ciudad: e.ciudad, nombre: e.nombre,
+    telefono: String(e.telefono), domicilio: e.domicilio, coordenadas: '', musica: e.musica, sonidoDe: e.sonidoDe,
+    tipoSonido: e.tipoSonido, dj: 'DJ TRES', horasExtra: '', factura: false, bloqueado: false, total: String(e.total),
+    anticipo: String(e.anticipo), fechaAnticipo: '', gasolina: '',
+  };
+  // Si la lista cambió, no se agenda nada
+  assert.throws(() => h.llamar('guardarEvento', { campos, reagendar: { fila: x.fila, huella: 'vieja' } }), /cambió en la lista POR REAGENDAR/);
+  assert.equal(h.llamar('obtenerDatos').eventos.filter((ev) => ev.nombre === 'Cliente Dos').length, 0);
+  const r = h.llamar('guardarEvento', { campos, reagendar: { fila: x.fila, huella: x.huella } });
+  assert.equal(r.ok, true);
+  assert.equal(r.aviso, '');
+  const nuevoEv = r.datos.eventos.find((ev) => ev.nombre === 'Cliente Dos');
+  assert.deepEqual([nuevoEv.fecha, nuevoEv.dj, nuevoEv.anticipo, nuevoEv.total], [HOY + 40, 'DJ TRES', 500, 3000]);
+  assert.equal(h.registro.borradasEspera, 1);
+  const quedan = h.llamar('servidor', 'espera').lista;
+  assert.deepEqual(quedan.map((f) => [f.fila, f.evento.nombre]), [[2, 'Cliente Hoy']], 'el de abajo subió');
+  assert.equal(r.datos.espera.n, 1);
 });

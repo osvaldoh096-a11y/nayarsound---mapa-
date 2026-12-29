@@ -50,7 +50,11 @@ function moverFormula(f, delta) {
  * Crea una hoja simulada.
  * eventos: arreglo de objetos { 'CIUDAD': 'LEON', ... } con nombres de columna.
  */
-export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo = false, debajo = [], djs = [], rechazos = null, sinListaRechazos = false, maxFilas: filasHoja = 2892 } = {}) {
+// Pestaña POR REAGENDAR: ESTADO, DESDE, NOTA, ANTICIPO FINAL, CIERRE y luego las columnas del evento (sin fórmulas).
+export const ENCABEZADOS_ESPERA = ['ESTADO', 'DESDE', 'NOTA', 'ANTICIPO FINAL', 'CIERRE']
+  .concat(ENCABEZADOS.filter((h) => h !== 'REALIZADO' && h !== 'OP'));
+
+export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo = false, debajo = [], djs = [], rechazos = null, sinListaRechazos = false, maxFilas: filasHoja = 2892, espera = null } = {}) {
   const celdas = new Map(); // "fila:col" → { v, f, fmt }
   const clave = (r, c) => r + ':' + c;
   const leerCelda = (r, c) => celdas.get(clave(r, c)) || { v: '', f: null, fmt: null };
@@ -104,7 +108,12 @@ export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo 
     }),
   };
 
-  const registro = { updateTable: 0, sortRange: 0, escrituras: 0, formatos: 0, listaDj: 0, escriturasData: 0 };
+  const registro = { updateTable: 0, sortRange: 0, escrituras: 0, formatos: 0, listaDj: 0, escriturasData: 0, esperaCreada: 0, escriturasEspera: 0, borradasEspera: 0 };
+  // POR REAGENDAR: null = no existe; si no, filas[0] = encabezados (fila 1 de la pestaña).
+  // espera: arreglo de renglones (objetos con nombres de columna) para empezar con la pestaña ya creada.
+  let esp = null;
+  const filaEspera = (o) => ENCABEZADOS_ESPERA.map((h) => o[h] ?? '');
+  if (espera) esp = { sheetId: 4242, filas: [ENCABEZADOS_ESPERA.slice()].concat(espera.map(filaEspera)), rowCount: 500, formatos: [] };
   // Pestaña DATA: encabezados en P2:T2 y DJs desde la fila 3 (CIUDAD, NOMBRE, COORDENADAS, SONIDO, TELEFONO).
   const data = { cab: ['CIUDAD', 'NOMBRE', 'COORDENADAS', 'SONIDO', 'TELEFONO'], filas: djs.map((f) => f.slice()) };
   let maxFilas = filasHoja;
@@ -128,11 +137,45 @@ export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo 
           sheets: [
             { properties: { sheetId: 0, title: 'AGENDA', gridProperties: { rowCount: maxFilas } }, tables: [tabla] },
             { properties: { sheetId: 1286754118, title: 'DATA' } },
-          ],
+          ].concat(esp ? [{ properties: { sheetId: esp.sheetId, title: 'POR REAGENDAR', gridProperties: { rowCount: esp.rowCount } } }] : []),
         }));
       },
       batchUpdate(body) {
+        const replies = [];
         body.requests.forEach((req) => {
+          const enEspera = (sid) => { if (!esp || sid !== esp.sheetId) throw new Error('sheetId de POR REAGENDAR desconocido: ' + sid); };
+          if (req.addSheet) {
+            const p = req.addSheet.properties;
+            if (p.title !== 'POR REAGENDAR' || esp) throw new Error('addSheet inesperado: ' + p.title);
+            esp = { sheetId: 4242, filas: [], rowCount: p.gridProperties.rowCount, congeladas: p.gridProperties.frozenRowCount, formatos: [] };
+            registro.esperaCreada++;
+            replies.push({ addSheet: { properties: { sheetId: esp.sheetId, title: p.title } } });
+            return;
+          }
+          if (req.appendDimension) {
+            enEspera(req.appendDimension.sheetId);
+            esp.rowCount += req.appendDimension.length;
+            replies.push({});
+            return;
+          }
+          if (req.deleteDimension) {
+            const r = req.deleteDimension.range;
+            enEspera(r.sheetId);
+            if (r.dimension !== 'ROWS' || r.startIndex < 1) throw new Error('deleteDimension inesperado');
+            esp.filas.splice(r.startIndex, r.endIndex - r.startIndex);
+            esp.rowCount -= r.endIndex - r.startIndex;
+            registro.borradasEspera++;
+            replies.push({});
+            return;
+          }
+          if (req.repeatCell && esp && req.repeatCell.range.sheetId === esp.sheetId) {
+            // En su propia pestaña: negritas del encabezado y formatos de número.
+            if (!['userEnteredFormat.numberFormat', 'userEnteredFormat.textFormat.bold'].includes(req.repeatCell.fields)) throw new Error('repeatCell no permitido en POR REAGENDAR');
+            esp.formatos.push({ rango: req.repeatCell.range, formato: req.repeatCell.cell.userEnteredFormat });
+            replies.push({});
+            return;
+          }
+          replies.push({});
           if (req.updateTable) {
             if (req.updateTable.table.tableId !== tabla.tableId) throw new Error('tableId desconocido');
             if (req.updateTable.fields === 'columnProperties') {
@@ -189,12 +232,23 @@ export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo 
             throw new Error('Petición no simulada: ' + Object.keys(req)[0]);
           }
         });
-        return {};
+        return { replies };
       },
       Values: {
         get(id, a1, opts) {
           if (opts.valueRenderOption !== 'UNFORMATTED_VALUE' || opts.dateTimeRenderOption !== 'SERIAL_NUMBER') throw new Error('opciones inesperadas');
           const { hoja: nombreHoja, c1, r1, c2, r2 } = parseA1(a1);
+          if (nombreHoja === 'POR REAGENDAR') {
+            if (!esp) throw new Error('Unable to parse range: ' + a1);
+            if (c1 !== 1 || r1 !== 1 || c2 !== ENCABEZADOS_ESPERA.length) throw new Error('rango de POR REAGENDAR inesperado: ' + a1);
+            const filas = esp.filas.slice(0, r2).map((f) => {
+              const x = f.slice(0, c2);
+              while (x.length && x[x.length - 1] === '') x.pop();
+              return x;
+            });
+            while (filas.length && !filas[filas.length - 1].length) filas.pop();
+            return filas.length ? { values: filas } : {};
+          }
           if (nombreHoja === 'DATA') {
             // Pestaña DATA: solo P:T, desde la fila 2 (encabezados) o 3 (DJs).
             if (c1 !== 16 || c2 > 20 || (r1 !== 2 && r1 !== 3)) throw new Error('rango de DATA inesperado: ' + a1);
@@ -220,6 +274,18 @@ export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo 
           if (body.valueInputOption !== 'USER_ENTERED') throw new Error('se esperaba USER_ENTERED');
           body.data.forEach(({ range, values }) => {
             const { hoja: nombreHoja, r1, c1, c2, r2 } = parseA1(range);
+            if (nombreHoja === 'POR REAGENDAR') {
+              if (!esp || c1 !== 1 || r1 !== r2 || values.length !== 1 || values[0].length !== c2) throw new Error('escritura en POR REAGENDAR inesperada: ' + range);
+              if (r1 > esp.rowCount) throw new Error('POR REAGENDAR no tiene la fila ' + r1);
+              while (esp.filas.length < r1) esp.filas.push(ENCABEZADOS_ESPERA.map(() => ''));
+              const fila = esp.filas[r1 - 1];
+              Array.from(values[0]).forEach((v, j) => {
+                if (typeof v === 'string' && v.startsWith('=')) throw new Error('fórmula en POR REAGENDAR');
+                fila[j] = typeof v === 'string' && v.startsWith("'") ? v.slice(1) : v;
+              });
+              registro.escriturasEspera++;
+              return;
+            }
             if (nombreHoja === 'DATA') {
               if (c1 !== 16 || c2 !== 20 || r1 !== 3 || values.length !== r2 - r1 + 1) throw new Error('escritura en DATA inesperada: ' + range);
               values.forEach((fila, i) => {
@@ -333,6 +399,9 @@ export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo 
     columnaY: (r1, r2) => { const out = []; for (let r = r1; r <= r2; r++) out.push([25, 26, 27, 28, 29].map((c) => leerCelda(r, c).v).join('|')); return out; },
     poner: (r, c, v) => ponerCelda(r, typeof c === 'string' ? letraACol(c) : c, { v }),
     data,
+    espera: () => esp,
+    // Renglón de POR REAGENDAR como objeto con nombres de columna (r = fila de la pestaña).
+    filaEspera: (r) => Object.fromEntries(ENCABEZADOS_ESPERA.map((h, j) => [h, esp.filas[r - 1]?.[j] ?? ''])),
     maxFilas: () => maxFilas,
   };
 }
