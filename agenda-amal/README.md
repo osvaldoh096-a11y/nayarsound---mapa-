@@ -17,17 +17,22 @@ Junto al DJ del formulario está **📍 CERCANO**. Con la fecha, el inicio, las 
 
 ## MAPA (para planear antes de agendar)
 
-Pestaña **Mapa**, junto a Eventos y Finalizados, con la misma estética del MAPA (oscuro, panel «Asignación de DJ» a la derecha). Se elige un día y salen en el mapa los **eventos de ese día** (puntos azules con su hora y DJ; los que no tienen ubicación no salen) y los **DJs de DATA** (puntos rojos).
+Pestaña **Mapa**, junto a Eventos y Finalizados, con la misma estética del MAPA (oscuro, panel «Asignación de DJ» a la derecha). Se elige un día y salen en el mapa los **eventos de ese día** (puntos azules con su hora y DJ; los que no tienen ubicación no salen) y los **DJs de DATA**: **verde = disponible**, **rojo = en evento**. Un recuadro arriba del mapa dice cuántos hay de cada color y a qué momento se refiere:
+
+- **Sin hora de inicio, hoy:** ahora mismo (tiempo real; cuenta también un evento de anoche que sigue). Se pone al día solo cada 2 minutos.
+- **Con hora de inicio:** a esa hora del día elegido, igual que DJ CERCANO (con 1 h de traslado entre eventos).
+- **Otro día sin hora:** en rojo los que tienen evento ese día.
+
+**En el mapa no se toca nada:** los puntos y nombres solo se ven (se puede mover y acercar el mapa). Todo se hace desde el panel.
 
 - La ubicación del evento que se planea se **pega en «Ubicación del evento»** (coordenadas o un link de Maps): sale el punto amarillo y la **ciudad detectada**. Tocar el mapa o arrastrar el punto no cambia la ubicación (así no se mueve por accidente).
 - **📍 DJ CERCANO** ordena a los DJs por tiempo de manejo y dice si están libres, ocupados o en su 2º evento; dibuja la ruta del #1. Tocar otro DJ de la lista dibuja la suya.
-- **Panel desplegable:** tocar el título «ASIGNACIÓN DE DJ» (o su flecha) oculta el panel para ver el mapa completo, y tocarlo otra vez lo muestra. Se abre solo al tocar un evento del mapa o al salir resultados.
-- **Tocar un evento del día** (punto azul) busca DJ para ese evento, sin contarlo como ocupado.
+- **Panel desplegable:** tocar el título «ASIGNACIÓN DE DJ» (o su flecha) oculta el panel para ver el mapa completo, y tocarlo otra vez lo muestra. Se abre solo al salir resultados.
 - El mapa es de OpenStreetMap (Leaflet).
 
 **Ruta por calle:** primero OpenRouteService (con la clave `ORS_KEY`); si falla o no hay clave, OSRM (calles de OpenStreetMap, sin clave) y luego Google (el servicio Maps de Apps Script). Solo si los tres fallan se usa la línea recta, con aviso en rojo.
 
-**Ciudad:** la zona donde cae la ubicación (Tepic, Guadalajara, León, Querétaro, Monterrey) o, si está afuera, la ciudad más cercana hasta 80 km. En el formulario, si aún no hay ciudad, DJ CERCANO la pone sola.
+**Ciudad:** siempre se detecta por la ubicación: la zona donde cae (Tepic, Guadalajara, León, Querétaro, Monterrey) o, si está afuera, la ciudad más cercana. DJ CERCANO **solo ofrece DJs de esa ciudad**, nunca de otra: si la ciudad no tiene DJs con ubicación en DATA, lo dice y no muestra lista (se agregan en la pestaña DJs). En el formulario, si aún no hay ciudad, DJ CERCANO la pone sola.
 
 ## LUGARES RECHAZADOS (en la pestaña Mapa)
 

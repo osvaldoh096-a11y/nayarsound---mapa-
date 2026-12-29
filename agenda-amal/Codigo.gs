@@ -12,7 +12,7 @@
 
 // Versión de este archivo. SÚBELA EN CADA CAMBIO: la copia instalada en Apps Script
 // descarga este archivo de GitHub y lo usa solo si su versión es más nueva que la suya.
-const VERSION_SERVIDOR = 18;
+const VERSION_SERVIDOR = 19;
 
 const CONFIG = {
   TABLA: 'TABLA AGENDA', // nombre de la tabla de eventos
@@ -51,7 +51,6 @@ const DJ_CERCANO = {
   // Google (el servicio Maps de Apps Script, uno por DJ). Solo si todos fallan se usa la línea recta.
   URL_OSRM: 'https://router.project-osrm.org',
   MAX_GOOGLE: 8,          // DJs que se calculan con Google (los más cercanos en línea recta)
-  RADIO_CIUDAD_KM: 80,    // fuera de la zona de una ciudad, se toma la más cercana hasta esta distancia
   MAX_LINKS: 15,          // links cortos que se resuelven por día en el MAPA (lo resuelto se guarda 6 h)
 };
 // Zonas de cada ciudad (las mismas del MAPA): centro y medio ancho en km. Con ellas se detecta la
@@ -510,11 +509,14 @@ function djCercano_(dato) {
   const todos = djsConUbicacion_(t);
   if (!todos.length) throw new Error('No hay DJs con ubicación en la pestaña DATA (columnas P:R).');
 
+  // Solo los DJs de la ciudad del evento (la elegida o, si no, la más cercana a la ubicación).
+  // Nunca se ofrecen DJs de otra ciudad: si la ciudad no tiene DJs en DATA, la lista sale vacía.
   const detectada = !normal_(dato.ciudad);
   const ciudad = normal_(dato.ciudad) || ciudadDePunto_(punto);
-  let pool = ciudad ? todos.filter(function (d) { return normal_(d.ciudad) === ciudad; }) : todos.slice();
-  const ampliado = !pool.length;
-  if (ampliado) pool = todos.slice();
+  let pool = todos.filter(function (d) { return normal_(d.ciudad) === ciudad; });
+  if (!pool.length) {
+    return { punto: punto, ciudad: ciudad, detectada: detectada, sinDjs: true, ruta: '', fuente: '', aviso: '', djs: [] };
+  }
 
   pool.forEach(function (d) { d.km = kmEntre_(punto, d); d.min = null; });
   pool.sort(function (a, b) { return a.km - b.km; });
@@ -570,7 +572,7 @@ function djCercano_(dato) {
   });
 
   return {
-    punto: punto, ciudad: ciudad, detectada: detectada && !!ciudad, ampliado: ampliado,
+    punto: punto, ciudad: ciudad, detectada: detectada, sinDjs: false,
     ruta: ruta, fuente: fuente, aviso: aviso, djs: djs,
   };
 }
@@ -691,12 +693,41 @@ function mapa_(dato) {
       if (u.link) links++;
       const p = u.punto;
       return {
-        fila: e.fila, huella: huella_(e), dj: e.dj, ciudad: e.ciudad, inicio: e.inicio, horas: e.horas,
+        fila: e.fila, huella: huella_(e), dj: e.dj, ciudad: e.ciudad, inicio: e.inicio, ini: minutosDe_(e.inicio), horas: e.horas,
         nombre: e.nombre, tipoEvento: e.tipoEvento, realizado: e.realizado, punto: p,
       };
     })
     .sort(function (a, b) { return (minutosDe_(a.inicio) || 0) - (minutosDe_(b.inicio) || 0) || a.fila - b.fila; });
-  return { dia: dia, djs: djsConUbicacion_(t), eventos: eventos, zonas: ZONAS_CIUDAD, radioCiudadKm: DJ_CERCANO.RADIO_CIUDAD_KM };
+  const ahora = ahoraMinutos_(t.tz);
+  return {
+    dia: dia, djs: djsConUbicacion_(t), eventos: eventos, zonas: ZONAS_CIUDAD, trasladoMin: DJ_CERCANO.TRASLADO_MIN,
+    hoy: ahora.dia, ahora: ahora.min, enEventoAhora: enEventoAhora_(t, ahora),
+  };
+}
+
+/** Día (serial) y minuto de ahora, en la zona horaria de la hoja. */
+function ahoraMinutos_(tz) {
+  const hm = Utilities.formatDate(new Date(), tz, 'HH:mm').split(':');
+  return { dia: hoySerial_(tz), min: Number(hm[0]) * 60 + Number(hm[1]) };
+}
+
+/**
+ * Tiempo real: los DJs que en este momento están en un evento (de hoy, o de ayer si pasa de la
+ * medianoche). Nombres en mayúsculas, sin repetir.
+ */
+function enEventoAhora_(t, ahora) {
+  const nombres = {};
+  t.eventos.forEach(function (e) {
+    if (e.vacia || typeof e.fecha !== 'number' || !normal_(e.dj)) return;
+    const dia = Math.floor(e.fecha);
+    if (dia !== ahora.dia && dia !== ahora.dia - 1) return;
+    const ini = minutosDe_(e.inicio);
+    const horas = Number(e.horas);
+    if (ini === null || !isFinite(horas) || horas <= 0) return;
+    const desde = (dia - ahora.dia) * 1440 + ini; // minutos desde la medianoche de hoy
+    if (ahora.min >= desde && ahora.min < desde + horas * 60) nombres[normal_(e.dj)] = true;
+  });
+  return Object.keys(nombres).sort();
 }
 
 /** Ruta por calle entre dos puntos para dibujarla: { puntos: [[lat, lng]…], km, min }. */
@@ -1714,7 +1745,7 @@ function ubicacion_(texto) {
   return p;
 }
 
-/** Ciudad de un punto: la zona donde cae o, si no, la ciudad más cercana (hasta RADIO_CIUDAD_KM). */
+/** Ciudad de un punto: la zona donde cae o, si no, la ciudad más cercana (siempre hay una). */
 function ciudadDePunto_(p) {
   const claves = Object.keys(ZONAS_CIUDAD);
   let cerca = '', menor = Infinity;
@@ -1726,7 +1757,7 @@ function ciudadDePunto_(p) {
     const km = kmEntre_(p, z);
     if (km < menor) { menor = km; cerca = claves[i]; }
   }
-  return menor <= DJ_CERCANO.RADIO_CIUDAD_KM ? cerca : '';
+  return cerca;
 }
 
 function kmEntre_(a, b) {

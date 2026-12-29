@@ -415,7 +415,7 @@ test('DJ CERCANO: ordena por tiempo de manejo real y dice quién está libre a e
   assert.equal(r.ciudad, 'LEON');
   assert.equal(r.ruta, 'real');
   assert.equal(r.aviso, '');
-  assert.equal(r.ampliado, false);
+  assert.equal(r.sinDjs, false);
   assert.deepEqual(r.djs.map((d) => d.nombre), ['DJ TRES', 'DJ DOS', 'DJ UNO']); // por minutos, no por línea recta; sin DJ GDL ni el que no tiene coordenadas
   assert.deepEqual(r.djs.map((d) => d.min), [6, 9, 14]);
   assert.equal(r.djs[0].km, 4.2);
@@ -491,28 +491,36 @@ test('DJ CERCANO: si ningún servicio de rutas responde, línea recta y aviso', 
   assert.deepEqual(r.djs.map((d) => d.km), [0.8, 3.1, 12.2], 'en línea recta: los km de un servicio que falló no se quedan');
 });
 
-test('DJ CERCANO: ciudad sin DJs amplía a todos; sin ciudad la detecta por la ubicación', () => {
+test('DJ CERCANO: solo DJs de la ciudad del evento (nunca de otra); sin ciudad la detecta siempre', () => {
   const h = crearHoja({ eventos: BASE_CERCANO(), djs: DJS_DATA });
-  conRutas(h);
+  const rutas = conRutas(h);
+  // TEPIC no tiene DJs en DATA: la lista sale vacía (no se ofrecen los de León ni Guadalajara)
   const r = h.llamar('servidor', 'djCercano', pedidoCercano({ ciudad: 'TEPIC' }));
-  assert.equal(r.ampliado, true);
-  assert.equal(r.djs.length, 4);
+  assert.equal(r.ciudad, 'TEPIC');
+  assert.equal(r.sinDjs, true);
+  assert.deepEqual(r.djs, []);
   assert.equal(r.detectada, false);
+  assert.deepEqual(r.punto, EVENTO_LEON);
+  assert.equal(rutas.peticiones.length, 0, 'sin DJs no se piden rutas');
   const s = h.llamar('servidor', 'djCercano', pedidoCercano({ ciudad: '' }));
   assert.equal(s.ciudad, 'LEON');
   assert.equal(s.detectada, true);
-  assert.equal(s.djs.length, 3);
+  assert.equal(s.sinDjs, false);
+  assert.deepEqual(s.djs.map((d) => d.ciudad), ['LEON', 'LEON', 'LEON']);
   // Fuera de la zona (Silao, a ~30 km del centro de León): la ciudad más cercana
   const silao = h.llamar('servidor', 'djCercano', pedidoCercano({ ciudad: '', ubicacion: '20.9437, -101.4270' }));
   assert.equal(silao.ciudad, 'LEON');
   // Tlajomulco (afuera de la zona de Guadalajara): GUADALAJARA
   assert.equal(h.contexto.ciudadDePunto_({ lat: 20.4736, lng: -103.4430 }), 'GUADALAJARA');
   assert.equal(h.contexto.ciudadDePunto_({ lat: 21.5041, lng: -104.8946 }), 'TEPIC');
-  // Muy lejos de todas (Puerto Vallarta): sin ciudad, se muestran todos
+  // Lejos de todas (San Blas, Puerto Vallarta): igual se detecta la más cercana, TEPIC; nunca otra ciudad
+  assert.equal(h.contexto.ciudadDePunto_({ lat: 21.5177, lng: -105.2166 }), 'TEPIC');
   const lejos = h.llamar('servidor', 'djCercano', pedidoCercano({ ciudad: '', ubicacion: '20.6534, -105.2253' }));
-  assert.equal(lejos.ciudad, '');
-  assert.equal(lejos.detectada, false);
-  assert.equal(lejos.djs.length, 4);
+  assert.equal(lejos.ciudad, 'TEPIC');
+  assert.equal(lejos.detectada, true);
+  assert.equal(lejos.sinDjs, true);
+  assert.deepEqual(lejos.djs, []);
+  assert.equal(h.contexto.ciudadDePunto_({ lat: 21.16, lng: -86.85 }) !== '', true, 'aun muy lejos hay ciudad');
 });
 
 test('DJ CERCANO: acepta links de Google Maps, también cortos', () => {
@@ -555,7 +563,10 @@ test('MAPA: eventos del día con su ubicación (coordenadas o link de Maps) y lo
   assert.equal(r.dia, HOY + 2);
   assert.deepEqual(r.djs.map((d) => d.nombre), ['DJ UNO', 'DJ DOS', 'DJ TRES', 'DJ GDL']);
   assert.deepEqual(r.zonas.LEON, { lat: 21.125, lng: -101.686, km: 15 });
-  assert.equal(r.radioCiudadKm, 80);
+  assert.equal(r.trasladoMin, 60);
+  assert.equal(r.hoy, HOY);
+  assert.equal(r.ahora, 12 * 60, 'mediodía en la zona de la hoja');
+  assert.deepEqual(r.enEventoAhora, []);
   // Ordenados por hora; el link del domicilio (https://maps.example/x) no trae coordenadas
   assert.deepEqual(r.eventos.map((e) => [e.dj, e.punto]), [
     ['DJ DOS', null],
@@ -573,6 +584,28 @@ test('MAPA: eventos del día con su ubicación (coordenadas o link de Maps) y lo
   assert.deepEqual(otra.eventos[4].punto, { lat: 21.14, lng: -101.7 });
   assert.equal(rutas.peticiones.length, 0, 'el mapa del día no gasta rutas');
   assert.throws(() => h.llamar('servidor', 'mapa', {}), /Falta la fecha/);
+});
+
+test('MAPA: tiempo real, quién está en evento ahora mismo (hoy y lo de anoche que sigue)', () => {
+  // El simulador está a las 12:00 pm de HOY.
+  const h = crearHoja({
+    eventos: [
+      ...BASE(),
+      eventoEjemplo(0, { DJ: 'DJ UNO', 'INICIO DEL EVENTO': 10 / 24, 'TOT.HORAS': 3 }), // 10 am–1 pm: en evento
+      eventoEjemplo(-1, { DJ: 'dj dos', 'INICIO DEL EVENTO': 23 / 24, 'TOT.HORAS': 14 }), // anoche 11 pm–1 pm: en evento
+      eventoEjemplo(0, { DJ: 'DJ TRES', 'INICIO DEL EVENTO': 13 / 24, 'TOT.HORAS': 4 }), // empieza a la 1 pm: todavía no
+      eventoEjemplo(0, { DJ: 'DJ GDL', 'INICIO DEL EVENTO': 9 / 24, 'TOT.HORAS': 3 }), // 9 am–12 pm: ya terminó
+      eventoEjemplo(-1, { DJ: 'DJ GDL', 'INICIO DEL EVENTO': 22 / 24, 'TOT.HORAS': 5 }), // anoche hasta las 3 am
+      eventoEjemplo(0, { DJ: '', 'INICIO DEL EVENTO': 11 / 24, 'TOT.HORAS': 3 }), // sin DJ
+    ],
+    djs: DJS_DATA,
+  });
+  conRutas(h);
+  const r = h.llamar('servidor', 'mapa', { fecha: HOY + 5 });
+  assert.equal(r.hoy, HOY);
+  assert.deepEqual(r.enEventoAhora, ['DJ DOS', 'DJ UNO'], 'no depende del día que se ve en el mapa');
+  const hoy = h.llamar('servidor', 'mapa', { fecha: HOY });
+  assert.deepEqual(hoy.eventos.map((e) => [e.dj, e.ini]), [['DJ GDL', 540], ['DJ UNO', 600], ['', 660], ['DJ TRES', 780], ['DJ UNO', 1080]]);
 });
 
 test('MAPA: ruta por calle entre un DJ y el evento, para dibujarla', () => {

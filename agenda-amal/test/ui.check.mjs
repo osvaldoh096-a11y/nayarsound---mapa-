@@ -401,7 +401,20 @@ assert.equal(await page.inputValue('#mFecha'), iso(0), 'empieza en hoy');
 await page.waitForFunction(() => /activos cargados/.test(document.querySelector('#mDjsTxt').textContent));
 assert.equal(await page.locator('#mEventos').count(), 0, 'sin la lista de eventos del día');
 assert.equal(await page.locator('#mapa .leaflet-tooltip.mapa-etq-dj').count(), 5, 'los 5 DJs de DATA');
-assert.equal(await page.locator('#mapa .mk-dj').count(), 5, 'con el punto rojo del MAPA');
+// Colores en tiempo real: sin hora, hoy es «ahora mismo» (12 pm en el simulador; nadie está en evento)
+const leyenda = () => page.locator('#mapaLeyenda').evaluate((x) => [...x.children].map((c) => c.textContent));
+// (sin las etiquetas que se están desvaneciendo: Leaflet las quita 200 ms después)
+const djsEnRojo = () => page.locator('#mapa .leaflet-tooltip.mapa-etq-dj.ocupado').evaluateAll((es) =>
+  es.filter((e) => e.style.opacity !== '0').map((e) => e.textContent));
+assert.equal(await page.locator('#mapa .mk-dj.libre').count(), 5, 'los 5 en verde (disponibles)');
+assert.deepEqual(await leyenda(), ['Disponible (5)', 'En evento (0)', 'ahora · 12 pm']);
+assert.equal(await page.locator('#mapa .leaflet-interactive').count(), 0, 'en el mapa no se puede tocar nada');
+// Con hora de inicio: a esa hora (DJ TRES tiene evento de 3 a 8 pm)
+await page.fill('#mInicio', '16:00');
+assert.deepEqual(await djsEnRojo(), ['DJ TRES']);
+assert.deepEqual(await leyenda(), ['Disponible (4)', 'En evento (1)', 'vie 25 dic, 4 pm']);
+await page.fill('#mInicio', '');
+assert.deepEqual(await djsEnRojo(), []);
 assert.equal(await page.locator('#mDjsTxt').textContent(), '5 DJs activos cargados.');
 // Panel desplegable: tocar el título lo oculta (se ve el mapa) y lo vuelve a mostrar
 assert.equal(await page.locator('#mPlegar').getAttribute('aria-expanded'), 'true');
@@ -421,6 +434,9 @@ await page.fill('#mFecha', iso(1));
 await page.dispatchEvent('#mFecha', 'change');
 await page.waitForFunction(() => /activos cargados/.test(document.querySelector('#mDjsTxt').textContent));
 assert.equal(await page.locator('#mapa .mk-evento').count(), 0, 'Marta Demo no tiene ubicación: no sale en el mapa');
+// Otro día sin hora: en rojo los que tienen evento ese día (DJ UNO, Marta Demo)
+assert.deepEqual(await djsEnRojo(), ['DJ UNO']);
+assert.deepEqual(await leyenda(), ['Disponible (4)', 'En evento (1)', 'sáb 26 dic · todo el día']);
 await page.click('#mBuscar');
 assert.equal(await page.locator('#mCercano .cercano-aviso').textContent(), 'Falta: inicio, horas, ubicación (pega coordenadas o link).');
 // Tocar el mapa NO pone ubicación (a pedido: solo se escribe o se pega)
@@ -445,6 +461,10 @@ const filasMapa = () => page.locator('#mCercano .cercano-dj').evaluateAll((fs) =
 assert.deepEqual(await filasMapa(), [
   ['NUEVO DJ', 'DISPONIBLE', true], ['DJ TRES', 'DISPONIBLE', false], ['DJ DOS', 'DISPONIBLE', false], ['DJ UNO', 'OCUPADO', false],
 ]);
+// Los puntos dicen lo mismo que la lista: DJ UNO en rojo a esa hora
+assert.deepEqual(await djsEnRojo(), ['4 · DJ UNO']);
+assert.deepEqual(await leyenda(), ['Disponible (4)', 'En evento (1)', 'sáb 26 dic, 8 pm–12 am']);
+assert.equal(await page.locator('#mapa .leaflet-interactive').count(), 0, 'tampoco después de buscar');
 assert.equal(await page.inputValue('#mUbic'), '21.125000, -101.686000');
 // El punto amarillo no se arrastra
 await page.waitForSelector('#mapa .pin-evento');
@@ -482,19 +502,38 @@ assert.equal(await page.locator('#mapaMsg').textContent(), 'No se pudo calcular 
 assert.equal(await page.locator('#mapa .leaflet-overlay-pane path[stroke="#3b82f6"][stroke-dasharray="6,6"]').count(), 1);
 assert.equal(await page.locator('#mapaMsg').evaluate((m) => getComputedStyle(m).color), 'rgb(255, 107, 107)');
 h.contexto.PropertiesService = sinClave;
-// Un evento del día con ubicación: tocarlo busca DJ para él
+// Un evento del día con ubicación se ve, pero tocarlo no hace nada: todo se hace desde el panel
 await page.fill('#mFecha', iso(4));
 await page.dispatchEvent('#mFecha', 'change');
 await page.waitForSelector('#mapa .mk-evento');
 assert.equal(await page.locator('#mCercano').isVisible(), false, 'otro día: se limpia lo buscado');
 assert.match(await page.locator('#mapa .leaflet-tooltip.mapa-etq:not(.mapa-etq-dj)').textContent(), /^6 pm · BUSCAR$/);
-await page.click('#mPlegar'); // oculto: al tocar un evento se abre solo para ver los DJs
-await page.click('#mapa .mk-evento');
-await page.waitForSelector('#mCercano .cercano-dj');
-assert.equal(await page.locator('#mPlegar').getAttribute('aria-expanded'), 'true');
-assert.equal(await page.inputValue('#mInicio'), '18:00');
-assert.equal(await page.inputValue('#mHoras'), '5');
-assert.match(await page.locator('#mCercano .cercano-aviso').textContent(), /TEPIC no tiene DJs en DATA: se muestran todos/);
+await page.click('#mPlegar');
+const cajaEv = await page.locator('#mapa .mk-evento').boundingBox();
+await page.mouse.click(cajaEv.x + cajaEv.width / 2, cajaEv.y + cajaEv.height / 2);
+await page.waitForTimeout(400);
+assert.equal(await page.locator('#mPlegar').getAttribute('aria-expanded'), 'false', 'el panel sigue oculto');
+assert.equal(await page.locator('#mCercano').isVisible(), false, 'no buscó nada');
+assert.equal(await page.inputValue('#mInicio'), '20:00', 'no cambió la hora');
+// Tampoco un DJ del mapa
+const cajaDj = await page.locator('#mapa .mk-dj').first().boundingBox();
+await page.mouse.click(cajaDj.x + cajaDj.width / 2, cajaDj.y + cajaDj.height / 2);
+await page.waitForTimeout(300);
+assert.equal(await page.locator('#mCercano').isVisible(), false);
+await page.click('#mPlegar');
+// La ciudad se detecta siempre por la ubicación, y nunca salen DJs de otra ciudad: Tepic no tiene en DATA
+await page.fill('#mUbic', '21.48, -104.89');
+await page.dispatchEvent('#mUbic', 'change');
+assert.equal(await page.locator('#mCiudad').textContent(), 'Ciudad detectada: TEPIC · sin DJs en la pestaña DJs');
+await page.fill('#mInicio', '18:00');
+await page.fill('#mHoras', '5');
+await page.click('#mBuscar');
+await page.waitForSelector('#mCercano .cercano-aviso');
+assert.equal(await page.locator('#mCercano .cercano-dj').count(), 0, 'sin DJs de León ni de Guadalajara');
+assert.equal(await page.locator('#mCercano .cercano-msg').textContent(), 'Ciudad detectada: TEPIC');
+assert.match(await page.locator('#mCercano .cercano-aviso').textContent(), /^TEPIC no tiene DJs con ubicación\. Agrégalos en la pestaña DJs/);
+assert.equal(await page.locator('#mapa .mapa-etq-dj.top').count(), 0, 'ningún DJ marcado');
+if (CAPTURAS) await page.locator('#vistaMapa').screenshot({ path: path.join(CAPTURAS, 'agenda-mapa-tepic.png') });
 await page.click('.pestana[data-vista="agenda"]');
 assert.equal(await page.locator('.tabla-caja').isVisible(), true);
 assert.equal(await page.locator('#vistaMapa').isVisible(), false);

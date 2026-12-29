@@ -241,15 +241,23 @@
   .rech-ok .opt-int { color: #4ade80; }
   .rech-ok .mp-btn { margin-top: 2px; }
   /* Marcadores (los mismos del MAPA) */
-  .mk-dj { display: block; width: 18px; height: 18px; border-radius: 50%; box-sizing: border-box; background: radial-gradient(circle at 35% 30%, #ff8a8a, #ff3b3b 55%, #b30000 100%); border: 2.5px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.6), 0 0 0 2px rgba(255,59,59,.35); cursor: pointer; }
-  .mk-dj-top { width: 26px; height: 26px; border-width: 3px; background: radial-gradient(circle at 35% 30%, #ff8a8a, #ff3b3b 55%, #8f0000 100%); box-shadow: 0 2px 6px rgba(0,0,0,.7), 0 0 0 3px rgba(255,59,59,.5); }
-  .mk-evento { display: block; width: 14px; height: 14px; border-radius: 50%; box-sizing: border-box; border: 1.5px solid #fff; background: radial-gradient(circle at 35% 30%, #dbe9ff, #3b82f6 55%, #1d4ed8 100%); box-shadow: 0 0 0 4px rgba(59,130,246,.18), 0 0 10px rgba(59,130,246,.55); cursor: pointer; }
+  /* DJs: verde = disponible, rojo = en evento (a la hora que se planea o, sin hora, ahora mismo). */
+  .mk-dj { display: block; width: 18px; height: 18px; border-radius: 50%; box-sizing: border-box; background: radial-gradient(circle at 35% 30%, #a7f3c0, #22c55e 55%, #15803d 100%); border: 2.5px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.6), 0 0 0 2px rgba(34,197,94,.35); }
+  .mk-dj.ocupado { background: radial-gradient(circle at 35% 30%, #ff8a8a, #ff3b3b 55%, #b30000 100%); box-shadow: 0 1px 4px rgba(0,0,0,.6), 0 0 0 2px rgba(255,59,59,.35); }
+  .mk-dj-top { width: 26px; height: 26px; border-width: 3px; box-shadow: 0 2px 6px rgba(0,0,0,.7), 0 0 0 3px rgba(59,130,246,.75); }
+  .mk-dj-top.ocupado { box-shadow: 0 2px 6px rgba(0,0,0,.7), 0 0 0 3px rgba(59,130,246,.75); }
+  .mapa-leyenda { position: absolute; top: 10px; left: 54px; z-index: 500; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; max-width: calc(100% - 420px); background: rgba(10,18,22,.92); border: 1px solid var(--m-line); border-radius: 6px; padding: 6px 10px; color: var(--m-texto); font: 600 11px/1.3 var(--mono); box-shadow: 0 4px 16px rgba(0,0,0,.45); pointer-events: none; }
+  .mapa-leyenda i { display: inline-block; width: 11px; height: 11px; margin-right: 5px; border-radius: 50%; border: 2px solid #fff; vertical-align: -1px; background: #22c55e; }
+  .mapa-leyenda i.ocupado { background: #ff3b3b; }
+  .mapa-leyenda .ley-cuando { color: var(--m-gris); font-weight: 500; }
+  .mp-sin { color: #ff8a8a; }
+  .mk-evento { display: block; width: 14px; height: 14px; border-radius: 50%; box-sizing: border-box; border: 1.5px solid #fff; background: radial-gradient(circle at 35% 30%, #dbe9ff, #3b82f6 55%, #1d4ed8 100%); box-shadow: 0 0 0 4px rgba(59,130,246,.18), 0 0 10px rgba(59,130,246,.55); }
   .pin-evento { width: 28px; height: 28px; border-radius: 50%; box-sizing: border-box; background: radial-gradient(circle at 35% 30%, #fffbe0, #ffd23b 55%, #cc9900 100%); border: 3px solid #0a1216; box-shadow: 0 2px 8px rgba(0,0,0,.7), 0 0 0 3px rgba(255,210,59,.45); pointer-events: none; }
   .leaflet-tooltip.mapa-etq { background: #0a1216; color: #eaf6f8; border: 1px solid #142329; border-radius: 4px; box-shadow: 0 2px 8px rgba(0,0,0,.45); font: 600 10.5px/1.2 var(--mono); padding: 2px 6px; }
   .leaflet-tooltip-right.mapa-etq::before { border-right-color: #142329; }
   .leaflet-tooltip-top.mapa-etq::before { border-top-color: #142329; }
-  .leaflet-tooltip.mapa-etq-dj.top { background: #ff3b3b; border-color: #ff3b3b; color: #fff; }
-  .leaflet-tooltip-right.mapa-etq-dj.top::before { border-right-color: #ff3b3b; }
+  .leaflet-tooltip.mapa-etq-dj.top { background: #3b82f6; border-color: #3b82f6; color: #fff; }
+  .leaflet-tooltip-right.mapa-etq-dj.top::before { border-right-color: #3b82f6; }
   .mapa-vista .leaflet-bar a { background: #0a1216; color: #eaf6f8; border-bottom-color: #142329; }
   .mapa-vista .leaflet-bar a:hover { background: #142329; }
   .mapa-vista .leaflet-bar { border: 1px solid #142329; }
@@ -264,6 +272,7 @@
     .mapa-info .cercano:not([hidden]), .mapa-info .opt:not([hidden]) { margin-bottom: 14px; }
     .mapa { height: 58vh; min-height: 320px; }
     .mapa-msg { max-width: calc(100% - 24px); }
+    .mapa-leyenda { max-width: calc(100% - 66px); }
   }
   .cercano-ruta { display: flex; align-items: center; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--acento); text-decoration: none; font-size: 13px; }
   .campo.error input, .campo.error select, .campo.error .chips { border-color: var(--naranja); box-shadow: 0 0 0 2px rgba(217,72,15,.18); }
@@ -640,6 +649,7 @@
     <div id="vistaMapa" class="mapa-vista" hidden>
       <div class="mapa-caja">
         <div id="mapa" class="mapa"></div>
+        <div id="mapaLeyenda" class="mapa-leyenda" aria-live="polite" hidden></div>
         <div id="mapaMsg" class="mapa-msg" hidden></div>
       </div>
       <aside class="mapa-panel">
@@ -1375,11 +1385,14 @@
   function htmlCercano(r, enMapa) {
     var cab = '<div class="cercano-cab"><b>DJ CERCANO</b><span class="cercano-msg">' +
       (r.error ? '' : (r.detectada ? 'Ciudad detectada: <b>' + esc(r.ciudad) + '</b>' : esc(r.ciudad || 'Sin ciudad')) +
-        ' · ' + (r.ruta === 'real' ? 'ruta por calle' : 'línea recta')) +
+        (r.sinDjs ? '' : ' · ' + (r.ruta === 'real' ? 'ruta por calle' : 'línea recta'))) +
       '</span><button type="button" class="cercano-x" data-cerrar aria-label="Cerrar">×</button></div>';
     if (r.error) return cab + '<div class="cercano-aviso">' + esc(r.error) + '</div>';
     var avisos = [];
-    if (r.ampliado) avisos.push((r.ciudad || 'Esa ciudad') + ' no tiene DJs en DATA: se muestran todos.');
+    if (r.sinDjs) {
+      return cab + '<div class="cercano-aviso">' + esc(r.ciudad || 'Esa ciudad') +
+        ' no tiene DJs con ubicación. Agrégalos en la pestaña DJs para que salgan aquí (no se ofrecen DJs de otras ciudades).</div>';
+    }
     if (r.aviso) avisos.push(r.aviso);
     var actual = enMapa ? '' : normal(form.elements.dj.value);
     var filas = r.djs.map(function (d, i) {
@@ -1446,7 +1459,7 @@
     var panel = window.innerWidth > 760 ? 380 : 0; // 310 del panel y espacio para los nombres
     return { paddingTopLeft: [extra, extra], paddingBottomRight: [extra + panel, extra] };
   }
-  // Ciudad de un punto, igual que el servidor: su zona o la más cercana (hasta radioCiudadKm).
+  // Ciudad de un punto, igual que el servidor: su zona o, si no, la más cercana (siempre hay una).
   function ciudadDePunto(p) {
     var r = S.mapa.datos;
     if (!r || !r.zonas) return '';
@@ -1458,19 +1471,23 @@
       var km = kmEntre(p, z);
       if (km < menor) { menor = km; cerca = k; }
     }
-    return menor <= r.radioCiudadKm ? cerca : '';
+    return cerca;
   }
   function kmEntre(a, b) {
     var rad = Math.PI / 180, dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
     var h = Math.pow(Math.sin(dLat / 2), 2) + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.pow(Math.sin(dLng / 2), 2);
     return 12742 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
   }
+  function r_djsDeCiudad(c) {
+    return ((S.mapa.datos && S.mapa.datos.djs) || []).filter(function (d) { return normal(d.ciudad) === normal(c); }).length;
+  }
   function pintarCiudadMapa() {
     var el = $('mCiudad');
     var p = S.mapa.punto;
     if (!p || !S.mapa.datos) { el.hidden = true; return; }
     var c = ciudadDePunto(p);
-    el.innerHTML = c ? 'Ciudad detectada: <b>' + esc(c) + '</b>' : 'Fuera de las ciudades: se busca entre todos los DJs';
+    var n = r_djsDeCiudad(c);
+    el.innerHTML = 'Ciudad detectada: <b>' + esc(c) + '</b>' + (n ? '' : ' · <span class="mp-sin">sin DJs en la pestaña DJs</span>');
     el.hidden = false;
   }
 
@@ -1560,6 +1577,36 @@
     });
   }
 
+  // ¿En qué momento se ve a los DJs? Con hora de inicio: a esa hora del día elegido (como DJ
+  // CERCANO). Sin hora: hoy es ahora mismo (tiempo real, con los eventos de hoy y de anoche, lo
+  // calcula el servidor); otro día, ocupado si tiene evento ese día.
+  function momentoMapa() {
+    var r = S.mapa.datos;
+    var hm = /^(\d{1,2}):(\d{2})/.exec($('mInicio').value);
+    if (hm) {
+      var ini = Number(hm[1]) * 60 + Number(hm[2]);
+      var horas = Number($('mHoras').value);
+      var hor = horario12(ini / 1440, horas > 0 ? horas : null);
+      return { tipo: 'hora', ini: ini, fin: ini + (horas > 0 ? horas * 60 : 0), texto: textoDiaCorto(r.dia) + ', ' + hor.join('') };
+    }
+    if (r.dia === r.hoy) {
+      var h = hora12((r.ahora || 0) / 1440);
+      return { tipo: 'ahora', texto: 'ahora · ' + h.texto + ' ' + h.periodo };
+    }
+    return { tipo: 'dia', texto: textoDiaCorto(r.dia) + ' · todo el día' };
+  }
+  function enEventoMapa(nombre, m) {
+    var r = S.mapa.datos, n = normal(nombre);
+    if (m.tipo === 'ahora') return (r.enEventoAhora || []).indexOf(n) >= 0;
+    var traslado = esNumero(r.trasladoMin) ? r.trasladoMin : 60;
+    return r.eventos.some(function (e) {
+      if (normal(e.dj) !== n) return false;
+      if (m.tipo === 'dia') return true;
+      var ini = esNumero(e.ini) ? e.ini : minutos(e.inicio), dur = Number(e.horas);
+      if (ini === null || !(dur > 0)) return true; // evento sin horario ese día
+      return m.ini < ini + dur * 60 + traslado && ini < m.fin + traslado;
+    });
+  }
   function pintarMarcadores(encuadrar) {
     if (!M.mapa || !S.mapa.datos) return;
     var r = S.mapa.datos, c = S.mapa.cercano;
@@ -1567,31 +1614,41 @@
     M.eventos.clearLayers();
     var lugar = {};
     if (c && !c.error) c.djs.forEach(function (d, i) { lugar[d.nombre + '|' + d.lat + '|' + d.lng] = i; });
-    // DJs: puntos rojos; después de buscar, con su lugar (1, 2…). Tocar uno de la lista dibuja su ruta.
+    var m = momentoMapa();
+    var cuenta = { libre: 0, ocupado: 0 };
+    // DJs: verde disponible, rojo en evento; después de buscar, con su lugar (1, 2…). No se tocan:
+    // la ruta de otro DJ se pide desde la lista del panel.
     r.djs.forEach(function (d) {
       var i = lugar[d.nombre + '|' + d.lat + '|' + d.lng];
       var top = i !== undefined && i === S.mapa.elegido;
-      var m = L.marker([d.lat, d.lng], { icon: top ? icono('mk-dj mk-dj-top', 26) : icono('mk-dj', 18), zIndexOffset: top ? 500 : 0, keyboard: false });
-      m.bindTooltip(esc((i === undefined ? '' : (i + 1) + ' · ') + d.nombre), {
-        permanent: true, direction: 'right', offset: [top ? 13 : 9, 0], className: 'mapa-etq mapa-etq-dj' + (top ? ' top' : ''),
+      var estado = enEventoMapa(d.nombre, m) ? 'ocupado' : 'libre';
+      cuenta[estado]++;
+      var mk = L.marker([d.lat, d.lng], {
+        icon: icono('mk-dj ' + estado + (top ? ' mk-dj-top' : ''), top ? 26 : 18),
+        zIndexOffset: top ? 500 : 0, keyboard: false, interactive: false,
       });
-      if (i !== undefined) m.on('click', function () { elegirDjMapa(i); });
-      m.addTo(M.djs);
+      mk.bindTooltip(esc((i === undefined ? '' : (i + 1) + ' · ') + d.nombre), {
+        permanent: true, direction: 'right', offset: [top ? 13 : 9, 0], className: 'mapa-etq mapa-etq-dj ' + estado + (top ? ' top' : ''),
+      });
+      mk.addTo(M.djs);
     });
-    // Eventos del día: puntos azules con «hora · DJ». Tocar uno busca DJ para ese evento.
+    $('mapaLeyenda').innerHTML = '<span><i class="libre"></i>Disponible (' + cuenta.libre + ')</span>' +
+      '<span><i class="ocupado"></i>En evento (' + cuenta.ocupado + ')</span>' +
+      '<span class="ley-cuando">' + esc(m.texto) + '</span>';
+    $('mapaLeyenda').hidden = !r.djs.length;
+    // Eventos del día: puntos azules con «hora · DJ» (solo para ver; no se tocan).
     var puntos = [];
     r.eventos.forEach(function (e) {
       if (!e.punto) return;
       var h = hora12(e.inicio);
-      var m = L.marker([e.punto.lat, e.punto.lng], { icon: icono('mk-evento', 14), keyboard: false });
-      m.bindTooltip(esc((h ? h.texto + ' ' + h.periodo + ' · ' : '') + (e.dj || 'SIN DJ')), { permanent: true, direction: 'top', offset: [0, -8], className: 'mapa-etq' });
-      m.on('click', function () { planearEvento(e.fila); });
-      m.addTo(M.eventos);
+      var mk = L.marker([e.punto.lat, e.punto.lng], { icon: icono('mk-evento', 14), keyboard: false, interactive: false });
+      mk.bindTooltip(esc((h ? h.texto + ' ' + h.periodo + ' · ' : '') + (e.dj || 'SIN DJ')), { permanent: true, direction: 'top', offset: [0, -8], className: 'mapa-etq' });
+      mk.addTo(M.eventos);
       puntos.push([e.punto.lat, e.punto.lng]);
     });
     if (encuadrar) {
       if (!puntos.length) r.djs.forEach(function (d) { puntos.push([d.lat, d.lng]); });
-      if (puntos.length) moverMapa(function (m) { m.fitBounds(puntos, Object.assign(margenMapa(40), { maxZoom: 13, animate: false })); });
+      if (puntos.length) moverMapa(function (mp) { mp.fitBounds(puntos, Object.assign(margenMapa(40), { maxZoom: 13, animate: false })); });
     }
   }
   // El punto amarillo es el evento que se planea. No se arrastra: la ubicación se escribe o se pega.
@@ -1613,25 +1670,6 @@
     ponerPin(p);
     pintarCiudadMapa();
     if (S.mapa.cercano && !S.mapa.cercano.error) buscarMapa(); else limpiarCercanoMapa();
-  }
-  function planearEvento(fila) {
-    var e = eventoMapa(fila);
-    if (!e) return;
-    plegarPanelMapa(false);
-    S.mapa.fila = fila;
-    $('mInicio').value = inputHora(e.inicio);
-    $('mHoras').value = esNumero(e.horas) ? e.horas : '';
-    S.mapa.punto = e.punto;
-    $('mUbic').value = e.punto ? textoPunto(e.punto) : '';
-    ponerPin(e.punto);
-    pintarCiudadMapa();
-    if (e.punto) {
-      moverMapa(function (m) { m.setView([e.punto.lat, e.punto.lng], Math.max(m.getZoom(), 12)); });
-      buscarMapa();
-    } else {
-      limpiarCercanoMapa();
-      pintarCercanoMapa({ error: 'Ese evento no tiene ubicación: pega sus coordenadas o su link de Maps en «Ubicación del evento».' });
-    }
   }
 
   function buscarMapa() {
@@ -1664,6 +1702,7 @@
       pintarCercanoMapa(r);
       pintarMarcadores(false);
       dibujarRuta(true);
+      if (!r.djs.length) moverMapa(function (mp) { mp.setView([r.punto.lat, r.punto.lng], Math.max(mp.getZoom(), 11)); });
     }, function (msg) {
       if (mio !== S.mapa.pedido) return;
       listo();
@@ -2419,7 +2458,11 @@
   $('mFecha').addEventListener('change', cargarDiaMapa);
   $('mBuscar').addEventListener('click', buscarMapa);
   ['mInicio', 'mHoras'].forEach(function (id) {
-    $(id).addEventListener('change', function () { if (S.mapa.cercano && !S.mapa.cercano.error) buscarMapa(); });
+    $(id).addEventListener('input', function () { pintarMarcadores(false); }); // los colores siguen a la hora
+    $(id).addEventListener('change', function () {
+      pintarMarcadores(false);
+      if (S.mapa.cercano && !S.mapa.cercano.error) buscarMapa();
+    });
   });
   $('mUbic').addEventListener('change', function () {
     var p = puntoDeTexto(this.value);
@@ -3037,7 +3080,7 @@
       cargar(true);
     }
   }
-  setInterval(autoActualizar, 30000);
+  setInterval(autoActualizar, 30000); // con la pestaña Mapa abierta, también pone al día los colores de los DJs
   document.addEventListener('visibilitychange', autoActualizar);
 
   cargar(false);
