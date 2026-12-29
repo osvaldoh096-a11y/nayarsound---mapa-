@@ -1186,3 +1186,4 @@ summary.int-inicio-cab::-webkit-details-marker { display: none; }
 .pub-quien small { color: var(--tenue, #6b7280); }
 .pub-cifras { display: flex; flex-direction: column; align-items: flex-end; gap: .1rem; }
 .pub-toca b { color: var(--rojo, #c0392b); }
+.pub-copiar { display: flex; justify-content: flex-end; padding-top: .6rem; border-top: 1px solid var(--borde, #e5e7eb); }

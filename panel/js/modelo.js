@@ -7,17 +7,17 @@
 
 import {
   normalizar, idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, inferirFecha, etiquetaMes, leerEtiquetaMes, horaDesdeFraccion, fechaLarga,
-} from './fechas.js?v=202612290201';
-import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612290201';
+} from './fechas.js?v=202612290207';
+import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612290207';
 import {
   textoBajoEncabezado, tablaPorEncabezados, buscarFilaEncabezado, inicioRango, urlHoja,
   numeroCelda, letraColumna,
-} from './sheets.js?v=202612290201';
-import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612290201';
-import { leerDashboardPrestamos } from './dashprestamos.js?v=202612290201';
-import { modeloST } from './st.js?v=202612290201';
-import { modeloOperacion } from './nsops.js?v=202612290201';
-import { dinero } from './formato.js?v=202612290201';
+} from './sheets.js?v=202612290207';
+import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612290207';
+import { leerDashboardPrestamos } from './dashprestamos.js?v=202612290207';
+import { modeloST } from './st.js?v=202612290207';
+import { modeloOperacion } from './nsops.js?v=202612290207';
+import { dinero } from './formato.js?v=202612290207';
 
 export const URGENCIAS = ['vencido', 'hoy', 'proximo', 'sin-fecha', 'aviso'];
 const RANGO_URGENCIA = Object.fromEntries(URGENCIAS.map((u, i) => [u, i]));
@@ -1512,6 +1512,50 @@ export function repartoPublicidad(registros, { inicioIdx, finIdx }, total) {
   const t = typeof total === 'number' && Number.isFinite(total) ? total : null;
   const parte = (k) => ({ ...acc[k], publicidad: t === null ? null : (t * acc[k].peso) / suma, corresponde: t === null ? null : (t * acc[k].peso) / suma / 2 });
   return { total: t, ventas: acc.JORGE.venta + acc.PAUL.venta + acc.OTROS.venta, JORGE: parte('JORGE'), PAUL: parte('PAUL'), OTROS: parte('OTROS') };
+}
+
+/**
+ * Pago a Amal (atención al cliente), como GASTOS › PAGO AMAL (J4): el total del mes
+ * se reparte por número de eventos del mes (todos, realizados o no) según SONIDO DE;
+ * Jorge y Paul pagan la mitad de lo suyo. Meses del más reciente al más viejo.
+ */
+export function mesesAmal(registros, hoy) {
+  const claves = new Set();
+  for (const r of registros ?? []) {
+    if (typeof r.idx !== 'number') continue;
+    const { y, m } = ymdDesdeIdx(r.idx);
+    if (y * 12 + m <= hoy.y * 12 + hoy.m) claves.add(y * 12 + (m - 1));
+  }
+  return [...claves].sort((a, b) => b - a).map((k) => ({ y: Math.floor(k / 12), m: (k % 12) + 1 }));
+}
+
+export function repartoAmal(registros, { y, m }, total) {
+  const cuenta = { OSVALDO: 0, JORGE: 0, PAUL: 0 };
+  let eventos = 0;
+  for (const r of registros ?? []) {
+    if (typeof r.idx !== 'number') continue;
+    const f = ymdDesdeIdx(r.idx);
+    if (f.y !== y || f.m !== m) continue;
+    eventos += 1;
+    const s = normalizar(r.sonido);
+    if (s in cuenta) cuenta[s] += 1;
+  }
+  const t = typeof total === 'number' && Number.isFinite(total) ? total : null;
+  const pago = (k) => (t === null ? null : (t * cuenta[k]) / Math.max(1, eventos));
+  const de = (k) => ({ eventos: cuenta[k], pago: pago(k), mitad: pago(k) === null ? null : pago(k) / 2 });
+  return { total: t, eventos, OSVALDO: de('OSVALDO'), JORGE: de('JORGE'), PAUL: de('PAUL') };
+}
+
+/** Mensaje para WhatsApp, igual al de GASTOS!J4. */
+export function mensajeAmal({ y, m }, rep) {
+  const meses = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
+  const f = (v) => `$${Math.round(v ?? 0).toLocaleString('en-US')}`;
+  return [
+    `📅 *RESUMEN DE ATENCION AL CLIENTE — ${meses[m - 1]} ${y}*`, '',
+    '👤 *OSVALDO*', `• Pago total: ${f(rep.OSVALDO.pago)}`, '',
+    '👤 *JORGE*', `• Pago total: ${f(rep.JORGE.pago)}`, `• Pago/2: ${f(rep.JORGE.mitad)}`, '',
+    '👤 *PAUL*', `• Pago total: ${f(rep.PAUL.pago)}`, `• Pago/2: ${f(rep.PAUL.mitad)}`,
+  ].join('\n');
 }
 
 /** Mensaje para WhatsApp, igual al de GASTOS!D4 / E4. */

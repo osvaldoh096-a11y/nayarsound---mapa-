@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612290201';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612290201';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612290201';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612290201';
-import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico, planRenovacion, repartoPublicidad, mensajePublicidad } from './modelo.js?v=202612290201';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612290207';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612290207';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612290207';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612290207';
+import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico, planRenovacion, repartoPublicidad, mensajePublicidad, mesesAmal, repartoAmal, mensajeAmal } from './modelo.js?v=202612290207';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612290201';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612290201';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612290201';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612290201';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612290201';
-import { fuentesDemo } from './demo.js?v=202612290201';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612290201';
-import { agendaDinero } from './agenda.js?v=202612290201';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612290201';
-import { leerCashflow } from './dashprestamos.js?v=202612290201';
-import { icono } from './iconos.js?v=202612290201';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612290201';
+} from './fechas.js?v=202612290207';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612290207';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612290207';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612290207';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612290207';
+import { fuentesDemo } from './demo.js?v=202612290207';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612290207';
+import { agendaDinero } from './agenda.js?v=202612290207';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612290207';
+import { leerCashflow } from './dashprestamos.js?v=202612290207';
+import { icono } from './iconos.js?v=202612290207';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612290207';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -294,6 +294,7 @@ function alHacerClic(evento) {
   if (accion === 'copiar-mensaje') copiarMensaje(el);
   if (accion === 'copiar-renov') copiarRenovacion(el);
   if (accion === 'copiar-pub') copiarPublicidad(el);
+  if (accion === 'copiar-amal') copiarAmal(el);
   if (accion === 'gasto-cambiar') { if (confirm('¿Volver a usar el enlace fijo de la API de gasto?')) { delete E.pref.gastoUrl; E.gasto = null; guardarPreferencias(E.pref); pintar(); } }
   if (accion === 'marcar-pagado') marcarPagado(el);
   if (accion === 'transferencia-dj') marcarTransferencia(el, true);
@@ -712,6 +713,7 @@ function alEscribir(evento) {
   const el = evento.target;
   if (el.matches?.('input[data-pago-int]')) { pintarRenovacion(el); return; }
   if (el.matches?.('input[data-pub-total]')) { cambiarPublicidad(el); return; }
+  if (el.matches?.('input[data-amal-total]')) { cambiarAmal(el); return; }
   if (!el.matches?.('input[data-fila-pagodj]')) return;
   const p = E.pendientes.get(el.dataset.pendientePago);
   const r = registroDe(p, el.dataset.filaPagodj);
@@ -760,6 +762,7 @@ function alCambiar(evento) {
   }
   const el = evento.target;
   if (el.matches?.('select[data-pub-periodo]')) { cambiarPublicidad(el); return; }
+  if (el.matches?.('select[data-amal-mes]')) { cambiarAmal(el); return; }
   if (el.id === 'sel-mes') { E.mes = el.value.startsWith('a') ? el.value : Number(el.value); pintar(); }
   if (el.id === 'sel-auto') {
     E.pref.autoMinutos = Number(el.value);
@@ -917,6 +920,74 @@ async function copiarPublicidad(boton) {
   const texto = mensajePublicidad(boton.dataset.socio, periodo.etiqueta, repartoPublicidad(pub.registros, periodo, total));
   try { await navigator.clipboard.writeText(texto); boton.textContent = 'Copiado ✓'; } catch { boton.textContent = 'No se pudo copiar'; }
   setTimeout(() => { boton.textContent = 'Copiar'; }, 1600);
+}
+
+/** Pago a Amal: mes elegido (por omisión el anterior, ya cerrado) y total (se recuerda por mes en este navegador). */
+function estadoAmal(pub) {
+  const hoy = E.modelo?.hoy ?? hoyCDMX();
+  const meses = mesesAmal(pub?.registros, hoy);
+  const clave = (x) => `${x.y}-${String(x.m).padStart(2, '0')}`;
+  const anterior = meses.find((x) => x.y * 12 + x.m < hoy.y * 12 + hoy.m) ?? meses[0];
+  const mes = meses.find((x) => clave(x) === E.amalMes) ?? anterior;
+  const guardado = mes ? E.pref.amal?.[clave(mes)] : undefined;
+  return { meses, mes, clave, total: typeof guardado === 'number' ? guardado : null };
+}
+
+function resultadoAmal(pub) {
+  const { mes, total } = estadoAmal(pub);
+  if (!mes) return '';
+  const rep = repartoAmal(pub.registros, mes, total);
+  const fila = (k, nombre, mitad) => {
+    const p = rep[k];
+    return `<div class="pub-fila"><div class="pub-quien"><b>${esc(nombre)}</b><small>${esc(plural(p.eventos, 'evento', 'eventos'))} de ${esc(String(rep.eventos))}</small></div>
+      <div class="pub-cifras">${total === null ? '<span class="texto-tenue">—</span>' : `<span>Pago total <b>${esc(dinero(p.pago, 0))}</b></span>${mitad ? `<span class="pub-toca">Pago/2 <b>${esc(dinero(p.mitad, 0))}</b></span>` : ''}`}</div></div>`;
+  };
+  return `<p class="pub-ventas">Eventos del mes: <b>${esc(String(rep.eventos))}</b></p>
+    ${fila('OSVALDO', 'Osvaldo', false)}${fila('JORGE', 'Jorge', true)}${fila('PAUL', 'Paul', true)}
+    ${total === null ? '<p class="nota">Escribe el total a pagar a Amal del mes para ver el reparto.</p>' : '<div class="pub-copiar"><button class="boton boton-chico" data-accion="copiar-amal">Copiar resumen</button></div>'}`;
+}
+
+/** «Pago Amal»: lo mismo que GASTOS › PAGO AMAL de tu hoja, sin escribir en ella. */
+function tarjetaAmal(pub) {
+  const { meses, mes, clave, total } = estadoAmal(pub);
+  if (!mes) return '';
+  return `<article class="tarjeta pago-amal">
+    <header class="pf-cab"><h2>Pago Amal</h2><span class="pf-cab-der">Atención al cliente</span></header>
+    <div class="pub-controles">
+      <label>Mes<select data-amal-mes>${meses.map((x) => `<option value="${clave(x)}"${x === mes ? ' selected' : ''}>${esc(`${MESES[x.m - 1].toLowerCase()} ${x.y}`)}</option>`).join('')}</select></label>
+      <label>Total a pagar<input data-amal-total type="number" inputmode="decimal" min="0" step="0.01" placeholder="$0" value="${total === null ? '' : esc(String(total))}"></label>
+    </div>
+    <div data-amal-resultado>${resultadoAmal(pub)}</div>
+  </article>`;
+}
+
+function cambiarAmal(el) {
+  const pub = E.modelo?.nayarsound?.publicidadTepic;
+  if (!pub) return;
+  if (el.matches('select[data-amal-mes]')) {
+    E.amalMes = el.value;
+    const { total } = estadoAmal(pub);
+    const entrada = document.querySelector('input[data-amal-total]');
+    if (entrada) entrada.value = total === null ? '' : String(total);
+  } else {
+    const { mes, clave } = estadoAmal(pub);
+    const texto = String(el.value).trim();
+    const valor = texto === '' ? null : Number(texto);
+    if (texto !== '' && !Number.isFinite(valor)) return;
+    E.pref.amal = { ...(E.pref.amal ?? {}) };
+    if (valor === null) delete E.pref.amal[clave(mes)]; else E.pref.amal[clave(mes)] = valor;
+    guardarPreferencias(E.pref);
+  }
+  const caja = document.querySelector('[data-amal-resultado]');
+  if (caja) caja.innerHTML = resultadoAmal(pub);
+}
+
+async function copiarAmal(boton) {
+  const pub = E.modelo?.nayarsound?.publicidadTepic;
+  const { mes, total } = estadoAmal(pub);
+  if (!mes || total === null) return;
+  try { await navigator.clipboard.writeText(mensajeAmal(mes, repartoAmal(pub.registros, mes, total))); boton.textContent = 'Copiado ✓'; } catch { boton.textContent = 'No se pudo copiar'; }
+  setTimeout(() => { boton.textContent = 'Copiar resumen'; }, 1600);
 }
 
 function pintar() {
@@ -1410,6 +1481,7 @@ function vistaNayarsound(m) {
   ${alertaSinDj(m)}
   ${tarjetaGasto()}
   ${tarjetaPublicidadTepic(ns.publicidadTepic)}
+  ${tarjetaAmal(ns.publicidadTepic)}
   <div class="pf">${operacionNs(ns.operacion, m, ns.restanteMes)}</div>
   <div class="rejilla-ns">
     ${tarjetaAgenda(ns.agenda, m.hoy.idx)}

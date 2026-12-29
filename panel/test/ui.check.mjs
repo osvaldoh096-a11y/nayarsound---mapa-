@@ -196,6 +196,16 @@ try {
         `NayarSound: «% Publicidad Tepic» con periodo, gasto en ads y reparto por socio (${opciones} periodos)`);
       if (hay) await pub.locator('input[data-pub-total]').fill('');
     }
+    {
+      // Pago Amal: mes + total → reparto por eventos (Osvaldo, Jorge, Paul) y botón para copiar el resumen.
+      const amal = pagina.locator('.pago-amal');
+      const hay = await amal.count() === 1;
+      if (hay) await amal.locator('input[data-amal-total]').fill('3000');
+      const txt = hay ? await amal.innerText() : '';
+      revisar(hay && /Eventos del mes/.test(txt) && /Osvaldo/.test(txt) && /Jorge/.test(txt) && /Pago\/2/.test(txt) && await amal.locator('[data-accion="copiar-amal"]').count() === 1,
+        'NayarSound: «Pago Amal» con mes, total y reparto por eventos');
+      if (hay) await amal.locator('input[data-amal-total]').fill('');
+    }
     revisar(/Falta por recibir\s*≈ \$[\d,]+\s*\d+ eventos? por realizar[\s\S]*Total del mes\s*≈ \$[\d,]+/.test(await texto(pagina, '.pf-c-verde .ns-restante')), 'NayarSound: «Tu ganancia del mes» muestra «Falta por recibir» y «Total del mes»');
     revisar(/\d+ eventos?\s*\$/.test(await texto(pagina, '.ns-entrega .pm-fila')) && await pagina.locator('.ns-entrega .pm-fila .ns-entrega-n').count() === 4, 'NayarSound: «Entregar a Osvaldo» muestra los eventos realizados de cada semana junto al monto');
     if (!rutaSnapshot) {

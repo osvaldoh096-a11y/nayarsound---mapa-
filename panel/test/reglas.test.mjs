@@ -744,3 +744,21 @@ test('Publicidad Tepic: reparto igual que GASTOS › % PUBLICIDAD TEPIC (26 oct 
   const p = periodosPublicidad(idxDesdeYMD(2026, 12, 28));
   assert.equal(p[0].etiqueta, '26 dic 2026 – 26 ene 2027'); assert.equal(p[1].etiqueta, '26 nov 2026 – 26 dic 2026'); assert.equal(p.at(-1).etiqueta, '26 sep 2025 – 26 oct 2025');
 });
+
+test('Pago Amal: reparto por número de eventos del mes según SONIDO DE (noviembre 2026, $3,000)', async () => {
+  const { repartoAmal, mensajeAmal, mesesAmal } = await import('../js/modelo.js');
+  const d = idxDesdeYMD(2026, 11, 10);
+  const reg = [
+    ...Array.from({ length: 84 }, () => ({ sonido: ' OSVALDO ', idx: d, realizado: 'SI' })),
+    ...Array.from({ length: 7 }, () => ({ sonido: ' JORGE ', idx: d, realizado: 'NO' })),
+    ...Array.from({ length: 7 }, () => ({ sonido: ' PAUL ', idx: d, realizado: 'SI' })),
+    { sonido: ' OSVALDO ', idx: idxDesdeYMD(2026, 12, 1), realizado: 'SI' },
+  ];
+  const r = repartoAmal(reg, { y: 2026, m: 11 }, 3000);
+  assert.equal(r.eventos, 98);
+  assert.equal(Math.round(r.OSVALDO.pago), 2571); assert.equal(Math.round(r.JORGE.pago), 214); assert.equal(Math.round(r.JORGE.mitad), 107); assert.equal(Math.round(r.PAUL.pago), 214);
+  const msg = mensajeAmal({ y: 2026, m: 11 }, r);
+  assert.match(msg, /^📅 \*RESUMEN DE ATENCION AL CLIENTE — NOVIEMBRE 2026\*/); assert.match(msg, /Pago total: \$2,571/); assert.match(msg, /Pago\/2: \$107$/);
+  assert.equal(repartoAmal(reg, { y: 2026, m: 11 }, null).OSVALDO.pago, null);
+  assert.deepEqual(mesesAmal(reg, { y: 2026, m: 12 }).map((x) => `${x.y}-${x.m}`), ['2026-12', '2026-11']);
+});
