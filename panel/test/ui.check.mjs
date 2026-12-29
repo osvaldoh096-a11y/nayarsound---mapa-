@@ -215,10 +215,11 @@ try {
       const orden = await pagina.evaluate(() => {
         const y = (sel) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r ? r.top + window.scrollY : null; };
         const a = document.querySelector('.pub-tepic')?.getBoundingClientRect(); const b = document.querySelector('.pago-amal')?.getBoundingClientRect();
-        return { kpi: y('.pf-c-verde'), gasto: y('.gasto-ads'), tepic: y('.pub-tepic'), ladoALado: !!a && !!b && Math.abs(a.top - b.top) < 2 && b.left > a.left };
+        const e = document.querySelector('.ns-entrega')?.getBoundingClientRect(); const g = document.querySelector('.gasto-ads')?.getBoundingClientRect();
+        return { conEntrega: !!e && !!g && Math.abs(e.top - g.top) < 2 && g.left > e.left, kpi: y('.pf-c-verde'), gasto: y('.gasto-ads'), tepic: y('.pub-tepic'), ladoALado: !!a && !!b && Math.abs(a.top - b.top) < 2 && b.left > a.left };
       });
-      revisar(orden.kpi !== null && orden.kpi < orden.gasto && orden.gasto < orden.tepic && orden.ladoALado,
-        `NayarSound: KPIs primero, luego publicidad; Tepic y Amal lado a lado (${JSON.stringify(orden)})`);
+      revisar(orden.conEntrega && orden.kpi !== null && orden.kpi < orden.gasto && orden.gasto < orden.tepic && orden.ladoALado,
+        `NayarSound: KPIs primero; Publicidad al día a un lado de Entregar a Osvaldo; Tepic y Amal lado a lado (${JSON.stringify(orden)})`);
     }
     revisar(/Falta por recibir\s*≈ \$[\d,]+\s*\d+ eventos? por realizar[\s\S]*Total del mes\s*≈ \$[\d,]+/.test(await texto(pagina, '.pf-c-verde .ns-restante')), 'NayarSound: «Tu ganancia del mes» muestra «Falta por recibir» y «Total del mes»');
     revisar(/\d+ eventos?\s*\$/.test(await texto(pagina, '.ns-entrega .pm-fila')) && await pagina.locator('.ns-entrega .pm-fila .ns-entrega-n').count() === 4, 'NayarSound: «Entregar a Osvaldo» muestra los eventos realizados de cada semana junto al monto');

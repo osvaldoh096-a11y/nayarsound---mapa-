@@ -1196,3 +1196,7 @@ details.plegable > summary h2 { flex: 1; }
 details.plegable > summary::after { content: '▾'; color: var(--tenue, #6b7280); transition: transform .15s; }
 details.plegable[open] > summary { margin-bottom: 12px; }
 details.plegable[open] > summary::after { transform: rotate(180deg); }
+/* «Entregar a Osvaldo» y «Publicidad al día» lado a lado */
+.rejilla-entrega { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 18px; align-items: start; margin-bottom: 18px; }
+.rejilla-entrega > .tarjeta { margin-bottom: 0; max-width: none; }
+@media (max-width: 900px) { .rejilla-entrega { grid-template-columns: 1fr; } }
