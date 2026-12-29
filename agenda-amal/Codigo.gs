@@ -12,7 +12,7 @@
 
 // Versión de este archivo. SÚBELA EN CADA CAMBIO: la copia instalada en Apps Script
 // descarga este archivo de GitHub y lo usa solo si su versión es más nueva que la suya.
-const VERSION_SERVIDOR = 17;
+const VERSION_SERVIDOR = 18;
 
 const CONFIG = {
   TABLA: 'TABLA AGENDA', // nombre de la tabla de eventos
@@ -242,7 +242,7 @@ function guardarEvento(datos) { return funcion_('guardarEvento')(datos); }
 /** Para funciones nuevas sin pegar código: la página puede llamar servidor('nombre', dato). */
 function servidor(nombre, dato) { return funcion_(String(nombre))(dato); }
 
-const API_PUBLICA = { obtenerDatos: obtenerDatos_, guardarEvento: guardarEvento_, eliminarEvento: eliminarEvento_, djCercano: djCercano_, optimizar: optimizar_, rechazo: anotarRechazo_, deshacerRechazo: deshacerRechazo_, djs: djs_, guardarDj: guardarDj_, quitarDj: quitarDj_, mapa: mapa_, rutaDj: rutaDj_, pagina: paginaHtml_, salida: salidaHtml_, porReagendar: porReagendar_, agregarEspera: agregarEspera_, espera: listaEspera_, estadoEspera: estadoEspera_ };
+const API_PUBLICA = { obtenerDatos: obtenerDatos_, guardarEvento: guardarEvento_, eliminarEvento: eliminarEvento_, djCercano: djCercano_, optimizar: optimizar_, rechazo: anotarRechazo_, deshacerRechazo: deshacerRechazo_, djs: djs_, guardarDj: guardarDj_, quitarDj: quitarDj_, mapa: mapa_, rutaDj: rutaDj_, pagina: paginaHtml_, salida: salidaHtml_, porReagendar: porReagendar_, agregarEspera: agregarEspera_, espera: listaEspera_, estadoEspera: estadoEspera_, horasExtra: horasExtra_ };
 
 function funcion_(nombre) {
   const api = servidorRemoto_() || API_PUBLICA;
@@ -371,6 +371,47 @@ function eliminarEvento_(datos) {
     const fila = localizar_(t, Number(datos.fila), String(datos.huella || ''));
     const r = quitarDeTabla_(t, fila);
     return { ok: true, aviso: r.quedoVacio ? 'Se eliminó, pero quedó un renglón vacío en la tabla. Bórralo desde la hoja.' : '', datos: respuesta_(r.t) };
+  } finally {
+    candado.releaseLock();
+  }
+}
+
+/**
+ * FINALIZADOS: anota cuántas horas extra hubo (de la lista de la hoja: 1 a 5; vacío = ninguna).
+ * Solo escribe esa celda. dato = { fila, huella, horas }.
+ */
+function horasExtra_(dato) {
+  if (!dato || typeof dato !== 'object' || !dato.fila) throw new Error('No llegó el evento.');
+  const texto = String(dato.horas === undefined || dato.horas === null ? '' : dato.horas).trim();
+  const candado = LockService.getDocumentLock() || LockService.getScriptLock();
+  if (!candado.tryLock(30000)) {
+    throw new Error('Alguien más está guardando en la hoja. Espera unos segundos y vuelve a intentar.');
+  }
+  try {
+    let t = leer_();
+    const fila = localizar_(t, Number(dato.fila), String(dato.huella || ''));
+    let valor = '';
+    if (texto !== '') {
+      const lista = t.listas.horasExtra || [];
+      const op = lista.find(function (o) { return normal_(o.valor) === normal_(texto); });
+      if (!op) throw new Error('Horas extra: elige de la lista (' + lista.map(function (o) { return o.valor; }).join(', ') + ').');
+      valor = isFinite(Number(op.valor)) && op.valor !== '' ? Number(op.valor) : texto_(op.valor);
+    }
+    const col = t.c0 + 1 + t.columnas.horasExtra;
+    api_().Spreadsheets.Values.batchUpdate({
+      valueInputOption: 'USER_ENTERED',
+      data: [{ range: rangoA1_(t.hoja.title, fila, col, fila, col), values: [[valor]] }],
+    }, t.id);
+    SpreadsheetApp.flush();
+    t = leer_();
+    const ev = t.eventos.find(function (e) { return e.fila === fila; });
+    const quien = ev && (ev.nombre || ev.telefono) ? ' · ' + (ev.nombre || ev.telefono) : '';
+    return {
+      ok: true,
+      huella: ev ? huella_(ev) : '',
+      mensaje: (valor === '' ? 'Sin horas extra' : '+' + valor + (Number(valor) === 1 ? ' hora extra' : ' horas extra')) + quien + ' ✅',
+      datos: respuesta_(t),
+    };
   } finally {
     candado.releaseLock();
   }

@@ -351,6 +351,10 @@
   .vacio { text-align: center; color: var(--muted); padding: 26px !important; }
 
   /* POR REAGENDAR: eventos cancelados que esperan otra fecha */
+  /* FINALIZADOS: horas extra en la celda de la hora */
+  .tabla select.sel-extra { display: block; width: auto; height: 24px; margin-top: 4px; padding: 0 4px; font-family: var(--mono); font-size: 11px; letter-spacing: .02em; color: var(--suave); cursor: pointer; }
+  .tabla select.sel-extra.con { color: var(--amarillo); background: var(--nota); border-color: var(--nota-borde); font-weight: 600; }
+  .tabla select.sel-extra:disabled { opacity: .5; }
   .btn-espera { color: var(--amarillo); border-color: var(--nota-borde); background: var(--nota); }
   .btn-espera:hover { color: #fff; background: var(--amarillo); border-color: var(--amarillo); }
   .pestana-n { display: inline-block; margin-left: 6px; min-width: 18px; padding: 1px 5px; border-radius: 9px; font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: 0; background: var(--line2); color: var(--text); vertical-align: 1px; }
@@ -431,6 +435,8 @@
     .dia-txt { font-size: 8.5px; }
     .c-dia .etq { font-size: 8px; padding: 1px 3px; }
     .tabla .c-hora { font-size: 10.5px; white-space: normal; min-width: 52px; max-width: 64px; }
+    .tabla.en-fin .c-hora { min-width: 72px; max-width: 76px; } /* cabe el selector de horas extra */
+    .tabla select.sel-extra { width: 100%; max-width: 100%; padding: 0 1px; font-size: 10.5px; letter-spacing: 0; }
     .tabla .pill { font-size: 10px; padding: 2px 4px; }
     .c-sonido .pill { min-width: 0; }
     .c-dj .pill { max-width: 74px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
@@ -2205,6 +2211,7 @@
       return (fin ? -dias : dias) || (minutos(a.inicio) || 0) - (minutos(b.inicio) || 0) || a.fila - b.fila;
     });
     $('verPasados').closest('.toggle').hidden = S.vista !== 'agenda';
+    document.querySelector('.tabla').classList.toggle('en-fin', fin);
 
     $('conteo').textContent = evs.length;
     if (!evs.length) {
@@ -2274,6 +2281,35 @@
     return [nDia % 2 ? '#a4c2f4' : '#c9daf8', '#1f2633']; // después: las franjas azules de la tabla
   }
 
+  function selectExtra(e) {
+    var actual = e.horasExtra === '' || e.horasExtra === null || e.horasExtra === undefined ? '' : String(e.horasExtra);
+    var ops = (S.datos.listas.horasExtra || []).map(function (o) { return o.valor; });
+    if (actual && !ops.some(function (v) { return normal(v) === normal(actual); })) ops.push(actual); // un valor viejo fuera de la lista
+    return '<select class="sel-extra' + (actual ? ' con' : '') + '" data-extra="' + e.fila + '" title="Horas extra que hubo" aria-label="Horas extra">' +
+      '<option value="">Extra</option>' +
+      ops.map(function (v) {
+        return '<option value="' + esc(v) + '"' + (normal(v) === normal(actual) ? ' selected' : '') + '>+' + esc(v) + ' h</option>';
+      }).join('') + '</select>';
+  }
+  function guardarExtra(sel) {
+    var e = eventoDeFila(Number(sel.getAttribute('data-extra')));
+    if (!e) return;
+    sel.disabled = true;
+    var mio = ++S.pedido;
+    S.guardando = true;
+    llamar('servidor', ['horasExtra', { fila: e.fila, huella: e.huella, horas: sel.value }], function (r) {
+      S.guardando = false;
+      S.aplicado = Math.max(S.aplicado, mio);
+      recibir(r.datos);
+      toast(r.mensaje);
+    }, function (msg) {
+      S.guardando = false;
+      toast(msg);
+      pintarLista(); // regresa el valor que tenía
+      cargar(true);  // y vuelve a leer la hoja, por si cambió
+    });
+  }
+
   function filaEvento(e, primeroDelDia, nDia) {
     var d = S.datos;
     var dia = Math.floor(e.fecha);
@@ -2296,7 +2332,9 @@
         '<div class="dia-txt">' + semana + (fd.getUTCFullYear() !== anioHoy() ? '<span>' + fd.getUTCFullYear() + '</span>' : '') + '</div></td>';
     }
     var horario = horario12(e.inicio, e.horas);
-    var extra = esNumero(e.horasExtra) && e.horasExtra > 0 ? ' +' + e.horasExtra + 'h' : '';
+    var extra = !fin && esNumero(e.horasExtra) && e.horasExtra > 0 ? ' +' + e.horasExtra + 'h' : '';
+    // FINALIZADOS: aquí se anotan las horas extra (la lista de la hoja: 1 a 5).
+    var selExtra = fin ? selectExtra(e) : '';
     var wa = enlaceWhats(e.telefono);
     var tel = e.telefono === '' ? '' : wa
       ? '<a target="_blank" rel="noopener" href="' + esc(wa) + '">' + esc(telefonoTexto(e.telefono)) + '</a>'
@@ -2327,7 +2365,7 @@
     return '<tr class="' + clases + '" data-fila="' + e.fila + '">' +
       celdaDia +
       '<td class="c-hora f2" title="' + esc(esNumero(e.horas) ? e.horas + ' horas' : '') + '">' + (horario ? horarioHtml(horario) : '<span class="falta">falta</span>') +
-        (extra ? '<span class="marca-si" style="margin:0 0 0 4px">' + esc(extra) + '</span>' : '') + '</td>' +
+        (extra ? '<span class="marca-si" style="margin:0 0 0 4px">' + esc(extra) + '</span>' : '') + selExtra + '</td>' +
       '<td class="f3">' + chipColor('ciudad', e.ciudad, undefined, ciudadCorta(e.ciudad)) + '</td>' +
       '<td class="c-dj f4">' + dj + '</td>' +
       '<td class="c-sonido">' + (chipColor('tipoSonido', e.tipoSonido) || '<span class="gris">—</span>') + '</td>' +
@@ -2962,11 +3000,15 @@
     }
     var dj = ev.target.closest('[data-dj]');
     if (dj) { var e1 = eventoDeFila(Number(dj.getAttribute('data-dj'))); if (e1) prepararDj(e1); return; }
-    if (ev.target.closest('a')) return;
+    if (ev.target.closest('a, select')) return;
     var tr = ev.target.closest('tr.evento');
     if (!tr) return;
     var e2 = eventoDeFila(Number(tr.getAttribute('data-fila')));
     if (e2) llenarForm(e2);
+  });
+  $('lista').addEventListener('change', function (ev) {
+    var sel = ev.target.closest('select[data-extra]');
+    if (sel) guardarExtra(sel);
   });
   // Al volver a la pestaña después de un rato, actualiza la lista (si no se está capturando).
   // La lista se actualiza sola: cada MINUTOS_AUTO con la página abierta y al volver a ella.

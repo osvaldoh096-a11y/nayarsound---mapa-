@@ -21,7 +21,7 @@ const LISTAS = {
   DJ: [['DJ UNO'], ['DJ DOS'], ['DJ TRES'], ['BUSCAR', COLOR(0.69, 0.01, 0.01)], ['TONY', COLOR(0.9, 0.81, 0.95)]],
   'TIPO SONIDO': [['ALIEN'], ['MACKIE']],
   'TIPO EVENTO': [['BODA'], ['XV'], ['CUMPLEAÑOS'], ['POSADA']],
-  'Horas Extra': [['1'], ['2'], ['3']],
+  'Horas Extra': [['1'], ['2'], ['3'], ['4'], ['5']],
 };
 
 export const SERIAL = (iso) => {

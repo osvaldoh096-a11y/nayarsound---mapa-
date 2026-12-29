@@ -311,8 +311,42 @@ assert.equal(h.fila(14)['NOMBRE CLIENTE'], 'Cliente Pasado');
 assert.equal(h.fila(14)['Horas Extra'], 2);
 assert.equal(await page.locator('.pestana.activa').textContent(), 'Finalizados', 'se queda en la pestaña');
 assert.equal(await page.locator('tr.evento.resaltado', { hasText: 'Cliente Pasado' }).count(), 1);
-assert.match(await page.locator('tr.evento', { hasText: 'Cliente Pasado' }).locator('td.c-hora').textContent(), /\+2h/);
+const selPasado = page.locator('tr.evento', { hasText: 'Cliente Pasado' }).locator('select.sel-extra');
+assert.equal(await selPasado.inputValue(), '2', 'el selector de la fila muestra las horas extra');
+// En la fila misma: lista 1 a 5 (la de la hoja); se guarda al elegir, sin abrir el formulario
+assert.deepEqual(await selPasado.locator('option').allTextContents(), ['Extra', '+1 h', '+2 h', '+3 h', '+4 h', '+5 h']);
+assert.equal(await page.locator('tr.evento select.sel-extra').count(), 2, 'cada finalizado tiene su selector');
+assert.equal(await page.locator('tr.evento select.sel-extra.con').count(), 1);
+const escAntes = h.registro.escrituras;
+await page.evaluate(() => { document.querySelector('#toast').textContent = ''; });
+await selPasado.selectOption('3');
+await page.waitForFunction(() => /^\+3 horas extra · Cliente Pasado/.test(document.querySelector('#toast').textContent));
+assert.equal(h.fila(14)['Horas Extra'], 3);
+assert.equal(h.registro.escrituras - escAntes, 1, 'solo esa celda');
+assert.equal(await page.locator('#tituloForm').textContent(), 'Agendar', 'no abre el formulario');
+assert.equal(await page.locator('tr.evento', { hasText: 'Cliente Pasado' }).locator('select.sel-extra').inputValue(), '3');
+if (CAPTURAS) await page.locator('#panelLista').screenshot({ path: path.join(CAPTURAS, 'agenda-finalizados-extra.png') });
+await page.locator('tr.evento', { hasText: 'Cliente Pasado' }).locator('select.sel-extra').selectOption('');
+await page.waitForFunction(() => /^Sin horas extra/.test(document.querySelector('#toast').textContent));
+assert.equal(h.fila(14)['Horas Extra'], '');
+assert.equal(await page.locator('tr.evento select.sel-extra.con').count(), 0);
+// Si el evento cambió en la hoja (columna N = TOTAL EVENTO), no se pisa: avisa, regresa el valor y vuelve a leer la hoja
+const totalPasado = h.fila(14)['TOTAL EVENTO'];
+h.poner(14, 'N', 9999);
+await page.locator('tr.evento', { hasText: 'Cliente Pasado' }).locator('select.sel-extra').selectOption('1');
+await page.waitForFunction(() => /cambió en la hoja/.test(document.querySelector('#toast').textContent));
+assert.equal(h.fila(14)['Horas Extra'], '');
+await page.waitForFunction(() => /9,999/.test([...document.querySelectorAll('tr.evento')].map((tr) => tr.textContent).join(' ')));
+assert.equal(await page.locator('tr.evento', { hasText: 'Cliente Pasado' }).locator('select.sel-extra').inputValue(), '');
+// Ya con la hoja al día, sí se guarda
+await page.locator('tr.evento', { hasText: 'Cliente Pasado' }).locator('select.sel-extra').selectOption('1');
+await page.waitForFunction(() => /^\+1 hora extra/.test(document.querySelector('#toast').textContent));
+assert.equal(h.fila(14)['Horas Extra'], 1);
+h.poner(14, 'N', totalPasado);
+await page.click('#btnActualizar');
+await page.waitForFunction(() => !/9,999/.test([...document.querySelectorAll('tr.evento')].map((tr) => tr.textContent).join(' ')));
 await page.click('.pestana[data-vista="agenda"]');
+assert.equal(await page.locator('select.sel-extra').count(), 0, 'solo en Finalizados');
 assert.equal(await page.locator('tr.evento').count(), 7);
 assert.equal(await page.locator('#verPasados').isVisible(), true);
 
@@ -1160,6 +1194,12 @@ await movil.click('#espAgregar');
 assert.ok(await movil.evaluate(() => document.documentElement.scrollWidth) <= 390, 'el formulario chico cabe en celular');
 if (CAPTURAS) await movil.locator('#vistaEspera').screenshot({ path: path.join(CAPTURAS, 'agenda-espera-agregar-celular.png') });
 await movil.click('#espForm .btn[data-esp-cerrar]');
+// FINALIZADOS en celular: el selector de horas extra se ve en la columna fija de la hora
+await movil.click('.pestana[data-vista="fin"]');
+await movil.waitForSelector('tr.evento select.sel-extra');
+const anchoSel = await movil.evaluate(() => { const s = document.querySelector('select.sel-extra').getBoundingClientRect(); return s.right; });
+assert.ok(anchoSel <= 390, 'el selector se ve sin recorrer la tabla: ' + anchoSel);
+if (CAPTURAS) await movil.locator('#panelLista').screenshot({ path: path.join(CAPTURAS, 'agenda-finalizados-extra-celular.png') });
 // iPhone: la hora no se encima con HORAS
 await movil.click('.pestana[data-vista="agenda"]');
 if (await movil.locator('#btnMostrarForm').isVisible()) await movil.click('#btnMostrarForm');

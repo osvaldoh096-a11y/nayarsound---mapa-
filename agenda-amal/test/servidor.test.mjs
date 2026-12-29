@@ -1467,3 +1467,28 @@ test('por reagendar: REAGENDAR lo agenda y lo quita de la lista', () => {
   assert.deepEqual(quedan.map((f) => [f.fila, f.nombre]), [[2, 'Cliente Hoy']], 'el de abajo subió');
   assert.equal(r.datos.espera.n, 1);
 });
+
+/* ---------- FINALIZADOS: horas extra (lista 1 a 5 de la hoja) ---------- */
+
+test('horas extra: escribe solo esa celda, de la lista de la hoja; vacío las quita', () => {
+  const h = crearHoja({ eventos: BASE() }); // fila 14: hace 3 días
+  const ev = h.llamar('obtenerDatos').eventos.find((e) => e.fila === 14);
+  const antes = h.fila(14);
+  const esc0 = h.registro.escrituras;
+  let r = h.llamar('servidor', 'horasExtra', { fila: ev.fila, huella: ev.huella, horas: '2' });
+  assert.equal(r.ok, true);
+  assert.equal(h.fila(14)['Horas Extra'], 2);
+  assert.deepEqual({ ...h.fila(14), 'Horas Extra': '' }, { ...antes, 'Horas Extra': '' }, 'lo demás no cambia');
+  assert.equal(h.registro.escrituras - esc0, 1, 'una sola celda');
+  assert.equal(r.huella, ev.huella, 'la huella no cambia (se puede seguir editando)');
+  assert.equal(r.datos.eventos.find((e) => e.fila === 14).horasExtra, 2);
+  assert.match(r.mensaje, /^\+2 horas extra/);
+  r = h.llamar('servidor', 'horasExtra', { fila: ev.fila, huella: ev.huella, horas: 5 });
+  assert.equal(h.fila(14)['Horas Extra'], 5);
+  assert.throws(() => h.llamar('servidor', 'horasExtra', { fila: ev.fila, huella: ev.huella, horas: '6' }), /elige de la lista \(1, 2, 3, 4, 5\)/);
+  assert.throws(() => h.llamar('servidor', 'horasExtra', { fila: ev.fila, huella: 'otra', horas: '1' }), /cambió en la hoja/);
+  assert.equal(h.fila(14)['Horas Extra'], 5, 'con error no cambia');
+  r = h.llamar('servidor', 'horasExtra', { fila: ev.fila, huella: ev.huella, horas: '' });
+  assert.equal(h.fila(14)['Horas Extra'], '');
+  assert.match(r.mensaje, /^Sin horas extra/);
+});
