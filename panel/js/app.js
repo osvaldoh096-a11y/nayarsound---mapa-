@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612290253';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612290253';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612290253';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612290253';
-import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico, planRenovacion, repartoPublicidad, mensajePublicidad, filasGastoPublicidad, ubicarEnGastos, mesesAmal, repartoAmal, mensajeAmal } from './modelo.js?v=202612290253';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612290350';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612290350';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612290350';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612290350';
+import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico, planRenovacion, repartoPublicidad, mensajePublicidad, filasGastoPublicidad, ubicarEnGastos, mesesAmal, repartoAmal, mensajeAmal } from './modelo.js?v=202612290350';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612290253';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612290253';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612290253';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612290253';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612290253';
-import { fuentesDemo } from './demo.js?v=202612290253';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612290253';
-import { agendaDinero } from './agenda.js?v=202612290253';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612290253';
-import { leerCashflow } from './dashprestamos.js?v=202612290253';
-import { icono } from './iconos.js?v=202612290253';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612290253';
+} from './fechas.js?v=202612290350';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612290350';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612290350';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612290350';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612290350';
+import { fuentesDemo } from './demo.js?v=202612290350';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612290350';
+import { agendaDinero } from './agenda.js?v=202612290350';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612290350';
+import { leerCashflow } from './dashprestamos.js?v=202612290350';
+import { icono } from './iconos.js?v=202612290350';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612290350';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -856,7 +856,8 @@ function tarjetaGasto() {
 
 /** Periodo elegido y lo gastado en ads (se recuerda por periodo en este navegador). */
 function estadoPublicidad(pub) {
-  const periodos = pub?.periodos ?? [];
+  // Solo los 3 periodos más recientes (pedido del usuario).
+  const periodos = (pub?.periodos ?? []).slice(0, 3);
   // Por omisión, el último periodo ya cerrado (fin ≤ hoy); si ninguno, el más reciente.
   const hoy = E.modelo?.hoy?.idx ?? hoyCDMX().idx;
   const defecto = periodos.find((x) => x.finIdx <= hoy) ?? periodos[0];
@@ -989,7 +990,8 @@ async function copiarPublicidad(boton) {
 /** Pago a Amal: mes elegido (por omisión el anterior, ya cerrado) y total (se recuerda por mes en este navegador). */
 function estadoAmal(pub) {
   const hoy = E.modelo?.hoy ?? hoyCDMX();
-  const meses = mesesAmal(pub?.registros, hoy);
+  // Solo los 3 meses más recientes (pedido del usuario).
+  const meses = mesesAmal(pub?.registros, hoy).slice(0, 3);
   const clave = (x) => `${x.y}-${String(x.m).padStart(2, '0')}`;
   const anterior = meses.find((x) => x.y * 12 + x.m < hoy.y * 12 + hoy.m) ?? meses[0];
   const mes = meses.find((x) => clave(x) === E.amalMes) ?? anterior;

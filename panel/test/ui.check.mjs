@@ -193,7 +193,7 @@ try {
       if (hay) await pub.locator('summary').click();
       if (hay) await pub.locator('input[data-pub-total]').fill('1000');
       const txt = hay ? await pub.innerText() : '';
-      revisar(hay && opciones >= 2 && /Total de ventas del periodo/.test(txt) && /Jorge/.test(txt) && /Paul/.test(txt) && /Otros DJs en Tepic/.test(txt)
+      revisar(hay && opciones === 3 && /Total de ventas del periodo/.test(txt) && /Jorge/.test(txt) && /Paul/.test(txt) && /Otros DJs en Tepic/.test(txt)
         && await pub.locator('[data-accion="copiar-pub"]').count() === 2 && cerrada,
         `NayarSound: «% Publicidad Tepic» con periodo, gasto en ads y reparto por socio (${opciones} periodos)`);
       // «Anotar en GASTOS»: Jorge y Paul con su publicidad completa, Osvaldo con el restante, en C:H de las filas libres.
@@ -226,8 +226,9 @@ try {
       if (hay) await amal.locator('summary').click();
       if (hay) await amal.locator('input[data-amal-total]').fill('3000');
       const txt = hay ? await amal.innerText() : '';
-      revisar(hay && /Eventos del mes/.test(txt) && /Osvaldo/.test(txt) && /Jorge/.test(txt) && /Pago\/2/.test(txt) && await amal.locator('[data-accion="copiar-amal"]').count() === 1 && cerrada,
-        'NayarSound: «Pago Amal» con mes, total y reparto por eventos');
+      const mesesAmal = hay ? await amal.locator('select[data-amal-mes] option').count() : 0;
+      revisar(hay && mesesAmal >= 1 && mesesAmal <= 3 && /Eventos del mes/.test(txt) && /Osvaldo/.test(txt) && /Jorge/.test(txt) && /Pago\/2/.test(txt) && await amal.locator('[data-accion="copiar-amal"]').count() === 1 && cerrada,
+        `NayarSound: «Pago Amal» con mes (${mesesAmal} de máx. 3), total y reparto por eventos`);
       if (hay) await amal.locator('input[data-amal-total]').fill('');
     }
     {
