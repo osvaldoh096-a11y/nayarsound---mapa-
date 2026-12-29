@@ -12,7 +12,7 @@
 
 // Versión de este archivo. SÚBELA EN CADA CAMBIO: la copia instalada en Apps Script
 // descarga este archivo de GitHub y lo usa solo si su versión es más nueva que la suya.
-const VERSION_SERVIDOR = 16;
+const VERSION_SERVIDOR = 17;
 
 const CONFIG = {
   TABLA: 'TABLA AGENDA', // nombre de la tabla de eventos
@@ -242,7 +242,7 @@ function guardarEvento(datos) { return funcion_('guardarEvento')(datos); }
 /** Para funciones nuevas sin pegar código: la página puede llamar servidor('nombre', dato). */
 function servidor(nombre, dato) { return funcion_(String(nombre))(dato); }
 
-const API_PUBLICA = { obtenerDatos: obtenerDatos_, guardarEvento: guardarEvento_, eliminarEvento: eliminarEvento_, djCercano: djCercano_, optimizar: optimizar_, rechazo: anotarRechazo_, deshacerRechazo: deshacerRechazo_, djs: djs_, guardarDj: guardarDj_, quitarDj: quitarDj_, mapa: mapa_, rutaDj: rutaDj_, pagina: paginaHtml_, salida: salidaHtml_, porReagendar: porReagendar_, espera: listaEspera_, estadoEspera: estadoEspera_ };
+const API_PUBLICA = { obtenerDatos: obtenerDatos_, guardarEvento: guardarEvento_, eliminarEvento: eliminarEvento_, djCercano: djCercano_, optimizar: optimizar_, rechazo: anotarRechazo_, deshacerRechazo: deshacerRechazo_, djs: djs_, guardarDj: guardarDj_, quitarDj: quitarDj_, mapa: mapa_, rutaDj: rutaDj_, pagina: paginaHtml_, salida: salidaHtml_, porReagendar: porReagendar_, agregarEspera: agregarEspera_, espera: listaEspera_, estadoEspera: estadoEspera_ };
 
 function funcion_(nombre) {
   const api = servidorRemoto_() || API_PUBLICA;
@@ -1147,14 +1147,15 @@ function mayusculas_(s) {
 }
 
 /* ------------------------------------------------------------------ */
-/* POR REAGENDAR: eventos que se cancelaron y esperan otra fecha.      */
-/* Viven en su propia pestaña (no en la tabla): no estorban en la      */
-/* agenda, no apartan DJs y su anticipo no se pierde.                  */
+/* POR REAGENDAR: reservas abiertas. El cliente dio apartado pero aún  */
+/* no tiene fecha (o canceló y quiere otra). Solo se guarda lo que no  */
+/* cambia: nombre, teléfono y apartado; lo demás se pone al agendar.   */
+/* Viven en su propia pestaña, no en la tabla: no apartan fechas.      */
 /* ------------------------------------------------------------------ */
 
 const ESPERA = {
   HOJA: 'POR REAGENDAR',
-  EXTRA: ['ESTADO', 'DESDE', 'NOTA', 'ANTICIPO FINAL', 'CIERRE'], // luego, las columnas del evento
+  ENCABEZADOS: ['ESTADO', 'DESDE', 'NOMBRE', 'TELEFONO', 'ANTICIPO', 'FECHA ANTICIPO', 'NOTA', 'ANTICIPO FINAL', 'CIERRE'],
   EN_ESPERA: 'EN ESPERA',
   CANCELADO: 'CANCELADO',
   ANTICIPO_FINAL: ['DEVUELTO', 'SE QUEDÓ'],
@@ -1162,17 +1163,21 @@ const ESPERA = {
   ULTIMA_FILA: 5000,
 };
 
-function encabezadosEspera_() {
-  return ESPERA.EXTRA.concat(Object.keys(CAMPOS).map(function (k) { return CAMPOS[k]; }));
+/** Un renglón de la lista como arreglo, en el orden de ESPERA.ENCABEZADOS. */
+function filaEspera_(x) {
+  return [x.estado, x.desde, x.nombre, x.telefono, x.anticipo, x.fechaAnticipo, x.nota, x.anticipoFinal, x.cierre];
+}
+
+function notaEspera_(v) {
+  return String(v || '').replace(/\s+/g, ' ').trim().slice(0, 500);
 }
 
 /**
- * Pasa un evento de la agenda a la lista POR REAGENDAR (con todos sus datos y la nota) y lo quita
- * de la tabla, como «Eliminar». La pestaña se crea la primera vez. dato = { fila, huella, nota? }.
+ * Pasa un evento de la agenda a la lista POR REAGENDAR (nombre, teléfono, apartado y la nota) y lo
+ * quita de la tabla, como «Eliminar». La pestaña se crea la primera vez. dato = { fila, huella, nota? }.
  */
 function porReagendar_(dato) {
   if (!dato || typeof dato !== 'object' || !dato.fila) throw new Error('No llegó el evento.');
-  const nota = String(dato.nota || '').replace(/\s+/g, ' ').trim().slice(0, 500);
   const candado = LockService.getDocumentLock() || LockService.getScriptLock();
   if (!candado.tryLock(30000)) {
     throw new Error('Alguien más está guardando en la hoja. Espera unos segundos y vuelve a intentar.');
@@ -1181,38 +1186,88 @@ function porReagendar_(dato) {
     let t = leer_();
     const fila = localizar_(t, Number(dato.fila), String(dato.huella || ''));
     const ev = t.eventos.find(function (e) { return e.fila === fila; });
-    let lista = leerEspera_(t);
-    if (!lista.hoja) {
-      crearEspera_(t);
-      t = leer_();
-      lista = leerEspera_(t);
-    }
-    const destino = lista.siguiente;
-    if (destino > ESPERA.ULTIMA_FILA) throw new Error('La lista POR REAGENDAR ya está llena (hasta la fila ' + ESPERA.ULTIMA_FILA + ').');
-    const faltan = destino - ((lista.hoja.gridProperties && lista.hoja.gridProperties.rowCount) || 0);
-    if (faltan > 0) {
-      api_().Spreadsheets.batchUpdate({ requests: [{ appendDimension: { sheetId: lista.hoja.sheetId, dimension: 'ROWS', length: faltan + 100 } }] }, t.id);
-    }
-    const valores = [ESPERA.EN_ESPERA, hoySerial_(t.tz), nota, '', ''].concat(Object.keys(CAMPOS).map(function (k) { return ev[k]; }));
-    escribirEspera_(t, lista.hoja, destino, valores);
-    SpreadsheetApp.flush();
+    const nuevo = {
+      estado: ESPERA.EN_ESPERA, desde: hoySerial_(t.tz), nombre: ev.nombre, telefono: ev.telefono,
+      anticipo: ev.anticipo, fechaAnticipo: ev.fechaAnticipo, nota: notaEspera_(dato.nota), anticipoFinal: '', cierre: '',
+    };
+    const a = anotarEnEspera_(t, nuevo);
+    t = a.t;
     let r;
     try {
       r = quitarDeTabla_(t, fila);
     } catch (e) {
       // Si no salió de la agenda, se borra lo anotado: el evento no debe quedar en los dos lados.
-      try { escribirEspera_(t, lista.hoja, destino, encabezadosEspera_().map(function () { return ''; })); } catch (e2) { /* se avisa abajo */ }
+      try { escribirEspera_(t, a.hoja, a.fila, ESPERA.ENCABEZADOS.map(function () { return ''; })); } catch (e2) { /* se avisa abajo */ }
       throw e;
     }
     return {
       ok: true,
       aviso: r.quedoVacio ? 'Pasó a POR REAGENDAR, pero quedó un renglón vacío en la tabla. Bórralo desde la hoja.' : '',
-      fila: destino,
+      fila: a.fila,
       datos: respuesta_(r.t),
     };
   } finally {
     candado.releaseLock();
   }
+}
+
+/**
+ * Anota directo una reserva abierta (sin evento en la agenda). dato = { nombre, telefono, anticipo?, nota? }.
+ * Si el anticipo es más de 0, su fecha es hoy.
+ */
+function agregarEspera_(dato) {
+  if (!dato || typeof dato !== 'object') throw new Error('No llegaron los datos.');
+  const nombre = String(dato.nombre || '').replace(/\s+/g, ' ').trim();
+  const errores = [];
+  if (!nombre) errores.push('Falta el nombre.');
+  else if (nombre.length > 80) errores.push('El nombre es muy largo.');
+  let tel = String(dato.telefono || '').replace(/\D/g, '');
+  if (tel.length === 12 && tel.indexOf('52') === 0) tel = tel.slice(2);
+  if (!tel) errores.push('Falta el teléfono.');
+  else if (tel.length < 10 || tel.length > 15) errores.push('El teléfono debe tener al menos 10 dígitos.');
+  const textoAnticipo = String(dato.anticipo === undefined || dato.anticipo === null ? '' : dato.anticipo).replace(/[$,\s]/g, '');
+  const anticipo = textoAnticipo === '' ? 0 : Number(textoAnticipo);
+  if (!isFinite(anticipo) || anticipo < 0) errores.push('El apartado debe ser un número.');
+  if (errores.length) throw new Error(errores.join('\n'));
+  const candado = LockService.getDocumentLock() || LockService.getScriptLock();
+  if (!candado.tryLock(30000)) {
+    throw new Error('Alguien más está guardando en la hoja. Espera unos segundos y vuelve a intentar.');
+  }
+  try {
+    let t = leer_();
+    const repetido = leerEspera_(t).filas.find(function (x) {
+      return x.estado === ESPERA.EN_ESPERA && String(x.telefono).replace(/\D/g, '').slice(-10) === tel.slice(-10);
+    });
+    if (repetido) throw new Error('Ese teléfono ya está en la lista' + (repetido.nombre ? ' (' + repetido.nombre + ')' : '') + '.');
+    const hoy = hoySerial_(t.tz);
+    const a = anotarEnEspera_(t, {
+      estado: ESPERA.EN_ESPERA, desde: hoy, nombre: nombre, telefono: Number(tel),
+      anticipo: anticipo || '', fechaAnticipo: anticipo ? hoy : '', nota: notaEspera_(dato.nota), anticipoFinal: '', cierre: '',
+    });
+    t = a.t;
+    return { ok: true, mensaje: 'Se anotó a ' + nombre + ' en POR REAGENDAR.', fila: a.fila, lista: leerEspera_(t).filas, datos: respuesta_(t) };
+  } finally {
+    candado.releaseLock();
+  }
+}
+
+/** Escribe un renglón al final de la lista (crea la pestaña la primera vez). Con el candado ya puesto. */
+function anotarEnEspera_(t, x) {
+  let lista = leerEspera_(t);
+  if (!lista.hoja) {
+    crearEspera_(t);
+    t = leer_();
+    lista = leerEspera_(t);
+  }
+  const destino = lista.siguiente;
+  if (destino > ESPERA.ULTIMA_FILA) throw new Error('La lista POR REAGENDAR ya está llena (hasta la fila ' + ESPERA.ULTIMA_FILA + ').');
+  const faltan = destino - ((lista.hoja.gridProperties && lista.hoja.gridProperties.rowCount) || 0);
+  if (faltan > 0) {
+    api_().Spreadsheets.batchUpdate({ requests: [{ appendDimension: { sheetId: lista.hoja.sheetId, dimension: 'ROWS', length: faltan + 100 } }] }, t.id);
+  }
+  escribirEspera_(t, lista.hoja, destino, filaEspera_(x));
+  SpreadsheetApp.flush();
+  return { t: t, hoja: lista.hoja, fila: destino };
 }
 
 /** La lista POR REAGENDAR (en espera y cancelados). */
@@ -1236,24 +1291,21 @@ function estadoEspera_(dato) {
   try {
     const t = leer_();
     const x = buscarEnEspera_(t, dato);
-    const conAnticipo = typeof x.evento.anticipo === 'number' && x.evento.anticipo > 0;
-    let anticipo = '';
+    const conAnticipo = typeof x.anticipo === 'number' && x.anticipo > 0;
+    let final = '';
     if (cancelar) {
-      anticipo = ESPERA.ANTICIPO_FINAL.find(function (a) { return normal_(a) === normal_(dato.anticipo); }) || '';
-      if (conAnticipo && !anticipo) throw new Error('Falta decir si el anticipo se devolvió o se quedó.');
+      final = ESPERA.ANTICIPO_FINAL.find(function (a) { return normal_(a) === normal_(dato.anticipo); }) || '';
+      if (conAnticipo && !final) throw new Error('Falta decir si el apartado se devolvió o se quedó.');
     }
-    const extra = cancelar
-      ? [ESPERA.CANCELADO, x.desde, x.nota, anticipo, hoySerial_(t.tz)]
-      : [ESPERA.EN_ESPERA, x.desde, x.nota, '', ''];
-    api_().Spreadsheets.Values.batchUpdate({
-      valueInputOption: 'USER_ENTERED',
-      data: [{ range: rangoA1_(x.hoja.title, x.fila, 1, x.fila, ESPERA.EXTRA.length), values: [extra.map(valorCelda_)] }],
-    }, t.id);
+    const y = Object.assign({}, x, cancelar
+      ? { estado: ESPERA.CANCELADO, anticipoFinal: final, cierre: hoySerial_(t.tz) }
+      : { estado: ESPERA.EN_ESPERA, anticipoFinal: '', cierre: '' });
+    escribirEspera_(t, x.hoja, x.fila, filaEspera_(y));
     SpreadsheetApp.flush();
-    const nombre = x.evento.nombre || x.evento.telefono || 'el cliente';
+    const nombre = x.nombre || x.telefono || 'el cliente';
     return {
       ok: true,
-      mensaje: cancelar ? 'Cancelado: ' + nombre + (anticipo ? ' (anticipo ' + anticipo.toLowerCase() + ').' : '.') : nombre + ' regresó a la lista de espera.',
+      mensaje: cancelar ? 'Cancelado: ' + nombre + (final ? ' (apartado ' + final.toLowerCase() + ').' : '.') : nombre + ' regresó a la lista de espera.',
       lista: leerEspera_(t).filas,
       datos: respuesta_(t),
     };
@@ -1271,7 +1323,7 @@ function hojaEspera_(t) {
 function leerEspera_(t) {
   const hoja = hojaEspera_(t);
   if (!hoja) return { hoja: null, filas: [], siguiente: 2 };
-  const enc = encabezadosEspera_();
+  const enc = ESPERA.ENCABEZADOS;
   const res = api_().Spreadsheets.Values.get(t.id, rangoA1_(hoja.title, 1, 1, ESPERA.ULTIMA_FILA, enc.length), {
     valueRenderOption: 'UNFORMATTED_VALUE',
     dateTimeRenderOption: 'SERIAL_NUMBER',
@@ -1283,22 +1335,18 @@ function leerEspera_(t) {
   }
   const filas = [];
   let ultima = 1;
-  const n = ESPERA.EXTRA.length;
   vals.slice(1).forEach(function (f, i) {
     const v = enc.map(function (_, j) { return f[j] === undefined || f[j] === null ? '' : f[j]; });
     if (!v.some(function (x) { return x !== ''; })) return;
     ultima = i + 2;
-    const evento = {};
-    Object.keys(CAMPOS).forEach(function (k, j) { evento[k] = v[n + j]; });
     filas.push({
-      fila: i + 2, hoja: hoja,
+      fila: i + 2,
       estado: normal_(v[0]) === ESPERA.CANCELADO ? ESPERA.CANCELADO : ESPERA.EN_ESPERA,
-      desde: v[1], nota: String(v[2]), anticipoFinal: String(v[3]), cierre: v[4],
-      evento: evento,
+      desde: v[1], nombre: String(v[2]), telefono: v[3], anticipo: v[4], fechaAnticipo: v[5],
+      nota: String(v[6]), anticipoFinal: String(v[7]), cierre: v[8],
       huella: JSON.stringify(v),
     });
   });
-  filas.forEach(function (x) { delete x.hoja; });
   return { hoja: hoja, filas: filas, siguiente: ultima + 1 };
 }
 
@@ -1318,34 +1366,34 @@ function borrarDeEspera_(t, x) {
   }, t.id);
 }
 
-/** Cuántos esperan, cuántos llevan mucho y cuánto suman sus anticipos (para la pestaña de la agenda). */
+/** Cuántos esperan, cuántos llevan mucho y cuánto suman sus apartados (para la pestaña de la agenda). */
 function resumenEspera_(t, hoy) {
   try {
     const filas = leerEspera_(t).filas.filter(function (x) { return x.estado === ESPERA.EN_ESPERA; });
     return {
       n: filas.length,
       viejos: filas.filter(function (x) { return typeof x.desde === 'number' && hoy - x.desde >= ESPERA.DIAS_AVISO; }).length,
-      anticipos: filas.reduce(function (s, x) { return s + (typeof x.evento.anticipo === 'number' ? x.evento.anticipo : 0); }, 0),
+      anticipos: filas.reduce(function (s, x) { return s + (typeof x.anticipo === 'number' ? x.anticipo : 0); }, 0),
     };
   } catch (e) {
     return null;
   }
 }
 
-/** Crea la pestaña con sus encabezados y formatos de número (fechas, hora y dinero). */
+/** Crea la pestaña con sus encabezados y formatos de número (fechas y dinero). */
 function crearEspera_(t) {
-  const enc = encabezadosEspera_();
+  const enc = ESPERA.ENCABEZADOS;
   const res = api_().Spreadsheets.batchUpdate({
     requests: [{
       addSheet: { properties: { title: ESPERA.HOJA, gridProperties: { rowCount: 500, columnCount: enc.length, frozenRowCount: 1 } } },
     }],
   }, t.id);
   const id = res.replies[0].addSheet.properties.sheetId;
-  const col = function (nombre) { return enc.indexOf(nombre); };
   const formato = function (nombre, patron, tipo) {
+    const c = enc.indexOf(nombre);
     return {
       repeatCell: {
-        range: { sheetId: id, startRowIndex: 1, endRowIndex: 500, startColumnIndex: col(nombre), endColumnIndex: col(nombre) + 1 },
+        range: { sheetId: id, startRowIndex: 1, endRowIndex: 500, startColumnIndex: c, endColumnIndex: c + 1 },
         cell: { userEnteredFormat: { numberFormat: { type: tipo, pattern: patron } } },
         fields: 'userEnteredFormat.numberFormat',
       },
@@ -1361,13 +1409,9 @@ function crearEspera_(t) {
         },
       },
       formato('DESDE', 'dd/mm/yyyy', 'DATE'),
+      formato('FECHA ANTICIPO', 'dd/mm/yyyy', 'DATE'),
       formato('CIERRE', 'dd/mm/yyyy', 'DATE'),
-      formato(CAMPOS.fechaAnticipo, 'dd/mm/yyyy', 'DATE'),
-      formato(CAMPOS.fecha, 'dd/mm/yyyy', 'DATE'),
-      formato(CAMPOS.inicio, 'h:mm am/pm', 'TIME'),
-      formato(CAMPOS.total, '$#,##0.00', 'CURRENCY'),
-      formato(CAMPOS.anticipo, '$#,##0.00', 'CURRENCY'),
-      formato(CAMPOS.gasolina, '$#,##0.00', 'CURRENCY'),
+      formato('ANTICIPO', '$#,##0.00', 'CURRENCY'),
     ],
   }, t.id);
   api_().Spreadsheets.Values.batchUpdate({

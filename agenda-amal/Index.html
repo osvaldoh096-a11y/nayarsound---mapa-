@@ -112,6 +112,9 @@
     padding: 0 9px; height: 32px; font-size: 13px; width: 100%;
   }
   textarea { height: 32px; min-height: 32px; padding: 6px 9px; resize: vertical; line-height: 1.4; }
+  /* iPhone: la hora tiene un ancho propio que se encima con HORAS; así respeta su lugar. */
+  input[type=time] { -webkit-appearance: none; appearance: none; min-width: 0; display: block; }
+  input[type=time]::-webkit-date-and-time-value { text-align: left; }
   input:focus, select:focus, textarea:focus { outline: none; border-color: var(--acento); box-shadow: 0 0 0 3px rgba(37,99,235,.15); background: #fff; }
   input::placeholder, textarea::placeholder { color: #b3ab9b; }
   select option { background: #fff; color: var(--text); }
@@ -355,21 +358,20 @@
   .esp-resumen { font-size: 13px; color: var(--suave); }
   .esp-resumen b { color: var(--text); }
   .esp-resumen .falta { font-weight: 600; }
-  .esp-item { display: grid; grid-template-columns: 1fr auto; gap: 6px 14px; align-items: start; padding: 10px 12px; font-size: 13px; }
+  .esp-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 12px; font-size: 13px; }
   .esp-item + .esp-item { border-top: 1px solid var(--regla); }
   .esp-item.viejo { background: #fff4ec; }
   .esp-item.cancelado { color: var(--suave); }
-  .esp-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-  .esp-nombre { font-weight: 700; letter-spacing: .02em; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
-  .esp-nombre a { font-weight: 500; }
-  .esp-det { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; color: var(--suave); }
+  .esp-info { flex: 0 1 auto; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; }
+  .esp-nombre { font-weight: 700; letter-spacing: .02em; }
+  .esp-tel { white-space: nowrap; }
+  .esp-dinero { white-space: nowrap; color: var(--suave); }
   .esp-dinero b { color: var(--text); }
-  .esp-nota { font-style: italic; color: var(--suave); }
-  .esp-dias { font-family: var(--mono); font-size: 11px; letter-spacing: .03em; color: var(--suave); }
+  .esp-dias { font-family: var(--mono); font-size: 11px; letter-spacing: .03em; color: var(--suave); white-space: nowrap; }
   .esp-item.viejo .esp-dias { color: var(--naranja); font-weight: 600; }
   .esp-estado { font-family: var(--mono); font-size: 11px; letter-spacing: .03em; font-weight: 600; color: #c62828; }
-  .esp-item .dj-btns { flex-direction: column; align-items: stretch; }
-  .esp-item .dj-btns .btn { justify-content: center; }
+  .esp-nota { flex-basis: 100%; font-style: italic; color: var(--suave); font-size: 12px; }
+  .esp-item .dj-btns { margin-left: auto; }
 
   /* Pestaña DJs: la lista de DATA (ciudad, nombre, ubicación, sonido, teléfono) */
   .djs-barra { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-bottom: 10px; }
@@ -573,9 +575,24 @@
     </div>
     <div id="vistaEspera" class="esp-vista" hidden>
       <div class="djs-barra">
+        <button type="button" id="espAgregar" class="btn btn-acento">＋ AGREGAR</button>
         <span id="espResumen" class="esp-resumen"></span>
         <label class="toggle"><input type="checkbox" id="espCancelados"><span id="espTxtCancelados">Ver cancelados</span></label>
       </div>
+      <form id="espForm" class="panel dj-form esp-form" novalidate hidden>
+        <div class="panel-cabeza"><h2>Reserva abierta</h2><button type="button" class="cercano-x" data-esp-cerrar aria-label="Cerrar">×</button></div>
+        <div class="fila">
+          <label class="campo w-txt" data-espcampo="nombre"><span>Nombre <b>*</b></span><input type="text" id="espNombre" maxlength="80" autocomplete="off"></label>
+          <label class="campo w-tel" data-espcampo="telefono"><span>Teléfono <b>*</b></span><input type="tel" id="espTelefono" maxlength="30" autocomplete="off" placeholder="477 123 4567"></label>
+          <label class="campo w-dinero" data-espcampo="anticipo"><span>Apartado</span><input type="text" id="espAnticipo" inputmode="decimal" autocomplete="off" placeholder="$"></label>
+          <label class="campo w-ancho" data-espcampo="nota"><span>Nota</span><input type="text" id="espNota" maxlength="200" autocomplete="off" placeholder="Opcional"></label>
+        </div>
+        <div class="fila dj-acciones">
+          <button type="submit" id="espGuardar" class="btn btn-acento">GUARDAR</button>
+          <button type="button" class="btn" data-esp-cerrar>CANCELAR</button>
+        </div>
+        <div id="espErrores" class="errores" hidden></div>
+      </form>
       <div id="espLista" class="djs-lista"></div>
     </div>
     <div id="vistaDjs" class="djs-vista" hidden>
@@ -2482,8 +2499,8 @@
     if (!S.edicion) return;
     var ed = S.edicion;
     var ev = S.datos.eventos.filter(function (e) { return e.fila === ed.fila && e.huella === ed.huella; })[0] || {};
-    var detalle = [textoDiaCorto(ed.fecha), ev.nombre || ev.telefono || '', num(ev.anticipo) ? 'anticipo ' + dinero.format(ev.anticipo) : ''].filter(Boolean).join(' · ');
-    var nota = window.prompt('POR REAGENDAR\n' + detalle + '\n\nSale de la agenda y queda en la lista «Por reagendar» con todos sus datos y su anticipo.\n\nNota (opcional): ¿qué dijo el cliente?', '');
+    var detalle = [ev.nombre || '', ev.telefono !== undefined && ev.telefono !== '' ? telefonoTexto(ev.telefono) : '', num(ev.anticipo) ? 'apartado ' + dinero.format(ev.anticipo) : 'sin apartado'].filter(Boolean).join(' · ');
+    var nota = window.prompt('POR REAGENDAR\n' + detalle + '\n\nSale de la agenda. En la lista «Por reagendar» quedan su nombre, teléfono y apartado; lo demás se pone al reagendar.\n\nNota (opcional):', '');
     if (nota === null) return;
     var btn = $('btnEspera');
     btn.disabled = true;
@@ -2539,52 +2556,44 @@
     var ver = $('espCancelados').checked;
     $('espTxtCancelados').textContent = 'Ver cancelados (' + cancelados.length + ')';
     $('espCancelados').closest('.toggle').hidden = !cancelados.length;
-    var anticipos = espera.reduce(function (s, x) { return s + num(x.evento.anticipo); }, 0);
+    var anticipos = espera.reduce(function (s, x) { return s + num(x.anticipo); }, 0);
     var viejos = espera.filter(function (x) { return diasEsperando(x) >= S.esp.diasAviso; }).length;
     $('espResumen').innerHTML = espera.length
-      ? '<b>' + espera.length + (espera.length === 1 ? ' cliente' : ' clientes') + '</b> esperando' +
-        (anticipos ? ' · <b>' + dinero.format(anticipos) + '</b> en anticipos' : '') +
-        (viejos ? ' · <span class="falta">' + viejos + ' con ' + S.esp.diasAviso + ' días o más</span>' : '')
+      ? '<b>' + espera.length + (espera.length === 1 ? ' cliente' : ' clientes') + '</b>' +
+        (anticipos ? ' · <b>' + dinero.format(anticipos) + '</b> apartados' : '') +
+        (viejos ? ' · <span class="falta">' + viejos + ' con ' + S.esp.diasAviso + '+ días</span>' : '')
       : '';
     var html = '';
     if (espera.length) html += '<div class="djs-grupo"><div class="djs-grupo-cab">EN ESPERA</div>' + espera.map(htmlEspera).join('') + '</div>';
-    else html += '<div class="djs-vacio">No hay clientes por reagendar.<br>Cuando un cliente cancele y quiera otra fecha: abre su evento y toca «POR REAGENDAR».</div>';
+    else html += '<div class="djs-vacio">No hay reservas abiertas.<br>Toca «＋ AGREGAR», o abre un evento cancelado y toca «POR REAGENDAR».</div>';
     if (ver && cancelados.length) html += '<div class="djs-grupo"><div class="djs-grupo-cab">CANCELADOS</div>' + cancelados.map(htmlEspera).join('') + '</div>';
     $('espLista').innerHTML = html;
   }
+  // Compacto: nombre, teléfono y apartado (lo demás cambia al reagendar).
   function htmlEspera(x) {
-    var e = x.evento, cancelado = x.estado === 'CANCELADO';
+    var cancelado = x.estado === 'CANCELADO';
     var dias = diasEsperando(x);
     var viejo = !cancelado && dias !== null && dias >= S.esp.diasAviso;
-    var wa = enlaceWhats(e.telefono);
-    var tel = e.telefono !== '' ? (wa ? '<a href="' + wa + '" target="_blank" rel="noopener">💬 ' + esc(telefonoTexto(e.telefono)) + '</a>' : esc(e.telefono)) : '';
-    var hor = horario12(e.inicio, e.horas);
-    var texto = [esc(e.tipoEvento || ''), esNumero(e.fecha) ? 'era el ' + esc(textoDiaCorto(e.fecha, true)) : '',
-      hor ? esc(hor.join('')) : ''].filter(Boolean).join(' · ');
-    var det = chipColor('ciudad', e.ciudad) + (texto ? '<span>' + texto + '</span>' : '') + chipColor('dj', e.dj);
-    var dinero1 = num(e.anticipo)
-      ? 'Anticipo <b>' + dinero.format(e.anticipo) + '</b>' + (num(e.total) ? ' de ' + dinero.format(e.total) : '')
-      : (num(e.total) ? 'Sin anticipo · total ' + dinero.format(e.total) : 'Sin anticipo');
+    var wa = enlaceWhats(x.telefono);
+    var tel = x.telefono !== '' ? (wa ? '<a href="' + wa + '" target="_blank" rel="noopener">💬 ' + esc(telefonoTexto(x.telefono)) + '</a>' : esc(x.telefono)) : '';
     var estado = cancelado
-      ? '<div class="esp-estado">CANCELADO' + (esNumero(x.cierre) ? ' el ' + esc(textoDiaCorto(x.cierre)) : '') + (x.anticipoFinal ? ' · anticipo ' + esc(x.anticipoFinal.toLowerCase()) : '') + '</div>'
-      : '<div class="esp-dias">' + (dias === null ? '' : viejo ? '⚠ ' + dias + ' días esperando: dale seguimiento' : 'Esperando ' + dias + (dias === 1 ? ' día' : ' días')) +
-        (esNumero(x.desde) ? ' (desde ' + esc(textoDiaCorto(x.desde)) + ')' : '') + '</div>';
+      ? '<span class="esp-estado">CANCELADO' + (x.anticipoFinal ? ' · ' + esc(x.anticipoFinal.toLowerCase()) : '') + '</span>'
+      : (dias === null ? '' : '<span class="esp-dias" title="' + (esNumero(x.desde) ? 'Desde ' + esc(textoDiaCorto(x.desde)) : '') + '">' + (viejo ? '⚠ ' : '') + dias + (dias === 1 ? ' día' : ' días') + '</span>');
     var html = '<div class="esp-item' + (viejo ? ' viejo' : '') + (cancelado ? ' cancelado' : '') + '" data-esp-fila="' + x.fila + '">' +
       '<div class="esp-info">' +
-        '<div class="esp-nombre">' + esc(e.nombre || 'Sin nombre') + (tel ? ' ' + tel : '') + '</div>' +
-        '<div class="esp-det">' + det + '</div>' +
-        '<div class="esp-dinero">' + dinero1 + '</div>' +
-        (x.nota ? '<div class="esp-nota">«' + esc(x.nota) + '»</div>' : '') +
-        estado +
-      '</div>' +
+        '<span class="esp-nombre">' + esc(x.nombre || 'Sin nombre') + '</span>' +
+        (tel ? '<span class="esp-tel">' + tel + '</span>' : '') +
+        '<span class="esp-dinero">' + (num(x.anticipo) ? 'Apartado <b>' + dinero.format(x.anticipo) + '</b>' : 'Sin apartado') + '</span>' +
+      '</div>' + estado +
       '<div class="dj-btns"><button type="button" class="btn btn-chico btn-acento" data-esp-reagendar="' + x.fila + '">REAGENDAR</button>' +
       (cancelado
-        ? '<button type="button" class="btn btn-chico" data-esp-volver="' + x.fila + '">VOLVER A ESPERA</button>'
+        ? '<button type="button" class="btn btn-chico" data-esp-volver="' + x.fila + '">VOLVER</button>'
         : '<button type="button" class="btn btn-chico btn-borrar" data-esp-cancelar="' + x.fila + '">CANCELAR</button>') +
-      '</div>';
+      '</div>' +
+      (x.nota ? '<div class="esp-nota">«' + esc(x.nota) + '»</div>' : '');
     if (S.esp.cancelar === x.fila && !cancelado) {
-      html += '<div class="dj-confirma">' + (num(e.anticipo)
-        ? '¿Ya no se hace? El anticipo de ' + dinero.format(e.anticipo) + ':' +
+      html += '<div class="dj-confirma">' + (num(x.anticipo)
+        ? '¿Ya no se hace? El apartado de ' + dinero.format(x.anticipo) + ':' +
           '<button type="button" class="btn btn-rojo" data-esp-final="DEVUELTO">SE DEVOLVIÓ</button>' +
           '<button type="button" class="btn btn-rojo" data-esp-final="SE QUEDÓ">SE QUEDÓ</button>' +
           '<button type="button" class="btn" data-esp-no>NO, SIGUE ESPERANDO</button>'
@@ -2594,25 +2603,72 @@
     }
     return html + '</div>';
   }
-  // REAGENDAR: el formulario se llena con sus datos; falta la fecha nueva (y revisar hora y DJ).
+  // REAGENDAR: un evento nuevo con su nombre, teléfono y apartado; lo demás (fecha, lugar, DJ…) se llena ahora.
   function reagendar(x) {
-    var e = x.evento;
-    llenarForm(Object.assign({}, e, { fila: null, huella: null, fecha: esNumero(e.fecha) ? e.fecha : S.esp.hoy }));
-    S.edicion = null;
+    limpiarForm();
     S.reagendar = { fila: x.fila, huella: x.huella };
     var f = form.elements;
-    f.fecha.value = '';
-    f.horasExtra.value = '';
-    $('tituloForm').innerHTML = 'Reagendar<span class="editando">' + esc(e.nombre || telefonoTexto(e.telefono) || 'cliente') +
-      (num(e.anticipo) ? ' · anticipo ' + esc(dinero.format(e.anticipo)) : '') + '</span>';
-    $('btnEliminar').hidden = true;
-    $('btnEspera').hidden = true;
+    f.nombre.value = x.nombre;
+    f.telefono.value = x.telefono;
+    f.anticipo.value = num(x.anticipo) ? x.anticipo : '';
+    f.fechaAnticipo.value = esNumero(x.fechaAnticipo) ? textoFechaCampo(x.fechaAnticipo) : '';
+    $('tituloForm').innerHTML = 'Reagendar<span class="editando">' + esc(x.nombre || telefonoTexto(x.telefono) || 'cliente') +
+      (num(x.anticipo) ? ' · apartado ' + esc(dinero.format(x.anticipo)) : '') + '</span>';
     $('btnGuardar').textContent = 'AGENDAR';
     vistaFecha('fecha');
-    ajustarHorasExtra();
-    revisarOcupados();
-    marcarEdicion();
+    vistaFecha('fechaAnticipo');
+    mostrarForm(true);
+    calcularResta();
+    $('panelForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
     f.fecha.focus({ preventScroll: true });
+  }
+  // ＋ AGREGAR: reserva abierta directa (sin evento en la agenda).
+  function abrirFormEspera(ver) {
+    var f = $('espForm');
+    f.hidden = !ver;
+    $('espAgregar').hidden = ver;
+    erroresEspera('');
+    if (ver) {
+      f.reset();
+      $('espNombre').focus();
+    }
+  }
+  function erroresEspera(msg) {
+    $('espErrores').hidden = !msg;
+    $('espErrores').textContent = msg;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-espcampo]'), function (c) {
+      var k = c.getAttribute('data-espcampo');
+      var mal = !!msg && ((k === 'nombre' && /nombre/i.test(msg)) || (k === 'telefono' && /tel[eé]fono/i.test(msg)) || (k === 'anticipo' && /apartado/i.test(msg)));
+      c.classList.toggle('error', mal);
+    });
+  }
+  function guardarEspera(ev) {
+    ev.preventDefault();
+    var dato = { nombre: $('espNombre').value.trim(), telefono: $('espTelefono').value.trim(), anticipo: $('espAnticipo').value.trim(), nota: $('espNota').value.trim() };
+    var errores = [];
+    if (!dato.nombre) errores.push('Falta el nombre.');
+    var d = digitos(dato.telefono);
+    if (!d) errores.push('Falta el teléfono.');
+    else if (d.length < 10) errores.push('El teléfono debe tener al menos 10 dígitos.');
+    if (dato.anticipo && !/^\$?\s*[\d,]+(\.\d+)?$/.test(dato.anticipo)) errores.push('El apartado debe ser un número.');
+    if (errores.length) { erroresEspera(errores.join('\n')); return; }
+    erroresEspera('');
+    var btn = $('espGuardar');
+    btn.disabled = true;
+    btn.textContent = 'GUARDANDO…';
+    llamar('servidor', ['agregarEspera', dato], function (r) {
+      btn.disabled = false;
+      btn.textContent = 'GUARDAR';
+      abrirFormEspera(false);
+      ponerListaEspera(r.lista);
+      pintarEspera();
+      pintarPestanaEspera(r.datos.espera);
+      toast(r.mensaje);
+    }, function (msg) {
+      btn.disabled = false;
+      btn.textContent = 'GUARDAR';
+      erroresEspera(msg);
+    });
   }
   function estadoEspera(x, estado, anticipo, btn) {
     if (btn) { btn.disabled = true; btn.textContent = 'GUARDANDO…'; }
@@ -2629,6 +2685,10 @@
     });
   }
   $('btnEspera').addEventListener('click', pasarAEspera);
+  $('espAgregar').addEventListener('click', function () { abrirFormEspera(true); });
+  $('espForm').addEventListener('submit', guardarEspera);
+  $('espForm').addEventListener('click', function (ev) { if (ev.target.closest('[data-esp-cerrar]')) abrirFormEspera(false); });
+  $('espForm').addEventListener('input', function () { if (!$('espErrores').hidden) erroresEspera(''); });
   $('espCancelados').addEventListener('change', pintarEspera);
   $('espLista').addEventListener('click', function (ev) {
     var b = ev.target.closest('button');

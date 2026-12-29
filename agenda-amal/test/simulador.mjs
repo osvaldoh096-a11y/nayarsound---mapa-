@@ -50,9 +50,8 @@ function moverFormula(f, delta) {
  * Crea una hoja simulada.
  * eventos: arreglo de objetos { 'CIUDAD': 'LEON', ... } con nombres de columna.
  */
-// Pestaña POR REAGENDAR: ESTADO, DESDE, NOTA, ANTICIPO FINAL, CIERRE y luego las columnas del evento (sin fórmulas).
-export const ENCABEZADOS_ESPERA = ['ESTADO', 'DESDE', 'NOTA', 'ANTICIPO FINAL', 'CIERRE']
-  .concat(ENCABEZADOS.filter((h) => h !== 'REALIZADO' && h !== 'OP'));
+// Pestaña POR REAGENDAR: solo lo que no cambia de una reserva abierta.
+export const ENCABEZADOS_ESPERA = ['ESTADO', 'DESDE', 'NOMBRE', 'TELEFONO', 'ANTICIPO', 'FECHA ANTICIPO', 'NOTA', 'ANTICIPO FINAL', 'CIERRE'];
 
 export function crearHoja({ eventos = [], filasVaciasEnTabla = 0, ocupadoDebajo = false, debajo = [], djs = [], rechazos = null, sinListaRechazos = false, maxFilas: filasHoja = 2892, espera = null } = {}) {
   const celdas = new Map(); // "fila:col" → { v, f, fmt }
