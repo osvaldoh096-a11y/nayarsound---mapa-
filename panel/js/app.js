@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612290350';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612290350';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612290350';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612290350';
-import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico, planRenovacion, repartoPublicidad, mensajePublicidad, filasGastoPublicidad, ubicarEnGastos, mesesAmal, repartoAmal, mensajeAmal } from './modelo.js?v=202612290350';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612300055';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612300055';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612300055';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612300055';
+import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico, planRenovacion, repartoPublicidad, mensajePublicidad, filasGastoPublicidad, ubicarEnGastos, mesesAmal, repartoAmal, mensajeAmal } from './modelo.js?v=202612300055';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612290350';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612290350';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612290350';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612290350';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612290350';
-import { fuentesDemo } from './demo.js?v=202612290350';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612290350';
-import { agendaDinero } from './agenda.js?v=202612290350';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612290350';
-import { leerCashflow } from './dashprestamos.js?v=202612290350';
-import { icono } from './iconos.js?v=202612290350';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612290350';
+} from './fechas.js?v=202612300055';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612300055';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612300055';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612300055';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612300055';
+import { fuentesDemo } from './demo.js?v=202612300055';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612300055';
+import { agendaDinero } from './agenda.js?v=202612300055';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612300055';
+import { leerCashflow } from './dashprestamos.js?v=202612300055';
+import { icono } from './iconos.js?v=202612300055';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612300055';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -1407,14 +1407,6 @@ function alertaPagosFijos(m) {
 }
 
 function vistaInicio(m) {
-  const deudas = m.pendientes.filter((p) => p.tipo === 'deuda');
-  // Total que te deben: el «TOTAL DE DEUDA» de tu hoja (o la suma por persona si no viene).
-  const totalDeuda = typeof m.nayarsound.deuda?.total === 'number' ? m.nayarsound.deuda.total
-    : deudas.reduce((t, p) => t + (p.monto ?? 0), 0);
-  const filtro = (u, etiqueta, valor, extra = '') => `
-    <button class="clase u-${u} ${E.filtro === u ? 'activo' : ''}" data-filtro="${u}" aria-pressed="${E.filtro === u}">
-      <span class="clase-num">${valor}</span><span class="clase-etq"><i class="punto" aria-hidden="true"></i>${etiqueta}</span>${extra}
-    </button>`;
   const fi = m.finanzas;
   const sel = selectorMes(fi);
   const mes = periodoElegido(fi) ?? m.mesActual;
@@ -1426,15 +1418,6 @@ function vistaInicio(m) {
     <article class="tarjeta habitos" id="habitos-caja">${htmlHabitos(m.hoy.idx)}</article>
   </section>
   <section class="inicio-rejilla">
-    <article class="tarjeta protagonista">
-      <div class="tarjeta-cab"><h2 class="etq-cab">${icono('pendientes')}Pendientes</h2>${E.filtro ? `<button class="boton-texto" data-filtro="${E.filtro}">Quitar filtro</button>` : ''}</div>
-      <div class="cifra cifra-xl">${m.pendientes.length}</div>
-      <div class="clases">
-        ${filtro('hoy', 'Hoy', m.conteo.hoy)}
-        ${filtro('proximo', 'Próximos', m.conteo.proximo)}
-        ${filtro('sin-fecha', 'Cobros de eventos', m.conteo['sin-fecha'], deudas.length ? `<span class="clase-monto">${esc(dinero(totalDeuda, 0))}</span>` : '')}
-      </div>
-    </article>
     <article class="tarjeta bloque-finanzas">
       <div class="tarjeta-cab"><h2 class="etq-cab">${icono('finanzas')}Finanzas</h2>${sel}</div>
       ${resumenFinanzas(mes)}
@@ -1443,7 +1426,7 @@ function vistaInicio(m) {
     ${tarjetaPagosMes(m)}
   </section>
   <section>
-    <div class="seccion-cab"><h2 class="titulo-seccion">Lo que requiere tu atención${E.filtro ? ` · ${esc(URG[E.filtro])}` : ''}</h2></div>
+    <div class="seccion-cab"><h2 class="titulo-seccion">Lo que requiere tu atención${E.filtro ? ` · ${esc(URG[E.filtro])}` : ''}</h2>${E.filtro ? `<button class="boton-texto" data-filtro="${E.filtro}">Quitar filtro</button>` : ''}</div>
     <div class="rejilla-alertas">${alertasPorNegocio(m)}</div>
   </section>`;
 }

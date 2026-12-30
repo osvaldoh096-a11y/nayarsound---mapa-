@@ -76,15 +76,8 @@ try {
     await pagina.waitForSelector('[data-accion="entrar"]');
     revisar(await pagina.locator('.inicio-rejilla').count() === 0 && lecturas.length === 0, 'Sin iniciar sesión no se consulta ni se muestra nada');
     await entrar(pagina);
-    const total = await texto(pagina, '.protagonista .cifra-xl');
-    // Además de lo del modelo, el panel agrega los pagos a inversores y de créditos que la hoja no avisa.
-    const extras = await pagina.locator('[data-pendiente^="pago|"]').evaluateAll((els) => els.map((e) => [...e.classList].find((c) => c.startsWith('u-'))?.slice(2)));
-    revisar(total === String(esperado.pendientes.length + extras.length), `Pendientes en Inicio: ${total} (esperado ${esperado.pendientes.length} + ${extras.length} pagos)`);
-    for (const u of ['hoy', 'proximo', 'sin-fecha']) {
-      const n = await texto(pagina, `.clase.u-${u} .clase-num`);
-      const e = esperado.conteo[u] + extras.filter((x) => x === u).length;
-      revisar(n === String(e), `  ${u}: ${n} (esperado ${e})`);
-    }
+    await pagina.waitForSelector('.bloque-finanzas');
+    revisar(await pagina.locator('.protagonista').count() === 0 && !/Pendientes/.test(await texto(pagina, '.inicio-rejilla')), 'Inicio: sin la tarjeta «Pendientes» (total y chips Hoy / Próximos / Cobros; INI-06 eliminada)');
     revisar(await pagina.locator('.inicio-rejilla .eventos').count() === 0, 'Inicio: sin la tarjeta de NayarSound (lo cubren los pendientes)');
     revisar(/Gastos registrados hasta el/.test(await texto(pagina, '.bloque-finanzas .ultimo-gasto')), 'Finanzas: dice hasta qué día están registrados los gastos');
     {
@@ -247,7 +240,7 @@ try {
     if (!rutaSnapshot) {
       // Cobros de eventos: primero a quien le falta anotar el pago al DJ, luego más días.
       await pagina.goto(`${url}/panel/#/inicio`);
-      await pagina.locator('button.clase[data-filtro="sin-fecha"]').click();
+      await pagina.locator('.fila-pend[data-filtro="sin-fecha"]').click();
       await pagina.waitForSelector('.grupo-ciudad');
       const deudores = await pagina.locator('.fila-pend .fp-titulo').allInnerTexts();
       // DJ SOL no tiene evento hoy (va primero); DJ GAMA y DJ ALFA esperan a que termine su evento:
@@ -256,7 +249,9 @@ try {
       // (DJ SOL tampoco tiene fila en PAGOS DJ, así que también le falta el pago al DJ: 2 avisos.)
       revisar(pos('DJ SOL') === 0 && pos('DJ GAMA') < pos('DJ ALFA') && await pagina.locator('.fp-falta').count() === 2,
         `Cobros: primero falta pago al DJ, después los que más días deben (${deudores.map((t) => t.split('\n')[0]).join(', ')})`);
-      await pagina.locator('button.clase[data-filtro="sin-fecha"]').click();
+      // «Quitar filtro» (junto a «Lo que requiere tu atención») regresa a la lista completa.
+      await pagina.locator('.seccion-cab [data-filtro="sin-fecha"]').click();
+      revisar(await pagina.locator('.grupo-ciudad').count() === 0 && await pagina.locator('.fila-pend[data-filtro="sin-fecha"]').count() === 1, 'Inicio: «Quitar filtro» vuelve a la lista completa');
       // Detalle del día: por ciudad y por hora de inicio (sin DJ dentro de su ciudad).
       await pagina.goto(`${url}/panel/#/inicio`);
       await pagina.locator('[data-dia]').first().click();
@@ -983,7 +978,7 @@ try {
     await pagina.waitForSelector('#tareas-caja .tarea');
     const caja = pagina.locator('#tareas-caja');
     const yTareas = (await caja.boundingBox()).y;
-    const yPend = (await pagina.locator('.protagonista').boundingBox()).y;
+    const yPend = (await pagina.locator('.bloque-finanzas').boundingBox()).y;
     revisar(yTareas < yPend, `Tareas arriba del Inicio${movil ? ' (celular)' : ''}`);
     // Hábitos: marcar hoy escribe una fila con la fecha y SI; desmarcar lo borra.
     await pagina.waitForSelector('#habitos-caja .hb-fila');
