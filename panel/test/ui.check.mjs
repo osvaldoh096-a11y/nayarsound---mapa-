@@ -382,15 +382,42 @@ try {
         await pagina.waitForSelector('#detalle', { state: 'hidden' });
       }
 
+      {
+        // «Marcar pagado» de UN evento: escribe SI y se queda en el detalle del DJ para marcar más.
+        const filasDeuda = pagina.locator('.tabla tbody tr[data-pendiente]');
+        let hecho = null;
+        for (let i = 0; i < await filasDeuda.count() && !hecho; i++) {
+          await filasDeuda.nth(i).click();
+          await pagina.waitForSelector('#detalle[open]');
+          const uno = pagina.locator('#detalle [data-accion="marcar-pagado"][data-fila]');
+          if (await uno.count() >= 1) {
+            const titulo = await pagina.locator('#detalle h2, #detalle .det-titulo').first().innerText().catch(() => '');
+            const antesU = lecturas.length;
+            pagina.once('dialog', (d) => d.accept());
+            await uno.first().click();
+            for (let k = 0; k < 50 && !lecturas.slice(antesU).some((l) => l.metodo === 'PUT'); k++) await pagina.waitForTimeout(100);
+            await pagina.waitForTimeout(1200);
+            const escU = lecturas.slice(antesU).filter((l) => l.metodo === 'PUT');
+            const sigue = await pagina.locator('#detalle[open]').count() === 1;
+            const mismo = titulo ? (await pagina.locator('#detalle h2, #detalle .det-titulo').first().innerText().catch(() => '')) === titulo : true;
+            hecho = { escU, sigue, mismo };
+          }
+          if (await pagina.locator('#detalle[open]').count()) { await pagina.locator('#detalle [data-cerrar]').first().click(); await pagina.waitForSelector('#detalle', { state: 'hidden' }); }
+        }
+        revisar(!!hecho && hecho.escU.length === 1 && enPagosDj(hecho.escU[0]) && pagadoEscrito(hecho.escU[0]) === 'SI' && hecho.sigue && hecho.mismo,
+          `Marcar pagado (un evento): escribe SI y se queda en el detalle del mismo DJ (${hecho ? `${hecho.escU.length} escritura, abierto: ${hecho.sigue}` : 'sin DJ con varios eventos'})`);
+      }
       // Marcar como pagado: confirma, verifica la fila y escribe SI en PAGO.
       await pagina.locator('.tabla tbody tr[data-pendiente]').first().click();
       await pagina.waitForSelector('#detalle[open]');
       pagina.once('dialog', (d) => d.accept());
       const antes = lecturas.length;
+      const txtTodos = await pagina.locator('button.boton-exito[data-accion="marcar-pagado"]').innerText();
+      const nTodos = Number(txtTodos.match(/los (\d+) eventos/)?.[1] ?? 1);
       await pagina.locator('button.boton-exito[data-accion="marcar-pagado"]').click();
       await pagina.waitForSelector('#detalle:not([open])', { state: 'hidden' });
       await pagina.waitForSelector('.fila-1, .inicio-rejilla, .dia');
-      const primera = deuda.personas[0];
+      const primera = { eventos: nTodos };
       for (let i = 0; i < 50 && lecturas.slice(antes).filter((l) => l.metodo === 'PUT').length < primera.eventos; i++) await pagina.waitForTimeout(100);
       await pagina.waitForTimeout(200);
       const escrituras = lecturas.slice(antes).filter((l) => l.metodo === 'PUT');

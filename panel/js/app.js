@@ -1,24 +1,24 @@
 // Interfaz del panel: Inicio, NayarSound, Préstamos e inversores, Finanzas y Fuentes.
 
-import { leerPreferencias, guardarPreferencias } from './config.js?v=202612300055';
-import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612300055';
-import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612300055';
-import { leerTodo, datosDisponibles } from './carga.js?v=202612300055';
-import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico, planRenovacion, repartoPublicidad, mensajePublicidad, filasGastoPublicidad, ubicarEnGastos, mesesAmal, repartoAmal, mensajeAmal } from './modelo.js?v=202612300055';
+import { leerPreferencias, guardarPreferencias } from './config.js?v=202612301035';
+import { escribirCelda, leerRangos, escribirRango, actualizarHoja } from './api.js?v=202612301035';
+import { prepararSesion, iniciarSesion, tokenVigente, olvidarToken, cerrarSesion } from './auth.js?v=202612301035';
+import { leerTodo, datosDisponibles } from './carga.js?v=202612301035';
+import { construirModelo, entregarCon, minutosDeHora, diaFinalLiquidacion, pagoDjAutomatico, planRenovacion, repartoPublicidad, mensajePublicidad, filasGastoPublicidad, ubicarEnGastos, mesesAmal, repartoAmal, mensajeAmal } from './modelo.js?v=202612301035';
 import {
   hoyCDMX, fechaLarga, fechaCorta, diasRelativos, momento, hora, nombreMes, MESES, normalizar, leerEtiquetaMes, ymdDesdeIdx, idxDesdeYMD,
-} from './fechas.js?v=202612300055';
-import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612300055';
-import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612300055';
-import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612300055';
-import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612300055';
-import { fuentesDemo } from './demo.js?v=202612300055';
-import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612300055';
-import { agendaDinero } from './agenda.js?v=202612300055';
-import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612300055';
-import { leerCashflow } from './dashprestamos.js?v=202612300055';
-import { icono } from './iconos.js?v=202612300055';
-import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612300055';
+} from './fechas.js?v=202612301035';
+import { dinero, monto, esc, plural, capitalizar, fijarPrivado, esPrivado, ocultarImportes } from './formato.js?v=202612301035';
+import { barras, lineas, activarTips, ocultarTip } from './graficas.js?v=202612301035';
+import { ARCHIVOS, ORDEN_ARCHIVOS, TIPO_CAMBIO_USDT, CLIENTE_GOOGLE } from './fuentes.js?v=202612301035';
+import { leerGasto, normalizarEnlaceGasto, ENLACE_GASTO } from './publicidad.js?v=202612301035';
+import { fuentesDemo } from './demo.js?v=202612301035';
+import { PRESTAMOS_PROPIOS, cargarPrestamosPropios, crearCredito } from './sindicato.js?v=202612301035';
+import { agendaDinero } from './agenda.js?v=202612301035';
+import { HB, cargarHabitos, usarDemoHabitos, alternarHabito, htmlHabitos, moverSemana } from './habitos.js?v=202612301035';
+import { leerCashflow } from './dashprestamos.js?v=202612301035';
+import { icono } from './iconos.js?v=202612301035';
+import { T, cargarTareas, usarDemo, agregarTarea, alternarTarea, borrarTarea, tareaPorClave, htmlTareas, ordenarTareas, activarArrastre } from './tareas.js?v=202612301035';
 
 const VISTAS = {
   inicio: { titulo: 'Inicio', archivos: ORDEN_ARCHIVOS },
@@ -340,14 +340,18 @@ async function marcarPagado(boton) {
       await guardarCobroDj(token, p.pago, p.titulo, r, { pagado: 'SI' });
       hechos.push(r.fila);
     }
-    $('#detalle').close();
     E.avisoTemporal = `Listo: ${hechos.length === 1 ? 'se marcó 1 evento' : `se marcaron ${hechos.length} eventos`} de ${p.titulo} como pagado.`;
   } catch (error) {
     alert(`${hechos.length ? `Se marcaron ${hechos.length} de ${filas.length} eventos. ` : ''}${error.message}`);
   } finally {
     botones.forEach((b) => { b.disabled = false; });
   }
+  const id = p.id;
   await actualizar({ interactivo: true });
+  // Se queda en el detalle del DJ (ya recalculado) para marcar más eventos; si ya no le
+  // queda nada pendiente, se cierra.
+  if (E.pendientes.get(id)) abrirPendiente(E.pendientes.get(id));
+  else if ($('#detalle').open) $('#detalle').close();
 }
 
 /**
