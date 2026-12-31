@@ -296,6 +296,17 @@ assert.equal(await page.locator('.pestana.activa').textContent(), 'Finalizados')
 assert.equal(await page.locator('tr.evento').count(), 2); // 22 dic y 5 dic (el de hace 20 días ya viene: es de este mes)
 assert.equal(await page.locator('#conteo').textContent(), '2');
 assert.deepEqual(await page.locator('tr.evento td.c-dia .dia-hoja').allTextContents(), ['22dic', '5dic']);
+// Cada finalizado tiene su identificador corto: el día y su número ese día por hora («22-1»), y se busca así
+assert.deepEqual(await page.locator('tr.evento .id-ev').allTextContents(), ['22-1', '5-1']);
+await page.fill('#buscar', '5-1');
+await page.waitForFunction(() => document.querySelectorAll('tr.evento').length === 1);
+assert.deepEqual(await page.locator('tr.evento .id-ev').allTextContents(), ['5-1']);
+await page.fill('#buscar', '#22-1');
+await page.waitForFunction(() => document.querySelectorAll('tr.evento .id-ev').length === 1 && document.querySelector('tr.evento .id-ev').textContent === '22-1');
+await page.fill('#buscar', '22-2');
+await page.waitForFunction(() => document.querySelectorAll('tr.evento').length === 0);
+await page.fill('#buscar', '');
+await page.waitForFunction(() => document.querySelectorAll('tr.evento').length === 2);
 assert.deepEqual(await cabMeses(), ['DICIEMBRE 2 ▾']);
 assert.equal(await page.locator('tr.evento.realizado').count(), 0, 'en Finalizados no se ven deslavados');
 assert.equal(await page.locator('#verPasados').isVisible(), false);
@@ -348,6 +359,15 @@ await page.waitForFunction(() => !/9,999/.test([...document.querySelectorAll('tr
 await page.click('.pestana[data-vista="agenda"]');
 assert.equal(await page.locator('select.sel-extra').count(), 0, 'solo en Finalizados');
 assert.equal(await page.locator('tr.evento').count(), 7);
+// En Eventos también se encuentra por identificador, aunque ya haya pasado (hoy: 3 pm es el 1, 6 pm el 2)
+await page.fill('#buscar', '25-2');
+await page.waitForFunction(() => document.querySelectorAll('tr.evento').length === 1);
+assert.match(await page.locator('tr.evento').textContent(), /Ana Ejemplo/);
+assert.equal(await page.locator('tr.evento .id-ev').count(), 0, 'el identificador solo se ve en Finalizados');
+await page.fill('#buscar', '22-1');
+await page.waitForFunction(() => /Cliente Pasado/.test(document.querySelector('#lista').textContent));
+await page.fill('#buscar', '');
+await page.waitForFunction(() => document.querySelectorAll('tr.evento').length === 7);
 assert.equal(await page.locator('#verPasados').isVisible(), true);
 
 // 3c) DJ CERCANO: junto al DJ; con fecha, hora y ubicación ordena por ruta real y dice quién está libre

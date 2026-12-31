@@ -344,6 +344,8 @@
   .tabla tr.en-edicion td:not(.c-dia) { background: var(--nota); --fondo: var(--nota); }
   .c-num { text-align: right; font-family: var(--mono); font-size: 11.5px; }
   .c-hora { font-family: var(--mono); font-size: 11.5px; }
+  /* FINALIZADOS: identificador del evento («26-3»), para decir cuál revisar. */
+  .id-ev { display: block; width: fit-content; margin: 0 0 3px; padding: 1px 5px; border-radius: 3px; background: #2b2924; color: #fff; font: 700 10.5px/1.35 var(--mono); letter-spacing: .03em; }
   .c-cliente .nombre { display: inline-block; max-width: 120px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
   .c-cliente .marca-si { margin: 0 0 0 4px; vertical-align: middle; }
   .c-evento { max-width: 88px; overflow: hidden; text-overflow: ellipsis; }
@@ -961,6 +963,7 @@
     if (!primera && huella === S.huellaDatos) return;
     S.huellaDatos = huella;
     ordenarListas(d.listas);
+    numerarEventos(d.eventos);
     S.datos = d;
     $('lnkHoja').href = d.url + '#gid=' + d.gid;
     if (primera) {
@@ -2247,6 +2250,33 @@
     return k <= mesHoy || (!!siguiente && siguiente.mes === k);
   }
 
+  // Identificador de cada evento: el día del mes y su número ese día, por hora («26-3»: día 26, el 3º).
+  // No se escribe en la hoja: sale de la fecha y la hora, así no cambia cuando la hoja se reordena.
+  function ordenEnDia(a, b) {
+    var ma = minutos(a.inicio), mb = minutos(b.inicio);
+    return (ma === null ? 1440 : ma) - (mb === null ? 1440 : mb) ||
+      normal(a.dj).localeCompare(normal(b.dj)) || normal(a.nombre).localeCompare(normal(b.nombre)) || a.fila - b.fila;
+  }
+  function numerarEventos(eventos) {
+    var porDia = {};
+    eventos.forEach(function (e) {
+      if (typeof e.fecha === 'number') (porDia[Math.floor(e.fecha)] = porDia[Math.floor(e.fecha)] || []).push(e);
+    });
+    Object.keys(porDia).forEach(function (k) {
+      var dia = fechaDeSerial(Number(k)).getUTCDate();
+      porDia[k].sort(ordenEnDia).forEach(function (e, i) { e.id = dia + '-' + (i + 1); });
+    });
+  }
+  // «26-3» (o «#26-3») en Buscar: ese evento del último día 26 que ya pasó (o es hoy).
+  function eventosDeId(q) {
+    var m = /^#?\s*(\d{1,2})\s*-\s*(\d{1,2})$/.exec(q);
+    if (!m) return null;
+    var id = Number(m[1]) + '-' + Number(m[2]);
+    var hoy = S.datos.hoy;
+    var conId = S.datos.eventos.filter(function (e) { return e.id === id && Math.floor(e.fecha) <= hoy; });
+    var dia = conId.reduce(function (x, e) { return Math.max(x, Math.floor(e.fecha)); }, -Infinity);
+    return conId.filter(function (e) { return Math.floor(e.fecha) === dia; });
+  }
   function coincide(e, q) {
     if (!q) return true;
     var texto = normal([e.nombre, e.telefono, digitos(e.telefono), e.dj, e.ciudad, e.domicilio, e.musica, e.tipoEvento, e.sonidoDe].join(' '));
@@ -2259,14 +2289,15 @@
     var fin = S.vista === 'fin';
     var desde = fin ? Math.min(d.inicioMes || d.hoy, d.hoy - d.diasAtras) : S.verPasados ? d.hoy - d.diasAtras : d.hoy;
     var q = normal(S.buscar);
-    var base = d.eventos.filter(function (e) {
+    var porId = eventosDeId(q); // buscar «26-3»: ese evento, sin importar la ciudad ni si ya pasó
+    var base = porId || d.eventos.filter(function (e) {
       return Math.floor(e.fecha) >= desde && (!fin || normal(e.realizado) === 'SI') &&
         (!S.ciudad || normal(e.ciudad) === normal(S.ciudad));
     });
     if (S.buscarAntes !== q) { S.abiertosBusqueda = {}; S.buscarAntes = q; } // cada búsqueda empieza con todo abierto
-    var evs = base.filter(function (e) { return coincide(e, q); }).sort(function (a, b) {
+    var evs = base.filter(function (e) { return porId || coincide(e, q); }).sort(function (a, b) {
       var dias = Math.floor(a.fecha) - Math.floor(b.fecha);
-      return (fin ? -dias : dias) || (minutos(a.inicio) || 0) - (minutos(b.inicio) || 0) || a.fila - b.fila;
+      return (fin ? -dias : dias) || ordenEnDia(a, b); // en el día, por hora: los identificadores quedan en orden
     });
     $('verPasados').closest('.toggle').hidden = S.vista !== 'agenda';
     document.querySelector('.tabla').classList.toggle('en-fin', fin);
@@ -2422,7 +2453,9 @@
 
     return '<tr class="' + clases + '" data-fila="' + e.fila + '">' +
       celdaDia +
-      '<td class="c-hora f2" title="' + esc(esNumero(e.horas) ? e.horas + ' horas' : '') + '">' + (horario ? horarioHtml(horario) : '<span class="falta">falta</span>') +
+      '<td class="c-hora f2" title="' + esc(esNumero(e.horas) ? e.horas + ' horas' : '') + '">' +
+        (fin && e.id ? '<span class="id-ev" title="Identificador: día ' + esc(e.id.replace('-', ', evento ')) + ' (búscalo así en Buscar)">' + esc(e.id) + '</span>' : '') +
+        (horario ? horarioHtml(horario) : '<span class="falta">falta</span>') +
         (extra ? '<span class="marca-si" style="margin:0 0 0 4px">' + esc(extra) + '</span>' : '') + selExtra + '</td>' +
       '<td class="f3">' + chipColor('ciudad', e.ciudad, undefined, ciudadCorta(e.ciudad)) + '</td>' +
       '<td class="c-dj f4">' + dj + '</td>' +
