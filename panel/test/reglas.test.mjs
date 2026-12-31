@@ -781,3 +781,19 @@ test('Publicidad Tepic → GASTOS: Jorge y Paul con su publicidad completa, Osva
   assert.throws(() => ubicarEnGastos([...g.slice(0, 2), [2, 46382, 'JORGE', 'TEPIC', 'PUBLICIDAD', 'ADS', 1, 'x']], filas), /Ya hay publicidad de Tepic anotada/);
   assert.throws(() => ubicarEnGastos([['OP.', 'FECHA', 'CIUDAD', 'DUEÑO']], filas), /GASTOS cambió de columnas/);
 });
+
+test('mensaje de pagos pendientes: horas extra junto al día (Alberto 28-dic, 1 hora extra)', () => {
+  const lunes = idxDesdeYMD(2026, 12, 28) + 25569;
+  const martes = idxDesdeYMD(2026, 12, 29) + 25569;
+  const texto = mensajeDeuda('ALBERTO', [
+    { fecha: lunes, dia: 'lunes', horas: 6, extra: 1, total: 3500, anticipo: 1000, gas: 0, pagoDj: 1800, entregar: 700, sonido: 'OSVALDO' },
+    { fecha: martes, dia: 'martes', horas: 5, extra: 2, total: 3000, anticipo: 100, gas: 0, pagoDj: 1500, entregar: 1400, sonido: 'OSVALDO' },
+  ]);
+  const lineas = texto.split('\n');
+  assert.equal(lineas[2], '🎵 *28-DIC (LUNES, 6H)* 1HR EXTRA INCLUIDA');
+  assert.equal(lineas[3], '💵 $2,500');
+  assert.equal(lineas[5], '✅ ENVIAR: *$700*');
+  assert.ok(texto.includes('🎵 *29-DIC (MARTES, 5H)* 2HRS EXTRA INCLUIDAS'));
+  // Sin horas extra (vacío o 0), el renglón no cambia.
+  assert.ok(mensajeDeuda('ALBERTO', [{ fecha: lunes, dia: 'lunes', horas: 6, extra: '', total: 3500, anticipo: 1000, pagoDj: 1800, entregar: 700 }]).includes('🎵 *28-DIC (LUNES, 6H)*\n'));
+});

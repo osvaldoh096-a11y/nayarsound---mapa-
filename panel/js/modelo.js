@@ -7,17 +7,17 @@
 
 import {
   normalizar, idxDesdeSerial, idxDesdeYMD, ymdDesdeIdx, inferirFecha, etiquetaMes, leerEtiquetaMes, horaDesdeFraccion, fechaLarga,
-} from './fechas.js?v=202612301035';
-import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612301035';
+} from './fechas.js?v=202612311945';
+import { leerAgenda, leerDeuda, leerPrestamos, leerControl } from './parsers.js?v=202612311945';
 import {
   textoBajoEncabezado, tablaPorEncabezados, buscarFilaEncabezado, inicioRango, urlHoja,
   numeroCelda, letraColumna,
-} from './sheets.js?v=202612301035';
-import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612301035';
-import { leerDashboardPrestamos } from './dashprestamos.js?v=202612301035';
-import { modeloST } from './st.js?v=202612301035';
-import { modeloOperacion } from './nsops.js?v=202612301035';
-import { dinero } from './formato.js?v=202612301035';
+} from './sheets.js?v=202612311945';
+import { ARCHIVOS, TIPO_CAMBIO_USDT, CATEGORIAS_IGUALES } from './fuentes.js?v=202612311945';
+import { leerDashboardPrestamos } from './dashprestamos.js?v=202612311945';
+import { modeloST } from './st.js?v=202612311945';
+import { modeloOperacion } from './nsops.js?v=202612311945';
+import { dinero } from './formato.js?v=202612311945';
 
 export const URGENCIAS = ['vencido', 'hoy', 'proximo', 'sin-fecha', 'aviso'];
 const RANGO_URGENCIA = Object.fromEntries(URGENCIAS.map((u, i) => [u, i]));
@@ -322,7 +322,7 @@ function tablaVentas(fuente) {
     total: 'TOTAL EVENTO', anticipo: 'ANTICIPO', gas: 'GAS A COBRAR|GASOLINA', horas: 'TOT.HORAS', dia: 'DIA',
     pagado: colPagado, pago: 'PAGO', pagoDj: ['DJ', 2], realizado: 'REALIZADO', op: 'OP', sonido: 'SONIDO DE',
     tipo: 'TIPO EVENTO', ganancia: 'GANANCIA', ganancia2: 'GANANCIA 2', cliente: 'CLIENTE',
-    llave: 'LLAVE', fechaAnticipo: 'FECHA ANTICIPO', factura: 'FACTURA',
+    llave: 'LLAVE', fechaAnticipo: 'FECHA ANTICIPO', factura: 'FACTURA', extra: 'HORAS EXTRA',
   }, inicio);
   const letra = (clave) => (indices[clave] >= 0 ? letraColumna(inicio.col + indices[clave]) : null);
   const columnas = { dj: letra('dj'), fecha: letra('fecha'), pagado: letra('pagado'), pago: letra('pago'), pagoDj: letra('pagoDj'), llave: letra('llave') };
@@ -477,7 +477,11 @@ export function mensajeDeuda(nombre, filas) {
     const dia = String(r.dia ?? '').trim() || (f ? DIAS_TEXTO[f.getUTCDay()] : '');
     const horas = vacio(r.horas) ? '' : `, ${r.horas}h`;
     const pagoDj = num(r.pagoDj);
-    let bloque = `🎵 *${fecha} (${dia}${horas})${r.anticipado ? ' · HOY' : ''}*\n`;
+    // Horas extra (AGENDA Y VENTAS › Horas Extra): «1HR EXTRA INCLUIDA» / «2HRS EXTRA INCLUIDAS».
+    const nExtra = typeof r.extra === 'number' ? r.extra : Number(String(r.extra ?? '').replace(',', '.'));
+    const extra = Number.isFinite(nExtra) && nExtra > 0
+      ? ` ${String(nExtra)}${nExtra === 1 ? 'HR EXTRA INCLUIDA' : 'HRS EXTRA INCLUIDAS'}` : '';
+    let bloque = `🎵 *${fecha} (${dia}${horas})${r.anticipado ? ' · HOY' : ''}*${extra}\n`;
     bloque += pagoDj <= 0 ? '⚠️ *NO HAY REGISTRO DE PAGO DEL DJ*'
       : desglose(r, pagoDj, nombre);
     const semana = f ? ((f.getUTCDay() + 6) % 7) + 1 : 7; // WEEKDAY(fecha, 2): lunes = 1

@@ -4,8 +4,8 @@
 
 import {
   normalizar, inferirFecha, mesDesdeNombre, diaSemanaDesdeNombre,
-} from './fechas.js?v=202612301035';
-import { leerMontoTexto } from './formato.js?v=202612301035';
+} from './fechas.js?v=202612311945';
+import { leerMontoTexto } from './formato.js?v=202612311945';
 
 const DIAS_RE = 'DOMINGO|LUNES|MARTES|MIERCOLES|JUEVES|VIERNES|SABADO';
 const TITULO_RE = new RegExp(
