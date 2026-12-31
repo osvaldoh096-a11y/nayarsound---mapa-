@@ -2154,6 +2154,75 @@
     });
     return titulo + '\n\n' + items.join('\n\n');
   }
+  // FINALIZADOS: el botón de copiar arma el resumen completo de ese evento (con su identificador y el
+  // dinero) y al final lo que hay que revisar de la captura.
+  function textoFinalizado(e) {
+    var tot = num(e.total), gas = num(e.gasolina), ant = num(e.anticipo);
+    var iva = normal(e.factura) === 'SI' ? Math.round(tot * 0.16 * 100) / 100 : 0;
+    var pesos = function (v) { return '$' + cifra(Math.round(v * 100) / 100); };
+    var txt = function (v) { return String(v === undefined || v === null ? '' : v).trim(); };
+    var horas = esNumero(e.horas) ? e.horas : null;
+    var fin = esNumero(e.inicio) && horas !== null ? horaDj(e.inicio + horas / 24) : '';
+    var extra = esNumero(e.horasExtra) && e.horasExtra > 0 ? e.horasExtra : 0;
+    var sonido = [txt(e.tipoSonido), txt(e.sonidoDe) ? 'de ' + txt(e.sonidoDe) : ''].filter(Boolean).join(' · ');
+    var l = [
+      '✅ *EVENTO FINALIZADO' + (e.id ? ' · ' + e.id : '') + '*', '',
+      '📅 *Fecha:* ' + fechaDj(e.fecha),
+      '⏰ *Horario:* ' + (horaDj(e.inicio) || '—') + (fin ? ' a ' + fin : '') + (horas !== null ? ' (' + horas + ' h)' : ''),
+      '➕ *Horas extra:* ' + (extra ? extra + ' h' : 'ninguna'),
+      '📍 *Ciudad:* ' + (txt(e.ciudad) || '—'),
+      '🎧 *DJ:* ' + (txt(e.dj) || '—'),
+      '🔊 *Sonido:* ' + (sonido || '—'),
+      '🎉 *Tipo:* ' + (txt(e.tipoEvento) || '—'),
+      '👤 *Cliente:* ' + (txt(e.nombre) || '—'),
+      '📞 *Teléfono:* ' + (txt(e.telefono) ? telefonoTexto(e.telefono) : '—'),
+      '🏠 *Domicilio:* ' + (domicilioDj(e) || '—'),
+      '🎶 *Música:* ' + (txt(e.musica) || '—'),
+      '', '━━━━━━━━━━━━━━━', '🧾 *DINERO*', '',
+      '🔊 *Total evento:* ' + (esNumero(e.total) ? pesos(tot) : 'falta'),
+    ];
+    var gdl = normal(e.ciudad) === 'GUADALAJARA';
+    if (gas || gdl) l.push('⛽ *Gasolina:* ' + (esNumero(e.gasolina) ? pesos(gas) : 'falta'));
+    if (iva) l.push('🏛️ *IVA (factura 16%):* ' + pesos(iva));
+    l.push('💵 *Anticipo:* ' + pesos(ant) + (ant && esNumero(e.fechaAnticipo) ? ' (' + fechaDj(e.fechaAnticipo) + ')' : ''));
+    l.push('📉 *Resta:* ' + pesos(Math.max(tot - ant, 0)));
+    if (gas || iva) {
+      l.push('💰 *A cobrar (con ' + [gas ? 'gasolina' : '', iva ? 'IVA' : ''].filter(Boolean).join(' e ') + '):* ' +
+        pesos(Math.max(tot + gas + iva - ant, 0)));
+    }
+    // Lo que hay que revisar: lo obligatorio que falta y lo que no cuadra.
+    var r = [];
+    var ob = S.datos.obligatorios || {};
+    var faltan = Object.keys(ob).filter(function (k) { return txt(e[k]) === ''; }).map(function (k) { return ob[k]; });
+    if (faltan.length) r.push('Falta: ' + faltan.join(', ') + '.');
+    if (/BUSCAR/.test(normal(e.dj))) r.push('El DJ dice BUSCAR.');
+    else if (txt(e.dj) && !opcion('dj', e.dj)) r.push('El DJ «' + txt(e.dj) + '» no está en la lista de la hoja.');
+    if (txt(e.ciudad) && !opcion('ciudad', e.ciudad)) r.push('La ciudad «' + txt(e.ciudad) + '» no está en la lista de la hoja.');
+    var tel = digitos(e.telefono);
+    if (tel && tel.length !== 10 && !(tel.length === 12 && tel.indexOf('52') === 0)) r.push('Teléfono con ' + tel.length + ' dígitos (deben ser 10).');
+    if (!txt(e.nombre)) r.push('Falta el nombre del cliente.');
+    if (!txt(e.tipoEvento)) r.push('Falta el tipo de evento.');
+    if (!txt(e.tipoSonido)) r.push('Falta el tipo de sonido.');
+    if (!domicilioDj(e)) r.push('Sin domicilio ni ubicación.');
+    if (esNumero(e.total) && e.total <= 0) r.push('El total está en $0.');
+    if (esNumero(e.total) && ant > e.total) r.push('El anticipo es mayor al total.');
+    if (ant > 0 && !esNumero(e.fechaAnticipo)) r.push('Hay anticipo pero sin fecha de anticipo.');
+    if (!ant && esNumero(e.fechaAnticipo)) r.push('Tiene fecha de anticipo pero el anticipo está vacío.');
+    if (gdl && !esNumero(e.gasolina)) r.push('Falta la gasolina (Guadalajara).');
+    l.push('');
+    l.push(r.length ? '⚠️ *REVISAR:*\n' + r.map(function (x) { return '• ' + x; }).join('\n') : '✔️ *Sin pendientes en la captura.*');
+    return l.join('\n');
+  }
+  function copiarFinalizado(e) {
+    var texto = textoFinalizado(e);
+    copiar(texto, function () { toast('Resumen ' + (e.id || '') + ' copiado ✅'); }, function () {
+      // Sin portapapeles: queda en el recuadro de arriba para copiarlo a mano.
+      S.djTexto = texto;
+      $('textoDj').textContent = texto;
+      $('btnCopiarDj').disabled = false;
+      toast('Listo arriba');
+    });
+  }
   /* Datos para DJ: tres selectores como en la hoja (ciudad → DJ con eventos pendientes → sus fechas). */
   var CLAVE_SEL_DJ = 'agendaNayar.datosDj';
   function valorLista(clave, v) { var o = opcion(clave, v); return o ? o.valor : String(v || '').trim(); }
@@ -2471,7 +2540,9 @@
       '<td class="c-num resta-celda">' + (resta === null ? '' : dinero.format(resta)) + '</td>' +
       '<td><span class="acc-fila">' +
         '<button type="button" class="btn btn-chico" title="Editar" data-editar="' + e.fila + '">✎</button>' +
-        '<button type="button" class="btn btn-chico btn-icono" title="Copiar resumen para el DJ" aria-label="Copiar resumen para el DJ" data-dj="' + e.fila + '">' + ICONO_COPIAR + '</button>' +
+        (fin
+          ? '<button type="button" class="btn btn-chico btn-icono" title="Copiar resumen completo (para revisar)" aria-label="Copiar resumen completo" data-dj="' + e.fila + '">'
+          : '<button type="button" class="btn btn-chico btn-icono" title="Copiar resumen para el DJ" aria-label="Copiar resumen para el DJ" data-dj="' + e.fila + '">') + ICONO_COPIAR + '</button>' +
         '<a class="btn btn-chico" target="_blank" rel="noopener" title="Ver en la hoja" href="' + esc(enlaceHoja) + '">↗</a>' +
       '</span></td>' +
     '</tr>';
@@ -3095,7 +3166,11 @@
       return;
     }
     var dj = ev.target.closest('[data-dj]');
-    if (dj) { var e1 = eventoDeFila(Number(dj.getAttribute('data-dj'))); if (e1) prepararDj(e1); return; }
+    if (dj) {
+      var e1 = eventoDeFila(Number(dj.getAttribute('data-dj')));
+      if (e1) { if (S.vista === 'fin') copiarFinalizado(e1); else prepararDj(e1); }
+      return;
+    }
     if (ev.target.closest('a, select')) return;
     var tr = ev.target.closest('tr.evento');
     if (!tr) return;

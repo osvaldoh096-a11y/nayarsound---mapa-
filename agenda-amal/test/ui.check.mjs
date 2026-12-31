@@ -356,6 +356,50 @@ assert.equal(h.fila(14)['Horas Extra'], 1);
 h.poner(14, 'N', totalPasado);
 await page.click('#btnActualizar');
 await page.waitForFunction(() => !/9,999/.test([...document.querySelectorAll('tr.evento')].map((tr) => tr.textContent).join(' ')));
+// Copiar en FINALIZADOS: el resumen completo del evento, con el dinero y lo que hay que revisar
+const copiarPasado = page.locator('tr.evento', { hasText: 'Cliente Pasado' }).locator('[data-dj]');
+assert.equal(await copiarPasado.getAttribute('title'), 'Copiar resumen completo (para revisar)');
+await page.evaluate(() => { document.querySelector('#toast').textContent = ''; });
+await copiarPasado.click();
+await page.waitForFunction(() => /^Resumen 22-1 copiado/.test(document.querySelector('#toast').textContent));
+const RESUMEN_PASADO = [
+  '✅ *EVENTO FINALIZADO · 22-1*', '',
+  '📅 *Fecha:* martes, 22-dic',
+  '⏰ *Horario:* 06:00 p.m. a 11:00 p.m. (5 h)',
+  '➕ *Horas extra:* 1 h',
+  '📍 *Ciudad:* TEPIC',
+  '🎧 *DJ:* DJ DOS',
+  '🔊 *Sonido:* MACKIE · de OSVALDO',
+  '🎉 *Tipo:* BODA',
+  '👤 *Cliente:* Cliente Pasado',
+  '📞 *Teléfono:* 477 000 0097',
+  '🏠 *Domicilio:* https://maps.example/x',
+  '🎶 *Música:* Música variada',
+  '', '━━━━━━━━━━━━━━━', '🧾 *DINERO*', '',
+  '🔊 *Total evento:* $3,000',
+  '💵 *Anticipo:* $500',
+  '📉 *Resta:* $2,500',
+  '',
+  '⚠️ *REVISAR:*',
+  '• Hay anticipo pero sin fecha de anticipo.',
+].join('\n');
+assert.equal(await page.evaluate(() => window.__copiado), RESUMEN_PASADO);
+assert.equal(await page.locator('#tituloForm').textContent(), 'Agendar', 'copiar no abre la edición');
+// Con todo en orden (fecha de anticipo, gasolina e IVA): sin pendientes y con lo que se cobra
+h.poner(14, 'B', HOY - 10);
+h.poner(14, 'P', 400);
+h.poner(14, 'V', 'SI');
+await page.click('#btnActualizar');
+await page.waitForFunction(() => /400/.test([...document.querySelectorAll('tr.evento')].map((tr) => tr.textContent).join(' ')));
+await page.locator('tr.evento', { hasText: 'Cliente Pasado' }).locator('[data-dj]').click();
+await page.waitForFunction(() => /^Resumen 22-1 copiado/.test(document.querySelector('#toast').textContent));
+const conTodo = await page.evaluate(() => window.__copiado);
+assert.match(conTodo, /⛽ \*Gasolina:\* \$400\n🏛️ \*IVA \(factura 16%\):\* \$480\n💵 \*Anticipo:\* \$500 \(martes, 15-dic\)\n📉 \*Resta:\* \$2,500\n💰 \*A cobrar \(con gasolina e IVA\):\* \$3,380\n\n✔️ \*Sin pendientes en la captura\.\*$/);
+h.poner(14, 'B', '');
+h.poner(14, 'P', 0);
+h.poner(14, 'V', '');
+await page.click('#btnActualizar');
+await page.waitForFunction(() => !/\$400/.test([...document.querySelectorAll('tr.evento')].map((tr) => tr.textContent).join(' ')));
 await page.click('.pestana[data-vista="agenda"]');
 assert.equal(await page.locator('select.sel-extra').count(), 0, 'solo en Finalizados');
 assert.equal(await page.locator('tr.evento').count(), 7);
