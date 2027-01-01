@@ -53,11 +53,20 @@ test('obtenerDatos: eventos desde hace 7 días, listas con colores y huella', ()
   assert.equal(d.eventos.find((x) => x.fila === 14).realizado, 'SI');
 });
 
-test('obtenerDatos: del mes pasado solo vienen los últimos 7 días', () => {
-  const h = crearHoja({ eventos: [eventoEjemplo(-30, { 'NOMBRE CLIENTE': 'Noviembre Viejo' }), eventoEjemplo(-24, { 'NOMBRE CLIENTE': 'Día Uno' }), ...BASE().slice(1)] });
-  const d = h.llamar('obtenerDatos'); // HOY = 25 dic: -30 es 25 nov (no viene); -24 es 1 dic (sí viene)
-  assert.ok(!d.eventos.some((e) => e.nombre === 'Noviembre Viejo'));
+test('obtenerDatos: viene todo el mes pasado (para Finalizados), no lo de antes', () => {
+  const h = crearHoja({ eventos: [
+    eventoEjemplo(-55, { 'NOMBRE CLIENTE': 'Octubre Viejo' }), // 31 oct: no viene
+    eventoEjemplo(-54, { 'NOMBRE CLIENTE': 'Primero De Noviembre' }), // 1 nov: sí
+    eventoEjemplo(-30, { 'NOMBRE CLIENTE': 'Noviembre Viejo' }), // 25 nov: sí
+    eventoEjemplo(-24, { 'NOMBRE CLIENTE': 'Día Uno' }), ...BASE().slice(1)] });
+  const d = h.llamar('obtenerDatos'); // HOY = 25 dic
+  assert.equal(d.inicioMesAnterior, SERIAL('2026-11-01'));
+  assert.ok(!d.eventos.some((e) => e.nombre === 'Octubre Viejo'));
+  assert.ok(d.eventos.some((e) => e.nombre === 'Primero De Noviembre'));
+  assert.ok(d.eventos.some((e) => e.nombre === 'Noviembre Viejo'));
   assert.ok(d.eventos.some((e) => e.nombre === 'Día Uno'));
+  // En enero, el mes pasado es diciembre del año anterior
+  assert.equal(h.contexto.inicioMes_(h.contexto.inicioMes_(SERIAL('2027-01-15')) - 1), SERIAL('2026-12-01'));
 });
 
 test('evento nuevo: crece la tabla una fila, queda en orden por fecha y con fórmulas', () => {

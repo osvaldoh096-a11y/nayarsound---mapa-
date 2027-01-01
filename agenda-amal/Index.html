@@ -2336,15 +2336,14 @@
       porDia[k].sort(ordenEnDia).forEach(function (e, i) { e.id = dia + '-' + (i + 1); });
     });
   }
-  // «26-3» (o «#26-3») en Buscar: ese evento del último día 26 que ya pasó (o es hoy).
+  // «26-3» (o «#26-3») en Buscar: ese evento de los días que ya pasaron (o de hoy). Como se ven dos meses,
+  // pueden salir dos (p. ej. 26 dic y 26 ene): la fecha de la izquierda dice cuál es cuál.
   function eventosDeId(q) {
     var m = /^#?\s*(\d{1,2})\s*-\s*(\d{1,2})$/.exec(q);
     if (!m) return null;
     var id = Number(m[1]) + '-' + Number(m[2]);
     var hoy = S.datos.hoy;
-    var conId = S.datos.eventos.filter(function (e) { return e.id === id && Math.floor(e.fecha) <= hoy; });
-    var dia = conId.reduce(function (x, e) { return Math.max(x, Math.floor(e.fecha)); }, -Infinity);
-    return conId.filter(function (e) { return Math.floor(e.fecha) === dia; });
+    return S.datos.eventos.filter(function (e) { return e.id === id && Math.floor(e.fecha) <= hoy; });
   }
   function coincide(e, q) {
     if (!q) return true;
@@ -2354,9 +2353,10 @@
 
   function pintarLista() {
     var d = S.datos;
-    // FINALIZADOS: los ya realizados del mes en curso (y de la última semana, si cruza de mes), el más reciente arriba.
+    // FINALIZADOS: los ya realizados de todo el mes pasado y de lo que va del mes en curso, el más reciente arriba.
     var fin = S.vista === 'fin';
-    var desde = fin ? Math.min(d.inicioMes || d.hoy, d.hoy - d.diasAtras) : S.verPasados ? d.hoy - d.diasAtras : d.hoy;
+    var desdeFin = Math.min(d.inicioMesAnterior || d.inicioMes || d.hoy, d.hoy - d.diasAtras);
+    var desde = fin ? desdeFin : S.verPasados ? d.hoy - d.diasAtras : d.hoy;
     var q = normal(S.buscar);
     var porId = eventosDeId(q); // buscar «26-3»: ese evento, sin importar la ciudad ni si ya pasó
     var base = porId || d.eventos.filter(function (e) {

@@ -12,11 +12,11 @@
 
 // Versión de este archivo. SÚBELA EN CADA CAMBIO: la copia instalada en Apps Script
 // descarga este archivo de GitHub y lo usa solo si su versión es más nueva que la suya.
-const VERSION_SERVIDOR = 19;
+const VERSION_SERVIDOR = 20;
 
 const CONFIG = {
   TABLA: 'TABLA AGENDA', // nombre de la tabla de eventos
-  DIAS_ATRAS: 7,         // días ya pasados que la lista puede mostrar (además, todo el mes en curso: pestaña Finalizados)
+  DIAS_ATRAS: 7,         // días ya pasados que la lista puede mostrar (Finalizados: todo el mes pasado y el actual)
   DIAS_DJ: 180,          // para saber qué DJs trabajan en cada ciudad: eventos desde hace estos días
   ID_HOJA: '',           // vacío = la hoja donde está instalado; en un proyecto aparte, el ID de AMAL AGENDA
   // La página se descarga de GitHub cada vez que se abre: así los cambios llegan solos,
@@ -277,7 +277,7 @@ function servidorRemoto_() {
   return remoto_;
 }
 
-/** Lista de eventos (desde el día 1 del mes o hace DIAS_ATRAS días, lo que sea antes) y listas desplegables. */
+/** Lista de eventos (desde el día 1 del mes pasado, para Finalizados) y listas desplegables. */
 function obtenerDatos_() {
   let t = leer_();
   if (t.abajo) {
@@ -1962,7 +1962,8 @@ function leer_() {
 function respuesta_(t) {
   const hoy = hoySerial_(t.tz);
   const inicioMes = inicioMes_(hoy);
-  const desde = Math.min(hoy - CONFIG.DIAS_ATRAS, inicioMes);
+  const inicioMesAnterior = inicioMes_(inicioMes - 1); // Finalizados: todo el mes pasado y lo que va del actual
+  const desde = Math.min(hoy - CONFIG.DIAS_ATRAS, inicioMesAnterior);
   const claves = Object.keys(CAMPOS).concat(Object.keys(FORMULAS));
   const eventos = t.eventos
     .filter(function (e) { return !e.vacia && typeof e.fecha === 'number' && Math.floor(e.fecha) >= desde; })
@@ -1978,6 +1979,7 @@ function respuesta_(t) {
     hoy: hoy,
     diasAtras: CONFIG.DIAS_ATRAS,
     inicioMes: inicioMes,
+    inicioMesAnterior: inicioMesAnterior,
     url: t.ss.getUrl(),
     gid: t.hoja.sheetId,
     colPrimera: letra_(t.c0 + 1),

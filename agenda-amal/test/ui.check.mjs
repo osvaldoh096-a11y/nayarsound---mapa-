@@ -296,6 +296,19 @@ assert.equal(await page.locator('.pestana.activa').textContent(), 'Finalizados')
 assert.equal(await page.locator('tr.evento').count(), 2); // 22 dic y 5 dic (el de hace 20 días ya viene: es de este mes)
 assert.equal(await page.locator('#conteo').textContent(), '2');
 assert.deepEqual(await page.locator('tr.evento td.c-dia .dia-hoja').allTextContents(), ['22dic', '5dic']);
+// Sale todo el mes pasado (noviembre) además de lo que va del mes; lo de antes, no
+h.poner(13, 'G', HOY - 35); // el del 5 dic pasa al 20 nov
+await page.click('#btnActualizar');
+await page.waitForFunction(() => [...document.querySelectorAll('tr.evento td.c-dia .dia-hoja')].some((x) => x.textContent === '20nov'));
+assert.deepEqual(await page.locator('tr.evento td.c-dia .dia-hoja').allTextContents(), ['22dic', '20nov']);
+assert.deepEqual(await cabMeses(), ['DICIEMBRE 1 ▾', 'NOVIEMBRE 1 ▾']);
+h.poner(13, 'G', HOY - 60); // 26 oct: ya no
+await page.click('#btnActualizar');
+await page.waitForFunction(() => document.querySelectorAll('tr.evento').length === 1);
+h.poner(13, 'G', HOY - 20);
+await page.click('#btnActualizar');
+await page.waitForFunction(() => document.querySelectorAll('tr.evento').length === 2);
+assert.deepEqual(await page.locator('tr.evento td.c-dia .dia-hoja').allTextContents(), ['22dic', '5dic']);
 // Cada finalizado tiene su identificador corto: el día y su número ese día por hora («22-1»), y se busca así
 assert.deepEqual(await page.locator('tr.evento .id-ev').allTextContents(), ['22-1', '5-1']);
 await page.fill('#buscar', '5-1');
